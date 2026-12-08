@@ -87,10 +87,12 @@ nonisolated struct SlotRule: Hashable, Sendable {
     var minutes: Int?
     /// Weekly tasks, and monthly tasks with an `ordinal`: 1 (Sunday) to 7.
     var weekday: Int?
-    /// Monthly tasks: 1 to 31, clamped to the month's length when used.
+    /// Monthly tasks: 1 to 31, clamped to the month's length when used, so
+    /// 31 is always the last day.
     var dayOfMonth: Int?
     /// Monthly tasks, with `weekday`: 1 to 4, or -1 for the last such
-    /// weekday of the month. Not yet used by `matches`.
+    /// weekday of the month ("the last Thursday"). Takes precedence over
+    /// `dayOfMonth` (`MonthlySlotResolver`).
     var ordinal: Int?
 
     init(index: Int, minutes: Int? = nil, weekday: Int? = nil, dayOfMonth: Int? = nil, ordinal: Int? = nil) {
@@ -110,9 +112,7 @@ nonisolated struct SlotRule: Hashable, Sendable {
         case .weekly:
             return weekday == day.weekday
         case .monthly:
-            guard let dayOfMonth else { return false }
-            let length = DayKey.daysInMonth(year: day.year, month: day.month)
-            return min(max(dayOfMonth, 1), length) == day.day
+            return MonthlySlotResolver.day(for: self, inMonthOf: day) == day
         }
     }
 }

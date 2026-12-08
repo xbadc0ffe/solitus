@@ -110,13 +110,15 @@ Solitus/
                       TaskCalc (the calculators built together, and a task's snapshot),
                       CardStatus (the words and numbers on a card, and how far it dims),
                       TaskTint (which colour tints a card),
-                      CategoryRules (names, colours and order of categories, and their words), SampleData
+                      CategoryRules (names, colours and order of categories, and their words),
+                      MonthlySlotResolver (the day a monthly preferred day falls on), SampleData
       Track/          TrackView, TaskCard
       Detail/         TaskDetailView, HeatCalendar, YearHeatView
       Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value),
                       IconPickerPage, SymbolCatalog (the symbols, in sections, with keywords),
                       EmojiCatalog (emoji by Unicode name), IconSearch (how both are searched),
                       PreferredSlotsGroup (the form's preferred times or days and Remind me),
+                      SlotWording ("The 28th", "Last Thursday"),
                       CategoryColourGroup (the form's category and colour choices)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
       List/           TaskListView, CategoriesSheet
@@ -221,10 +223,10 @@ A preferred time or day for one of a task's repetitions. A suggestion used for o
 | `index` | Int | 0-based position |
 | `minutes` | Int? | Daily tasks: the time on the clock, in minutes after midnight. A time before the day start belongs to the end of the day (6.1): with a 4 AM start, 1:00 AM is late at night. |
 | `weekday` | Int? | Weekly tasks: 1 (Sunday) to 7. Also used by a monthly slot with an `ordinal`. |
-| `dayOfMonth` | Int? | Monthly tasks: 1 to 31, clamped to the month's length |
+| `dayOfMonth` | Int? | Monthly tasks: 1 to 31, clamped to the month's length, so 31 is always the last day ("Last day of the month") and 30 is February's last |
 | `ordinal` | Int? | *v2.* Monthly tasks, with `weekday`: 1 to 4, or -1 for the last ("the first Friday", "the last Thursday") |
 
-A daily slot sets `minutes` and a weekly slot `weekday`. A monthly slot sets either `dayOfMonth`, or `ordinal` and `weekday`.
+A daily slot sets `minutes` and a weekly slot `weekday`. A monthly slot sets either `dayOfMonth`, or `ordinal` and `weekday`; with both, `ordinal` and `weekday` win. Which day a monthly slot falls on in a given month is worked out in one place, `MonthlySlotResolver`, which Track's "today is a preferred day" (6.9) and the reminders (section 10) both use through `SlotRule.matches`. Every month has at least four of each weekday, so the first to fourth always exist; in a month with only four, the fourth and the last are the same day.
 
 A task has at most `target` slots, and at most 4. Tasks with no limit, or a target above 4, have none.
 
@@ -407,7 +409,7 @@ Urgency within groups 0 and 2 is the sum of:
 | Weekly or monthly, otherwise | remaining divided by days left |
 | Streak at risk: current streak of 3 or more and the period unmet | +0.5, only if `streakPriorityBoost` is on |
 
-Times are measured from the day start (6.1), so a preferred time between midnight and the day start is late in the day: with a 4 AM start, at 8 PM a 1:00 AM slot is five hours ahead, and at 1:30 AM an 8:00 AM slot is 17.5 hours overdue, not 6.5 hours ahead. "Days left" and "today is a preferred day" count the app's days.
+Times are measured from the day start (6.1), so a preferred time between midnight and the day start is late in the day: with a 4 AM start, at 8 PM a 1:00 AM slot is five hours ahead, and at 1:30 AM an 8:00 AM slot is 17.5 hours overdue, not 6.5 hours ahead. "Days left" and "today is a preferred day" count the app's days: at 1:00 AM on Tuesday December 1 with a 4 AM start it is still Monday November 30, the last Monday of November, not the first Tuesday of December. A monthly preferred day is a day of the month or a weekday's place in it ("the last Thursday"), resolved as in 5.3.
 
 Ties fall back to `sortOrder`. The order is recomputed when an entry changes, when the app comes to the foreground, and on a one-minute timer while Track is visible.
 
@@ -479,7 +481,7 @@ One form for both. Presented as a sheet (the mockup draws it as a full screen; b
 | **Type** | Segmented: **Do** or **Avoid**. A one-line explanation sits underneath. |
 | **Repeats** | Segmented: **Daily**, **Weekly**, **Monthly** |
 | **Goal** | Segmented. For Do: **Exactly**, **At least**, **No limit**. For Avoid: **At most**, **No limit**. Below it, a stepper labelled "Times per day" (or week, month; "Allowed per day" for Avoid). The stepper is hidden for No limit. |
-| **Preferred times / days** | One row per repetition, up to 4, named in order ("First time", "Second time"). Daily tasks pick a time, weekly a weekday, monthly a day of the month. Tapping a row opens the matching picker directly beneath it (not mocked). A note says these are suggestions. A **Remind me** switch. Hidden for Avoid tasks, for No limit, and for targets above 4. |
+| **Preferred times / days** | One row per repetition, up to 4, named in order ("First time", "Second time"). Daily tasks pick a time, weekly a weekday, monthly a day of the month or a weekday's place in the month. Tapping a row opens the matching picker directly beneath it (not mocked). A monthly picker has a segmented choice, **Day of the month** or **Day of the week**. Day of the month: the days in a seven-column grid, 1 to 28 in four rows and then 29, 30 and **Last day**, with a field to type a day into instead. Day of the week: **First**, **Second**, **Third**, **Fourth** or **Last**, then the seven weekday chips. The row reads "The 28th", "Last day of the month", "First Friday" or "Last Thursday". A note says these are suggestions. A **Remind me** switch. Hidden for Avoid tasks, for No limit, and for targets above 4. |
 | **On Track** | A **Priority** switch, with a line saying what it does for this kind of task ("Comes first on Track until it is done today.", or for Avoid "Comes first among the Avoid tasks on Track."). For Avoid tasks only, a second switch: **Move to the top once logged**. |
 | **Category and colour** | Two rows like the preferred-time rows, each closed by default and opening its choices beneath it; opening one closes the other. **Category** ("None", or the name with a dot of its colour) opens a list: None, each category in order with its colour, and **New category**, which turns into a name field and an Add button. A typed name that matches a category chooses it; otherwise the new category is created, with the next unused colour, when the task is saved, so Cancel leaves nothing behind. A note points to the Categories page for renaming and the rest. **Colour** ("None", "Blue") opens the swatches: None, then the eight presets of 9.1. A note says what the card uses with None: the chosen category's colour, or the glass tint. |
 | **Scoring** | Stepper: **Streak allows a gap of** (None, 1 day, 2 days and so on, in the task's period unit). Stepper: **Average is full at** (50% to 100% in steps of 5, default 85%). |
@@ -725,7 +727,7 @@ On task cards this is checked by calculation (`TintContrastTests`), from the lev
 **Notifications.** Local only. Permission is requested the first time a user turns on **Remind me**, never at launch. If denied, the switch explains how to enable it in system Settings and the app works normally without reminders.
 
 - Daily task with timed slots: a notification at each slot's time, only if that repetition is not yet done.
-- Weekly and monthly tasks: a notification on the preferred day (the time of day is open question 12.8; default 9:00 AM), only if still needed.
+- Weekly and monthly tasks: a notification on the preferred day (for a monthly task, the day of the month or the weekday's place resolved as in 5.3; the time of day is open question 12.8; default 9:00 AM), only if still needed.
 - Days are the app's days (6.1). A slot between midnight and the day start belongs to the end of its day: with a 4 AM start, Friday's 1:00 AM slot fires at 1:00 AM on Saturday's date, and only if Friday's repetition is not yet done. A planned reminder carries both its day (`day`, for "still needed" and its identifier) and the date it fires on (`calendarDay`).
 - Reminders are rescheduled whenever a task is saved, an entry changes, the day rolls over or the day start changes, or the app comes to the foreground.
 
@@ -808,7 +810,9 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - `EmojiCatalog` is built on the device from the system's Unicode data, not a table in the app: every single-character emoji (with U+FE0F added to those that are text by default), searched by the words of its Unicode name ("PILL", "SLEEPING FACE", "MONEY BAG"), leaving out half flags, skin-tone swatches, hair parts and anything the emoji font has no glyph for. A search shows at most 84. Flags, families and skin tones are not listed; the emoji field reaches them.
 - The emoji field is `SLEmojiField`, a UIKit text field that asks for the emoji keyboard (where the user has one) and keeps only the last emoji typed (`SLIcon.emoji(inTyped:)`), so letters are dropped and a second emoji replaces the first. Typing an emoji chooses it. The emoji is stored in `symbol` as it was typed.
 - Tasks rows draw an emoji in its colours, an archived row's in grey; the form's icon button and the picker in its colours. VoiceOver reads a symbol's name with spaces ("figure run") and an emoji by its own name.
-- Each repetition is a full-width row that starts as "Add a time" (or "Add a day"). Tapping it gives it a default and opens its picker directly beneath the row: a time wheel for daily tasks, seven weekday chips for weekly, a day stepper for monthly. The open row is raised and its chevron points up; the rows below move down, with clear space above the next one, and the sheet scrolls just enough to show the whole picker. Tapping the row again closes it. "Clear this one" empties it. Changing how often a task repeats clears the rows.
+- Each repetition is a full-width row that starts as "Add a time" (or "Add a day"). Tapping it gives it a default and opens its picker directly beneath the row: a time wheel for daily tasks, seven weekday chips for weekly, the monthly picker for monthly (until 26.0.4 a stepper from 1 to 31, read as "Day 31"). The open row is raised and its chevron points up; the rows below move down, with clear space above the next one, and the sheet scrolls just enough to show the whole picker. Tapping the row again closes it. "Clear this one" empties it. Changing how often a task repeats clears the rows.
+- Monthly (26.0.4). "Last day" is stored as `dayOfMonth` 31, which is the last day of every month, so nothing is added to the store; a 31 saved by the old stepper now reads "Last day of the month", which is what it always did. Choosing 29 or 30 says "In a month without the 29th, it falls on the month's last day." The typed field takes 1 to 31 (31 chooses Last day) and says "Type a day from 1 to 31." to anything else, changing nothing; choosing in the grid empties it. Switching between the two kinds keeps the part of the month: the 15th becomes the third Monday and back, from the 29th on becomes the last, and the last becomes the last day; the weekday starts as Monday. Choosing Fourth says some months have a fifth; Last says it is the fourth or fifth. The wording is `SlotWording` and the rules are in `TaskDraft`, both unit tested.
+- Chips in a row of seven (the weekdays, the day grid) are laid with no spacing and draw their 4-point gap inside their own tap area (`SLChip.gap`). Until 26.0.4 they had 4 points of spacing between them, which left each 41.6 points wide on a 375-point phone and 43.7 on a 390-point one; now each is a seventh of the row, 45 points or more.
 - The time wheel is `SLTimeWheel`: the system wheel held inside a view of exactly its drawn size (150 points high), so it takes touches only where it is drawn. In 26.0.3 the form used SwiftUI's wheel `DatePicker`, which keeps the system picker 216 points high inside a smaller frame; the hidden part still took touches, so taps aimed at the chips above it turned the wheel (reported from a phone, reproduced in the simulator).
 - Targets run from 1 to 99 (0 to 99 for Avoid). The streak gap runs from none to 14.
 - "Move to the top once logged" sits in the "On Track" group, under Priority (until 26.0.4 it had a group of its own, "When logged"). Archive and Delete sit in a group called "Manage".

@@ -286,7 +286,7 @@ struct TaskDraftStoreTests {
     @Test func editingATaskKeepsASlotsOrdinal() throws {
         let fixture = try StoreFixture()
         let task = try fixture.makeTask(name: "Budget review", period: .monthly)
-        // "The last Friday", which the form cannot set yet.
+        // "The last Friday", stored directly.
         let slot = Slot(index: 0, weekday: 6, ordinal: -1)
         fixture.context.insert(slot)
         task.slots.append(slot)

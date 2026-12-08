@@ -299,6 +299,53 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         }
     }
 
+    // MARK: Monthly preferred days
+
+    /// The two ways a monthly preferred day is given (DESIGN.md 5.3): a day
+    /// of the month ("The 28th"), or a weekday's place in it ("Last
+    /// Thursday").
+    enum MonthlyDayKind: Hashable, Sendable {
+        case dayOfMonth
+        case weekdayPosition
+    }
+
+    /// The weekday a monthly slot takes when it is switched to a weekday's
+    /// place: Monday.
+    static let defaultMonthlyWeekday = 2
+
+    static func monthlyKind(of slot: SlotRule) -> MonthlyDayKind {
+        slot.ordinal != nil && slot.weekday != nil ? .weekdayPosition : .dayOfMonth
+    }
+
+    /// The same repetition given the other way, near the same part of the
+    /// month: the 15th becomes the third Monday, and the third Monday the
+    /// 15th; from the 29th on is the last, and the last is the last day.
+    static func monthlySlot(_ slot: SlotRule, as kind: MonthlyDayKind) -> SlotRule {
+        guard monthlyKind(of: slot) != kind else { return slot }
+        switch kind {
+        case .weekdayPosition:
+            let day = min(max(slot.dayOfMonth ?? 1, 1), MonthlySlotResolver.lastDayOfMonth)
+            let ordinal = day >= 29 ? MonthlySlotResolver.last : (day - 1) / 7 + 1
+            return SlotRule(index: slot.index, weekday: defaultMonthlyWeekday, ordinal: ordinal)
+        case .dayOfMonth:
+            let ordinal = slot.ordinal ?? 1
+            let day = ordinal == MonthlySlotResolver.last
+                ? MonthlySlotResolver.lastDayOfMonth
+                : (min(max(ordinal, 1), 4) - 1) * 7 + 1
+            return SlotRule(index: slot.index, dayOfMonth: day)
+        }
+    }
+
+    /// A day of the month typed as a number, 1 to 31, or nil for anything
+    /// else. 31 is the last day of every month.
+    static func dayOfMonth(typed text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.allSatisfy(\.isASCII), let day = Int(trimmed), (1...MonthlySlotResolver.lastDayOfMonth).contains(day) else {
+            return nil
+        }
+        return day
+    }
+
     /// What one repetition's row is called: "First time", "Second day".
     static func slotName(index: Int, period: TaskPeriod) -> String {
         let noun = period == .daily ? "time" : "day"

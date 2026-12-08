@@ -9,7 +9,10 @@ import Foundation
 ///     -heatYearView             heat calendars start in the year view
 ///     -openSheet add            present a sheet (add, edit, trend, erase, categories)
 ///     -editTask Medication      the task `-openSheet edit` opens (default: the first)
-///     -editSlot 1               the edit sheet opens with that repetition's picker
+///     -editSlot 1               the edit sheet opens with that repetition's picker; an empty
+///                               one takes its default first
+///     -slotRule weekday=5,ordinal=-1   what the `-editSlot` repetition is set to first
+///                               (minutes, weekday, dayOfMonth, ordinal)
 ///     -editPicker colour        the add or edit sheet opens with the colour choices open,
 ///                               scrolled to them; `category` opens the category choices,
 ///                               or on the Categories sheet the first category's editor;
@@ -37,6 +40,7 @@ enum DebugLaunch {
     static let openSheet: String? = value(after: "-openSheet")
     static let editTask: String? = value(after: "-editTask")
     static let editSlot: Int? = value(after: "-editSlot").flatMap { Int($0) }
+    static let slotRule: String? = value(after: "-slotRule")
     static let editPicker: String? = value(after: "-editPicker")
     static let iconSearch: String? = value(after: "-iconSearch")
     static let setIcon: String? = value(after: "-setIcon")
@@ -51,6 +55,7 @@ enum DebugLaunch {
     static let openSheet: String? = nil
     static let editTask: String? = nil
     static let editSlot: Int? = nil
+    static let slotRule: String? = nil
     static let editPicker: String? = nil
     static let iconSearch: String? = nil
     static let setIcon: String? = nil
@@ -67,6 +72,32 @@ enum DebugLaunch {
         let name = String(setIcon[..<colon])
         let icon = SLIcon(stored: String(setIcon[setIcon.index(after: colon)...]))
         tasks.first { $0.name == name }?.symbol = icon.stored
+    }
+
+    /// The draft with `-editSlot`'s repetition filled in for a screenshot:
+    /// as `-slotRule` gives it, else its default if it is empty. Debug
+    /// builds only; returns the draft unchanged without the arguments.
+    static func openingSlot(in draft: TaskDraft) -> TaskDraft {
+        guard let index = editSlot, draft.slots.indices.contains(index) else { return draft }
+        var changed = draft
+        if let slotRule {
+            var rule = SlotRule(index: index)
+            for pair in slotRule.split(separator: ",") {
+                let parts = pair.split(separator: "=")
+                guard parts.count == 2, let number = Int(parts[1]) else { continue }
+                switch parts[0] {
+                case "minutes": rule.minutes = number
+                case "weekday": rule.weekday = number
+                case "dayOfMonth": rule.dayOfMonth = number
+                case "ordinal": rule.ordinal = number
+                default: break
+                }
+            }
+            changed.setSlot(rule, at: index)
+        } else if draft.slots[index] == nil {
+            changed.setSlot(TaskDraft.defaultSlot(index: index, period: draft.period), at: index)
+        }
+        return changed
     }
 
     /// The app's clock: the device's, or frozen at `-fixedNow`.

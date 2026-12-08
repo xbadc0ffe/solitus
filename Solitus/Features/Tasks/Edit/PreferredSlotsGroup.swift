@@ -21,6 +21,9 @@ struct PreferredSlotsGroup: View {
     @Query private var settingsQuery: [AppSettings]
 
     @State private var permissionDenied = false
+    /// A day of the month as it is being typed.
+    @State private var typedDay = ""
+    @FocusState private var typingDay: Bool
 
     var body: some View {
         SLGroup(draft.period == .daily ? "Preferred times" : "Preferred days") {
@@ -49,6 +52,7 @@ struct PreferredSlotsGroup: View {
             }
         }
         .onChange(of: editingSlot) { _, index in
+            typedDay = ""
             guard index != nil else { return }
             reveal(PreferredSlotsGroup.editorID)
         }
@@ -60,7 +64,10 @@ struct PreferredSlotsGroup: View {
     private static let rowSpacing: CGFloat = 8
     /// Extra space between an open picker and the next row.
     private static let editorGap: CGFloat = 10
-    private static let editorID = "slot-editor"
+    static let editorID = "slot-editor"
+    /// The space drawn between chips in a row; it comes out of their tap
+    /// areas, not between them (`SLChip.gap`).
+    private static let chipGap: CGFloat = 4
 
     private func slotRow(_ slot: SlotRule?, at index: Int) -> some View {
         let palette = theme.palette
@@ -127,16 +134,10 @@ struct PreferredSlotsGroup: View {
     }
 
     private func slotTitle(_ slot: SlotRule) -> String {
-        if let minutes = slot.minutes {
+        if draft.period == .daily, let minutes = slot.minutes {
             return timeText(minutes)
         }
-        if let weekday = slot.weekday {
-            return HeatCalendar.weekdayName(weekday)
-        }
-        if let dayOfMonth = slot.dayOfMonth {
-            return "Day \(dayOfMonth)"
-        }
-        return TaskDraft.emptySlotTitle(period: draft.period)
+        return SlotWording.summary(slot, period: draft.period) ?? TaskDraft.emptySlotTitle(period: draft.period)
     }
 
     private func timeText(_ minutes: Int) -> String {
@@ -165,31 +166,137 @@ struct PreferredSlotsGroup: View {
                 .frame(maxWidth: .infinity)
                 .background(SLSurface(role: .well))
             case .weekly:
-                let weekStart = settingsQuery.first?.weekStart ?? 1
-                HStack(spacing: 4) {
-                    ForEach(0..<7, id: \.self) { offset in
-                        let weekday = (weekStart - 1 + offset) % 7 + 1
-                        SLChip(title: HeatCalendar.weekdayInitial(weekday), isSelected: slot.weekday == weekday) {
-                            draft.setSlot(SlotRule(index: index, weekday: weekday), at: index)
-                        }
-                        .accessibilityLabel(HeatCalendar.weekdayName(weekday))
-                    }
+                weekdayChips(selected: slot.weekday) { weekday in
+                    draft.setSlot(SlotRule(index: index, weekday: weekday), at: index)
                 }
             case .monthly:
-                SLStepper(
-                    label: "Day of the month",
-                    value: Binding(
-                        get: { slot.dayOfMonth ?? 1 },
-                        set: { draft.setSlot(SlotRule(index: index, dayOfMonth: $0), at: index) }
-                    ),
-                    range: 1...31
-                )
+                monthlyEditor(slot, at: index)
             }
             SLButton(title: "Clear this one", symbol: "xmark") {
                 withAnimation(.snappy(duration: 0.2)) {
                     draft.setSlot(nil, at: index)
                     editingSlot = nil
                 }
+            }
+        }
+    }
+
+    /// Seven weekday chips in the order of the week set in Settings, each
+    /// labelled for VoiceOver with the weekday's name.
+    private func weekdayChips(selected: Int?, choose: @escaping (Int) -> Void) -> some View {
+        let weekStart = settingsQuery.first?.weekStart ?? 1
+        return HStack(spacing: 0) {
+            ForEach(0..<7, id: \.self) { offset in
+                let weekday = (weekStart - 1 + offset) % 7 + 1
+                SLChip(title: HeatCalendar.weekdayInitial(weekday), isSelected: selected == weekday, gap: PreferredSlotsGroup.chipGap) {
+                    choose(weekday)
+                }
+                .accessibilityLabel(HeatCalendar.weekdayName(weekday))
+            }
+        }
+    }
+
+    // MARK: Monthly
+
+    /// A monthly repetition's picker: a day of the month, from a grid or
+    /// typed, or a weekday's place in the month (DESIGN.md 7.4).
+    private func monthlyEditor(_ slot: SlotRule, at index: Int) -> some View {
+        let kind = TaskDraft.monthlyKind(of: slot)
+        return VStack(alignment: .leading, spacing: 10) {
+            SLSegmented(
+                options: [
+                    (value: TaskDraft.MonthlyDayKind.dayOfMonth, title: "Day of the month"),
+                    (value: TaskDraft.MonthlyDayKind.weekdayPosition, title: "Day of the week"),
+                ],
+                selection: Binding(
+                    get: { kind },
+                    set: { newKind in
+                        typedDay = ""
+                        typingDay = false
+                        draft.setSlot(TaskDraft.monthlySlot(slot, as: newKind), at: index)
+                    }
+                )
+            )
+            switch kind {
+            case .dayOfMonth:
+                dayOfMonthPicker(slot, at: index)
+            case .weekdayPosition:
+                weekdayPositionPicker(slot, at: index)
+            }
+        }
+    }
+
+    /// The days of the month as a grid of seven columns, 1 to 28 in four
+    /// rows, then 29, 30 and "Last day" (stored as 31, which is always the
+    /// month's last day); and a field to type a day into.
+    private func dayOfMonthPicker(_ slot: SlotRule, at index: Int) -> some View {
+        let chosen = slot.dayOfMonth.map { min(max($0, 1), MonthlySlotResolver.lastDayOfMonth) }
+        let note = SlotWording.typedDayProblem(typedDay) ?? chosen.flatMap(SlotWording.dayOfMonthNote)
+        return VStack(alignment: .leading, spacing: 10) {
+            Grid(horizontalSpacing: 0, verticalSpacing: 4) {
+                ForEach(0..<4, id: \.self) { row in
+                    GridRow {
+                        ForEach(1...7, id: \.self) { column in
+                            dayChip(row * 7 + column, chosen: chosen, at: index)
+                        }
+                    }
+                }
+                GridRow {
+                    dayChip(29, chosen: chosen, at: index)
+                    dayChip(30, chosen: chosen, at: index)
+                    SLChip(title: "Last day", isSelected: chosen == MonthlySlotResolver.lastDayOfMonth, gap: PreferredSlotsGroup.chipGap) {
+                        chooseDay(MonthlySlotResolver.lastDayOfMonth, at: index)
+                    }
+                    .gridCellColumns(5)
+                    .accessibilityLabel(SlotWording.dayOfMonth(MonthlySlotResolver.lastDayOfMonth))
+                    .accessibilityIdentifier("day-last")
+                }
+            }
+            SLTextField(placeholder: "Or type a day, 1 to 31", text: $typedDay, focus: $typingDay)
+                .keyboardType(.numberPad)
+                .accessibilityIdentifier("day-typed")
+            if let note {
+                SLNote(note)
+            }
+        }
+        .onChange(of: typedDay) { _, text in
+            if let day = TaskDraft.dayOfMonth(typed: text) {
+                draft.setSlot(SlotRule(index: index, dayOfMonth: day), at: index)
+            }
+        }
+    }
+
+    private func dayChip(_ day: Int, chosen: Int?, at index: Int) -> some View {
+        SLChip(title: "\(day)", isSelected: chosen == day, gap: PreferredSlotsGroup.chipGap) {
+            chooseDay(day, at: index)
+        }
+        .accessibilityLabel(SlotWording.dayOfMonth(day))
+        .accessibilityIdentifier("day-\(day)")
+    }
+
+    private func chooseDay(_ day: Int, at index: Int) {
+        typedDay = ""
+        typingDay = false
+        draft.setSlot(SlotRule(index: index, dayOfMonth: day), at: index)
+    }
+
+    /// First to fourth, or last, and a weekday: "Last Thursday".
+    private func weekdayPositionPicker(_ slot: SlotRule, at index: Int) -> some View {
+        let ordinal = slot.ordinal ?? 1
+        let weekday = slot.weekday ?? TaskDraft.defaultMonthlyWeekday
+        return VStack(alignment: .leading, spacing: 10) {
+            SLSegmented(
+                options: MonthlySlotResolver.ordinals.map { (value: $0, title: SlotWording.positionName($0)) },
+                selection: Binding(
+                    get: { ordinal },
+                    set: { draft.setSlot(SlotRule(index: index, weekday: weekday, ordinal: $0), at: index) }
+                )
+            )
+            weekdayChips(selected: weekday) { chosen in
+                draft.setSlot(SlotRule(index: index, weekday: chosen, ordinal: ordinal), at: index)
+            }
+            if let note = SlotWording.positionNote(ordinal) {
+                SLNote(note)
             }
         }
     }

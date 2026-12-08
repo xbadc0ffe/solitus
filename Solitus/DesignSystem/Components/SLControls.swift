@@ -155,6 +155,12 @@ struct SLToggle: View {
 struct SLChip: View {
     let title: String
     var isSelected = false
+    /// Space drawn between this chip and its neighbours, taken from inside
+    /// its own tap area. Chips laid side by side with no spacing and a gap
+    /// look apart but take touches across their whole share of the row: a
+    /// row of seven is then at least 44 points a chip on a 375-point phone,
+    /// where seven chips with 4 points of spacing between them were not.
+    var gap: CGFloat = 0
     let action: () -> Void
 
     @Environment(\.slTheme) private var theme
@@ -166,9 +172,12 @@ struct SLChip: View {
                 .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, gap > 0 ? gap / 2 + 4 : 10)
                 .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                .background(SLSurface(role: isSelected ? .raised : .well, cornerRadius: theme.metrics.wellRadius))
+                .background(
+                    SLSurface(role: isSelected ? .raised : .well, cornerRadius: theme.metrics.wellRadius)
+                        .padding(.horizontal, gap / 2)
+                )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

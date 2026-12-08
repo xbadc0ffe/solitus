@@ -324,6 +324,84 @@ final class SolitusUITests: SolitusUITestCase {
         app.buttons["Thursday"].tap()
         XCTAssertTrue(waitForLabel(rows[1], containing: "Thursday"), rows[1].label)
         XCTAssertTrue(rows[0].label.contains("Friday"), rows[0].label)
+
+        // Each of the seven chips takes touches across at least 44 points.
+        for name in ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] {
+            let chip = app.buttons[name]
+            XCTAssertGreaterThanOrEqual(chip.frame.width, 44, "\(name) is \(chip.frame.width) points wide")
+            XCTAssertGreaterThanOrEqual(chip.frame.height, 44, "\(name) is \(chip.frame.height) points high")
+        }
+    }
+
+    /// Opens Budget review's first preferred day (monthly, once, none set),
+    /// which starts on the 1st.
+    private func openBudgetReviewsDay() -> XCUIElement {
+        editTask("Budget review")
+        let row = slotRow(0)
+        reveal(row)
+        XCTAssertTrue(row.label.contains("not set"), row.label)
+        row.tap()
+        XCTAssertTrue(waitForLabel(row, containing: "The 1st"), row.label)
+        return row
+    }
+
+    /// A monthly day chosen from the grid, as the last day, and typed.
+    func testAMonthlyDayIsChosenFromTheGridOrTyped() {
+        let row = openBudgetReviewsDay()
+        app.buttons["day-15"].tap()
+        XCTAssertTrue(waitForLabel(row, containing: "The 15th"), row.label)
+        reveal(app.buttons["day-last"])
+        app.buttons["day-last"].tap()
+        XCTAssertTrue(waitForLabel(row, containing: "Last day of the month"), row.label)
+        XCTAssertTrue(app.staticTexts["The 28th, 29th, 30th or 31st, whichever ends the month."].exists)
+
+        let field = app.textFields["day-typed"]
+        reveal(field)
+        field.tap()
+        field.typeText("23")
+        XCTAssertTrue(waitForLabel(row, containing: "The 23rd"), row.label)
+        XCTAssertTrue(app.buttons["day-23"].isSelected, "the grid does not show the typed day")
+        // A day no month has is refused and changes nothing.
+        field.typeText("9")
+        XCTAssertTrue(app.staticTexts["Type a day from 1 to 31."].waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("The 23rd"), row.label)
+
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+        app.staticTexts["Budget review"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
+        reveal(slotRow(0))
+        XCTAssertEqual(slotRow(0).label, "First day: The 23rd")
+    }
+
+    /// A weekday's place in the month: the last Thursday.
+    func testTheLastThursdayIsChosenAndSummarised() {
+        let row = openBudgetReviewsDay()
+        app.buttons["Day of the week"].tap()
+        XCTAssertTrue(waitForLabel(row, containing: "First Monday"), row.label)
+        app.buttons["Last"].firstMatch.tap()
+        XCTAssertTrue(waitForLabel(row, containing: "Last Monday"), row.label)
+        let thursday = app.buttons["Thursday"]
+        reveal(thursday)
+        thursday.tap()
+        XCTAssertTrue(waitForLabel(row, containing: "Last Thursday"), row.label)
+        XCTAssertTrue(app.staticTexts["The fourth or fifth, whichever is the month's last."].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Last Thursday"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+        app.staticTexts["Budget review"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
+        reveal(slotRow(0))
+        XCTAssertEqual(slotRow(0).label, "First day: Last Thursday")
+        // Opened again, the picker shows the same choice.
+        slotRow(0).tap()
+        XCTAssertTrue(app.buttons["Thursday"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Thursday"].isSelected)
+        XCTAssertTrue(app.buttons["Last"].firstMatch.isSelected)
     }
 
     // MARK: Colour

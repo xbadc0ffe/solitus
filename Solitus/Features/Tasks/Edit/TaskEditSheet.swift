@@ -23,9 +23,9 @@ struct TaskEditSheet: View {
 
     init(task: TaskItem?, appDay: AppDay) {
         self.task = task
-        let draft = task.map { TaskDraft(task: $0, appDay: appDay) } ?? TaskDraft()
-        _draft = State(initialValue: draft)
         // Debug builds only: open a repetition's picker for a screenshot.
+        let draft = DebugLaunch.openingSlot(in: task.map { TaskDraft(task: $0, appDay: appDay) } ?? TaskDraft())
+        _draft = State(initialValue: draft)
         let opened = DebugLaunch.editSlot.flatMap { index in
             draft.slots.indices.contains(index) && draft.slots[index] != nil ? index : nil
         }
@@ -97,6 +97,11 @@ struct TaskEditSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .task {
                 // Debug builds only: show an opened picker for a screenshot.
+                if DebugLaunch.editPicker == nil, editingSlot != nil {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    proxy.scrollTo(PreferredSlotsGroup.editorID, anchor: .bottom)
+                    return
+                }
                 guard let picker = DebugLaunch.editPicker, picker != "icon" else { return }
                 try? await Task.sleep(for: .milliseconds(400))
                 proxy.scrollTo(picker == "track" ? TaskEditSheet.onTrackID : CategoryColourGroup.scrollID, anchor: .top)
