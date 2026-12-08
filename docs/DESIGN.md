@@ -77,6 +77,7 @@ Services are plain types with no SwiftUI imports, so every rule in section 6 can
 ```
 Solitus/
   App/                SolitusApp, RootView, AppSection, ModelContainerFactory,
+                      StoreFailureView (shown instead of the app when the store cannot be opened), AppVersion,
                       AppNow (today and the minute, in the environment), AppRouter (the open sheet),
                       DebugLaunch (launch arguments for checking screens; debug builds only)
   Core/               DayKey.swift, PeriodCalculator.swift, AppSettings.swift, Clock.swift (AppClock)
@@ -754,6 +755,12 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 
 - Not designed, so the plainest form was built: an icon, a line and a sentence in a panel, with an "Add a task" button on Track. Marked `// OPEN: 12.11`.
 - iPad uses the phone layout with more grid columns; other pages are at most 720 points wide and centred, and the tab bar at most 480.
+
+**Opening the store**
+
+- `ModelContainerFactory.openAppStore()` opens the store in the App Group container. Only when the system has no App Group container for the app (an unsigned build) does it use the app's own container instead; it asks `FileManager` first, because on a device a configuration for a group the app is not entitled to stops the process.
+- If the store cannot be opened (a damaged file, or a schema no stage of `TasksMigrationPlan` reaches), nothing else is opened in its place: an empty substitute would make the app look empty and send new logs to a store nobody looks in. The error is logged with `os.Logger` (subsystem `com.badc0ffe.solitus`, category `store`) and the app shows `StoreFailureView` instead of `RootView`: "Your data could not be opened", that nothing has been deleted, what to do (send a screenshot, reopen), and the version, the error (SwiftData's error with Core Data's reason inside it), the store and its file path. It offers no way into the app. Nothing is deleted, moved or written.
+- In-memory stores are used only by the unit tests, previews and the `-inMemoryStore` launch argument. `-simulateStoreFailure` opens a file in the temporary directory that is not a database, to show the screen with a real error.
 
 **App icon**
 

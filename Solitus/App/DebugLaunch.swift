@@ -11,6 +11,7 @@ import Foundation
 ///     -editTask Medication      the task `-openSheet edit` opens (default: the first)
 ///     -editSlot 1               the edit sheet opens with that repetition's picker
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
+///     -simulateStoreFailure     show the screen for a store that cannot be opened
 enum DebugLaunch {
     #if DEBUG
     private static let arguments = ProcessInfo.processInfo.arguments
@@ -27,6 +28,7 @@ enum DebugLaunch {
     static let editTask: String? = value(after: "-editTask")
     static let editSlot: Int? = value(after: "-editSlot").flatMap { Int($0) }
     static let inMemoryStore = arguments.contains("-inMemoryStore")
+    static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
     #else
     static let startTab: AppSection? = nil
     static let openFirstTask = false
@@ -35,5 +37,6 @@ enum DebugLaunch {
     static let editTask: String? = nil
     static let editSlot: Int? = nil
     static let inMemoryStore = false
+    static let simulateStoreFailure = false
     #endif
 }

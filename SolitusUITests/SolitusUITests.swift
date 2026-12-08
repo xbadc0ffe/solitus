@@ -367,6 +367,26 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.staticTexts["Running average"].waitForNonExistence(timeout: 5))
     }
 
+    // MARK: A store that cannot be opened
+
+    /// With a store that fails to open, the app shows the failure screen,
+    /// with the error and the version, and no way into the app.
+    func testAStoreThatCannotBeOpenedShowsTheFailureScreen() {
+        app.terminate()
+        app.launchArguments = ["-simulateStoreFailure"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["Your data could not be opened"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Nothing has been deleted"].exists)
+        let version = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Version'")).firstMatch
+        XCTAssertTrue(version.exists, "no version")
+        XCTAssertTrue(version.label.contains("("), version.label)
+        let error = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Error' AND label CONTAINS '259'")).firstMatch
+        XCTAssertTrue(error.exists, "the error text is not shown")
+        XCTAssertFalse(app.buttons["Track"].exists, "the app is reachable without a store")
+        XCTAssertFalse(app.buttons["Settings"].exists, "the app is reachable without a store")
+    }
+
     // MARK: Erasing data
 
     private func openEraseData() {

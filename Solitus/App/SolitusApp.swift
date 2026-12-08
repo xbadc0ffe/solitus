@@ -2,23 +2,31 @@ import SwiftData
 import SwiftUI
 
 /// App entry point. Opens the SwiftData container and hands off to
-/// `RootView`.
+/// `RootView`, or, if the store cannot be opened, shows `StoreFailureView`
+/// and nothing else.
 @main
 struct SolitusApp: App {
-    private let container: ModelContainer
+    private let store: StoreOpening
 
     init() {
-        if DebugLaunch.inMemoryStore, let scratch = try? ModelContainerFactory.makeInMemoryContainer() {
-            container = scratch
+        if DebugLaunch.simulateStoreFailure {
+            store = ModelContainerFactory.openSimulatedFailure()
+        } else if DebugLaunch.inMemoryStore, let scratch = try? ModelContainerFactory.makeInMemoryContainer() {
+            store = .opened(scratch)
         } else {
-            container = ModelContainerFactory.makeAppContainer().container
+            store = ModelContainerFactory.openAppStore()
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            switch store {
+            case .opened(let container):
+                RootView()
+                    .modelContainer(container)
+            case .failed(let failure):
+                StoreFailureView(failure: failure)
+            }
         }
-        .modelContainer(container)
     }
 }

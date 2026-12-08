@@ -187,7 +187,7 @@ private struct SettingsContent: View {
                 Text("Version")
                     .foregroundStyle(theme.palette.textPrimary)
                 Spacer()
-                Text(SettingsContent.versionText)
+                Text(AppVersion.text)
                     .foregroundStyle(theme.palette.textSecondary)
             }
             .font(theme.font(.body))
@@ -229,12 +229,5 @@ private struct SettingsContent: View {
         switch style {
         case .flat: return "Flat"
         }
-    }
-
-    private static var versionText: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "\(version) (\(build))"
     }
 }
