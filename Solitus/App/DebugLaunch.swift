@@ -7,11 +7,12 @@ import Foundation
 ///     -startTab trends          open on a tab (track, trends, tasks, settings)
 ///     -openFirstTask            push the first Track card's details
 ///     -heatYearView             heat calendars start in the year view
-///     -openSheet add            present a sheet (add, edit, trend, erase)
+///     -openSheet add            present a sheet (add, edit, trend, erase, categories)
 ///     -editTask Medication      the task `-openSheet edit` opens (default: the first)
 ///     -editSlot 1               the edit sheet opens with that repetition's picker
 ///     -editPicker colour        the add or edit sheet opens with the colour choices open,
-///                               scrolled to them
+///                               scrolled to them; `category` opens the category choices,
+///                               or on the Categories sheet the first category's editor
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
 ///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the

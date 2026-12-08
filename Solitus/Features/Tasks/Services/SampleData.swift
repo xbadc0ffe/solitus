@@ -30,20 +30,31 @@ enum SampleData {
         var todayCount: Int
         /// The task's own colour, a preset's name. Nil for None.
         var color: String?
+        /// The task's category, by name.
+        var category: String?
     }
 
-    // Colours, so tinted cards can be checked in every state: Read keeps
-    // the glass tint.
+    /// The sample categories and their colours, in order.
+    private static let categories: [(name: String, color: String)] = [
+        ("Health", "Green"),
+        ("Mind", "Purple"),
+        ("Money", "Yellow"),
+        ("Cut back", "Pink"),
+    ]
+
+    // Most tasks take their category's colour. Walk has its own, inside a
+    // category; Water has its own and no category; Read has neither and
+    // keeps the glass tint.
     private static let seeds: [Seed] = [
-        Seed(name: "Drinks", symbol: "wineglass", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 25, todayCount: 2, color: "Pink"),
-        Seed(name: "Medication", symbol: "pills", target: 3, slotMinutes: [8 * 60, 14 * 60, 21 * 60], chancePercent: 90, todayCount: 1, color: "Green"),
-        Seed(name: "Gym", symbol: "dumbbell", period: .weekly, target: 4, chancePercent: 45, todayCount: 0, color: "Green"),
-        Seed(name: "Walk", symbol: "figure.walk", chancePercent: 70, todayCount: 0, color: "Teal"),
+        Seed(name: "Drinks", symbol: "wineglass", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 25, todayCount: 2, category: "Cut back"),
+        Seed(name: "Medication", symbol: "pills", target: 3, slotMinutes: [8 * 60, 14 * 60, 21 * 60], chancePercent: 90, todayCount: 1, category: "Health"),
+        Seed(name: "Gym", symbol: "dumbbell", period: .weekly, target: 4, chancePercent: 45, todayCount: 0, category: "Health"),
+        Seed(name: "Walk", symbol: "figure.walk", chancePercent: 70, todayCount: 0, color: "Teal", category: "Health"),
         Seed(name: "Read", symbol: "book", chancePercent: 55, todayCount: 0),
-        Seed(name: "Budget review", symbol: "dollarsign.circle", period: .monthly, chancePercent: 3, todayCount: 0, color: "Yellow"),
-        Seed(name: "Journal", symbol: "pencil", goalMode: .noLimit, chancePercent: 40, todayCount: 1, color: "Purple"),
-        Seed(name: "Tobacco", symbol: "nosign", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 6, todayCount: 0, color: "Pink"),
-        Seed(name: "Stretch", symbol: "figure.flexibility", chancePercent: 80, todayCount: 1, color: "Green"),
+        Seed(name: "Budget review", symbol: "dollarsign.circle", period: .monthly, chancePercent: 3, todayCount: 0, category: "Money"),
+        Seed(name: "Journal", symbol: "pencil", goalMode: .noLimit, chancePercent: 40, todayCount: 1, category: "Mind"),
+        Seed(name: "Tobacco", symbol: "nosign", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 6, todayCount: 0, category: "Cut back"),
+        Seed(name: "Stretch", symbol: "figure.flexibility", chancePercent: 80, todayCount: 1, category: "Health"),
         Seed(name: "Water", symbol: "drop", goalMode: .atLeast, target: 8, unit: "glasses", chancePercent: 85, todayCount: 8, color: "Blue"),
     ]
 
@@ -79,6 +90,25 @@ enum SampleData {
         let createdAt = clock.appDay.start(of: firstDay)
         var generator = Generator(state: 20_261_120)
 
+        // Categories the user already has (Load sample tasks shows while
+        // there are no tasks, not no categories) are used, not doubled.
+        let existing = (try? context.fetch(FetchDescriptor<TaskCategory>())) ?? []
+        var categoryNamed: [String: TaskCategory] = [:]
+        for sample in categories {
+            if let match = existing.first(where: { CategoryRules.sameName($0.name, sample.name) }) {
+                categoryNamed[sample.name] = match
+                continue
+            }
+            let category = TaskCategory(
+                name: sample.name,
+                colorHex: hex(sample.color),
+                sortOrder: CategoryRules.nextSortOrder(after: existing.map(\.option) + categoryNamed.values.map(\.option)),
+                createdAt: createdAt
+            )
+            context.insert(category)
+            categoryNamed[sample.name] = category
+        }
+
         for (order, seed) in seeds.enumerated() {
             let task = TaskItem(
                 name: seed.name,
@@ -93,6 +123,7 @@ enum SampleData {
             )
             task.colorHex = hex(seed.color)
             context.insert(task)
+            task.category = seed.category.flatMap { categoryNamed[$0] }
 
             for (index, minutes) in seed.slotMinutes.enumerated() {
                 let slot = Slot(index: index, minutes: minutes)

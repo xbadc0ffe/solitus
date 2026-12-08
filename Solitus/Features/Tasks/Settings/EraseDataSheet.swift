@@ -55,7 +55,7 @@ struct EraseDataSheet: View {
         SLGroup("Before you erase") {
             SLNote("Erasing cannot be undone. Export a CSV first to keep a copy of everything logged.")
             ShareLink(
-                item: CSVFile(text: CSVExporter.csv(for: tasks.map { $0.history(in: clock.appDay) })),
+                item: CSVFile(tasks: tasks, appDay: clock.appDay),
                 preview: SharePreview("Solitus export")
             ) {
                 SLButtonLabel(title: "Export CSV", symbol: "square.and.arrow.up", fillsWidth: true)

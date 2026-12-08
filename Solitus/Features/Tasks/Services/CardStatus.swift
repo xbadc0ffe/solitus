@@ -20,6 +20,13 @@ nonisolated enum CardStatusFormatter {
         }
     }
 
+    /// The line under a card's name: "Daily", or on the tracker card of
+    /// Task details "Daily · Health" when the task has a category.
+    static func periodLine(_ period: TaskPeriod, category: String?) -> String {
+        guard let category, !category.isEmpty else { return periodName(period) }
+        return periodName(period) + " · " + category
+    }
+
     /// "today", "this week" or "this month".
     static func periodCaption(_ period: TaskPeriod) -> String {
         switch period {

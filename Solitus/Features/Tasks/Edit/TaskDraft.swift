@@ -1,5 +1,14 @@
 import Foundation
 
+/// The category a draft has chosen.
+nonisolated enum CategoryChoice: Hashable, Sendable {
+    case none
+    case existing(UUID)
+    /// A category typed into the form, created when the task is saved.
+    /// Cancelling the form creates nothing.
+    case new(name: String, colorHex: String?)
+}
+
 /// The Add/Edit form's working copy of a task (DESIGN.md 7.4), as a plain
 /// value. The form edits a draft; nothing touches the stored task until
 /// Save. The rules about which controls apply live here so they can be
@@ -21,6 +30,8 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     /// The task's own colour, `#RRGGBB`, or nil for None: the card then
     /// takes its category's colour, or the glass tint (DESIGN.md 7.2).
     var colorHex: String?
+    /// The task's category, which may be one to create on Save.
+    var category: CategoryChoice = .none
 
     static let defaultSymbol = "circle"
     static let maxTarget = 99
@@ -127,6 +138,71 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         return "Tints the card. With None it uses \(fallback)."
     }
 
+    // MARK: Category
+
+    /// The chosen category among those that exist, or nil for none. A
+    /// chosen category that has since been deleted counts as none.
+    func chosenCategory(among options: [CategoryOption]) -> CategoryOption? {
+        switch category {
+        case .none:
+            return nil
+        case .existing(let id):
+            return options.first { $0.id == id }
+        case .new(let name, let colorHex):
+            return CategoryRules.match(name, in: options) ?? CategoryOption(id: TaskDraft.newCategoryID, name: name, colorHex: colorHex)
+        }
+    }
+
+    /// What the Category row says: "Health", "None".
+    func categoryName(among options: [CategoryOption]) -> String {
+        chosenCategory(among: options)?.name ?? "None"
+    }
+
+    /// Chooses an existing category, or none.
+    mutating func chooseCategory(_ id: UUID?) {
+        category = id.map { .existing($0) } ?? .none
+    }
+
+    /// Chooses a category by a typed name: an existing one with that name,
+    /// or a new one, created on Save with the next unused colour. Returns
+    /// false for an empty name.
+    @discardableResult
+    mutating func addCategory(named name: String, among options: [CategoryOption]) -> Bool {
+        let clean = CategoryRules.cleanName(name)
+        guard !clean.isEmpty else { return false }
+        if let existing = CategoryRules.match(clean, in: options) {
+            category = .existing(existing.id)
+        } else {
+            category = .new(name: clean, colorHex: CategoryRules.nextColor(used: options.map(\.colorHex)))
+        }
+        return true
+    }
+
+    /// The category to show while choosing: those that exist, in order,
+    /// and the new one if one is waiting to be created.
+    func categoryOptions(among options: [CategoryOption]) -> [CategoryOption] {
+        let ordered = options.sorted { $0.sortOrder < $1.sortOrder }
+        if case .new = category, let pending = chosenCategory(among: options), pending.id == TaskDraft.newCategoryID {
+            return ordered + [pending]
+        }
+        return ordered
+    }
+
+    /// Stands for a category that does not exist until Save.
+    static let newCategoryID = UUID(uuidString: "00000000-0000-0000-0000-00000000CA7E") ?? UUID()
+
+    /// The colour the task's card will have, as the form stands: its own,
+    /// else its category's (DESIGN.md 7.2).
+    func tintHex(among options: [CategoryOption]) -> String? {
+        TaskTint.resolvedHex(task: colorHex, category: chosenCategory(among: options)?.colorHex)
+    }
+
+    /// The line under the colour choices for the category chosen now.
+    func colorNote(among options: [CategoryOption]) -> String {
+        let chosen = chosenCategory(among: options)
+        return colorNote(categoryName: chosen?.name, categoryHex: chosen?.colorHex)
+    }
+
     /// Keeps every field inside what the current kind and goal allow.
     private mutating func normalise() {
         if !GoalMode.options(for: kind).contains(goalMode) {
@@ -160,11 +236,13 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         slots stored: [SlotRule],
         remindersEnabled: Bool,
         pinWhenLogged: Bool,
-        colorHex: String? = nil
+        colorHex: String? = nil,
+        categoryID: UUID? = nil
     ) {
         self.name = name
         self.symbol = symbol
         self.colorHex = TaskTint.normalised(colorHex)
+        self.category = categoryID.map { .existing($0) } ?? .none
         self.kind = rules.kind
         self.period = rules.period
         self.goalMode = rules.goalMode

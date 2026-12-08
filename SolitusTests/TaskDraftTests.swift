@@ -218,7 +218,7 @@ struct TaskDraftStoreTests {
         #expect(edited.slotRules.count == 2)
         edited.setKind(.avoid)
         edited.streakGap = 2
-        edited.apply(to: task, context: fixture.context)
+        edited.apply(to: task, context: fixture.context, now: clock.now)
         try fixture.context.save()
 
         #expect(task.kind == .avoid)
@@ -242,7 +242,7 @@ struct TaskDraftStoreTests {
         var edited = TaskDraft(task: task, appDay: clock.appDay)
         #expect(edited.colorName == "Teal")
         edited.colorHex = nil
-        edited.apply(to: task, context: fixture.context)
+        edited.apply(to: task, context: fixture.context, now: clock.now)
         #expect(task.colorHex == nil)
     }
 
@@ -257,7 +257,7 @@ struct TaskDraftStoreTests {
 
         var edited = TaskDraft(task: task, appDay: clock.appDay)
         edited.name = "Budget"
-        edited.apply(to: task, context: fixture.context)
+        edited.apply(to: task, context: fixture.context, now: clock.now)
         try fixture.context.save()
 
         #expect(task.name == "Budget")

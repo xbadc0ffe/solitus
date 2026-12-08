@@ -122,7 +122,11 @@ struct SLButtonLabel: View {
             if let symbol {
                 Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
             }
-            Text(title).font(theme.font(.body)).lineLimit(1)
+            // An empty title draws the symbol alone; the caller then gives
+            // the button an accessibility label.
+            if !title.isEmpty {
+                Text(title).font(theme.font(.body)).lineLimit(1)
+            }
         }
         .foregroundStyle(tone == .destructive ? theme.palette.alertText : theme.palette.textPrimary)
         .padding(.horizontal, 16)

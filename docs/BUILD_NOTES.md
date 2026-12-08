@@ -25,6 +25,7 @@ Verified by the UI tests, which drive the app in the simulator:
 - Tasks: dragging a handle reorders and the order is kept. The Add button stays in place and works from the bottom of a 14-task list.
 - Trends: the 30/90 switch, opening and closing the graph sheet.
 - Colour: a colour chosen in the form shows on its row, and is still chosen when the task is opened again.
+- Categories: a category typed into the form is created on Save, shows on the task's Tasks row, is still chosen when the task is opened again, and is listed on the Categories page with its one task; cancelling the form creates none; deleting a category says how many tasks lose it and leaves them without one.
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
 - Erase data: erasing history shows the counts, ignores a tap and a 0.6-second press, erases on a full hold, and leaves the tasks with nothing logged; erasing everything leaves the empty states and keeps a changed setting; Back leaves without erasing.
 - A store that cannot be opened: with `-simulateStoreFailure` the app shows only the failure screen, with the version and Core Data's error.

@@ -124,6 +124,8 @@ struct SLSheetBar: View {
             HStack {
                 Button(leading, action: onLeading)
                     .foregroundStyle(palette.textSecondary)
+                    // The scrim and the grabber are also called "Close".
+                    .accessibilityIdentifier("sheet-leading")
                 Spacer()
                 if let trailing {
                     Button(trailing, action: onTrailing)

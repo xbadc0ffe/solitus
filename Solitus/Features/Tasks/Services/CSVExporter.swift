@@ -9,12 +9,16 @@ nonisolated struct CSVRow: Hashable, Sendable {
     var target: Int
     var day: DayKey
     var count: Int
+    /// The task's category's name, empty for none.
+    var category = ""
 }
 
 /// CSV export (DESIGN.md section 10). One row per entry:
-/// `task_name, kind, period, goal_mode, target, date, count`.
+/// `task_name, kind, period, goal_mode, target, date, count, category`.
+/// New columns go at the end, so a sheet built on the old columns still
+/// reads them in the same places.
 nonisolated enum CSVExporter {
-    static let header = ["task_name", "kind", "period", "goal_mode", "target", "date", "count"]
+    static let header = ["task_name", "kind", "period", "goal_mode", "target", "date", "count", "category"]
 
     /// The whole file. Rows are ordered by date, then task name. Lines end
     /// with CRLF, as spreadsheets expect.
@@ -38,6 +42,7 @@ nonisolated enum CSVExporter {
             String(row.target),
             row.day.string,
             String(row.count),
+            text(row.category),
         ]
     }
 
@@ -57,7 +62,7 @@ nonisolated enum CSVExporter {
     }
 
     /// The export rows for one task.
-    static func rows(for history: TaskHistory) -> [CSVRow] {
+    static func rows(for history: TaskHistory, category: String = "") -> [CSVRow] {
         history.counts.map { day, count in
             CSVRow(
                 taskName: history.name,
@@ -66,13 +71,15 @@ nonisolated enum CSVExporter {
                 goalMode: history.rules.goalMode,
                 target: history.rules.target,
                 day: day,
-                count: count
+                count: count,
+                category: category
             )
         }
     }
 
-    /// The whole export for a set of tasks.
-    static func csv(for histories: [TaskHistory]) -> String {
-        csv(histories.flatMap { rows(for: $0) })
+    /// The whole export for a set of tasks. `categories` gives each task's
+    /// category name by task id; a task not in it has none.
+    static func csv(for histories: [TaskHistory], categories: [UUID: String] = [:]) -> String {
+        csv(histories.flatMap { rows(for: $0, category: categories[$0.id] ?? "") })
     }
 }

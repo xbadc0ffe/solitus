@@ -33,6 +33,11 @@ struct TaskListView: View {
             HStack {
                 SLScreenTitle("Tasks")
                 Spacer()
+                // The word goes when the header is too narrow for it.
+                ViewThatFits(in: .horizontal) {
+                    categoriesButton(title: "Categories")
+                    categoriesButton(title: "")
+                }
                 SLButton(title: "Add", symbol: "plus") {
                     router.sheet = .addTask
                 }
@@ -80,10 +85,23 @@ struct TaskListView: View {
                             .font(theme.font(.body))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
-                        Text(CardStatusFormatter.summary(rules: task.rules(in: clock.appDay)))
-                            .font(theme.font(.secondary))
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(CardStatusFormatter.summary(rules: task.rules(in: clock.appDay)))
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                            // The category, as a label: a dot of its colour
+                            // and its name.
+                            if let category = task.category {
+                                Text("·")
+                                    .accessibilityHidden(true)
+                                SLColorDot(hex: category.colorHex ?? "", size: 7)
+                                Text(category.name)
+                                    .lineLimit(1)
+                                    .accessibilityLabel("Category \(category.name)")
+                            }
+                        }
+                        .font(theme.font(.secondary))
+                        .foregroundStyle(palette.textSecondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -107,6 +125,14 @@ struct TaskListView: View {
         .padding(.trailing, 4)
         // The row takes the task's colour, as its card does.
         .background(SLSurface(role: .row).slTint(task.tintHex))
+    }
+
+    private func categoriesButton(title: String) -> some View {
+        SLButton(title: title, symbol: "tag") {
+            router.sheet = .categories
+        }
+        .accessibilityLabel("Categories")
+        .accessibilityIdentifier("categories-button")
     }
 
     private func archivedSection(_ archived: [TaskItem]) -> some View {

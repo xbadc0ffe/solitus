@@ -95,7 +95,8 @@ Solitus/
                       SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote),
                       SLSheet, SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile),
                       SLStatCard (and SLFillCard, SLButton, SLSwatch), SLChoiceRow (a row that opens
-                      its picker beneath it), SLTintPicker (and SLColorDot), SLGhostSymbol
+                      its picker beneath it), SLOptionRow (one choice in such a list),
+                      SLTintPicker (and SLColorDot), SLGhostSymbol
   Features/
     Tasks/
       Models/         TaskItem.swift, Entry.swift, Slot.swift, LogEvent.swift, TaskCategory.swift,
@@ -107,13 +108,14 @@ Solitus/
                       DataEraser (erasing history or everything, and the words for it),
                       TaskCalc (the calculators built together, and a task's snapshot),
                       CardStatus (the words and numbers on a card, and how far it dims),
-                      TaskTint (which colour tints a card), SampleData
+                      TaskTint (which colour tints a card),
+                      CategoryRules (names, colours and order of categories, and their words), SampleData
       Track/          TrackView, TaskCard
       Detail/         TaskDetailView, HeatCalendar, YearHeatView
       Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value), SymbolCatalog,
-                      CategoryColourGroup (the form's colour choice)
+                      CategoryColourGroup (the form's category and colour choices)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
-      List/           TaskListView
+      List/           TaskListView, CategoriesSheet
       Settings/       SettingsView, EraseDataSheet
   Resources/          Assets.xcassets
 SolitusTests/         unit tests; Fixtures/ holds a store written by 26.0.3, for the migration test
@@ -259,11 +261,13 @@ A user-made group of tasks. Named `TaskCategory` because the Objective-C runtime
 | Field | Type | Notes |
 |---|---|---|
 | `id` | UUID | |
-| `name` | String | |
-| `colorHex` | String? | Optional colour, `#RRGGBB` |
-| `sortOrder` | Int | Manual order |
+| `name` | String | Trimmed, with runs of spaces made one. Two categories cannot share a name; case, accents and spacing do not count ("health" is "Health"). |
+| `colorHex` | String? | Optional colour, `#RRGGBB`, one of the task colours in 9.1. A new category gets the first preset no other category has. Tints its tasks' cards unless a task has its own colour (7.2). |
+| `sortOrder` | Int | Manual order, set on the Categories page (7.9). A new category goes last. |
 | `createdAt` | Date | |
 | `tasks` | [TaskItem] | Inverse of `TaskItem.category`. Deleting a category leaves its tasks without one. |
+
+The rules are `CategoryRules`, the words `CategoryWording`; both are plain values with unit tests.
 
 ## 6. Rules and calculations
 
@@ -442,7 +446,7 @@ The dimming is `SLCardEmphasis`. Until 26.0.4 the whole Done card, text included
 Pushed from a card. Top to bottom:
 
 1. **Bar**: back to Track on the left, Edit on the right (opens the Add/Edit sheet).
-2. **Tracker card** (112 high): the title, the period, and the status. The entire card fills in sections exactly like the Track card. A long press here also logs.
+2. **Tracker card** (112 high): the title, the period (with the category after it, "Daily · Health", when the task has one), and the status. The entire card fills in sections exactly like the Track card. A long press here also logs.
 3. **Undo control** **(not mocked)**: a small "Undo last" button under the tracker card that subtracts one from today's count. Hidden when today's count is 0. See open question 12.4.
 4. **Last 30 days** and **Last 90 days**: two separate cards (58 high), stacked. Each shows its label on the left and the percentage on the right. The card's own background is the fill: a gradient that brightens toward the level and then fades out over a short distance. There is no hard line and no inner bar. Colour follows 6.5.
 5. **Streak**: three cards in a row, number over label: **Current**, **Average**, **Best**. Numbers only. If `streakEmphasis` is off, this row moves to the bottom of the screen.
@@ -465,7 +469,7 @@ One form for both. Presented as a sheet (the mockup draws it as a full screen; b
 | **Goal** | Segmented. For Do: **Exactly**, **At least**, **No limit**. For Avoid: **At most**, **No limit**. Below it, a stepper labelled "Times per day" (or week, month; "Allowed per day" for Avoid). The stepper is hidden for No limit. |
 | **Preferred times / days** | One row per repetition, up to 4, named in order ("First time", "Second time"). Daily tasks pick a time, weekly a weekday, monthly a day of the month. Tapping a row opens the matching picker directly beneath it (not mocked). A note says these are suggestions. A **Remind me** switch. Hidden for Avoid tasks, for No limit, and for targets above 4. |
 | **Avoid only** | A switch: **Move to the top once logged** |
-| **Colour** | A **Colour** row showing the task's colour ("None", "Blue") with a dot, closed by default. Tapping it opens the swatches beneath it: None, then the eight presets of 9.1. A note says what the card uses with None. |
+| **Category and colour** | Two rows like the preferred-time rows, each closed by default and opening its choices beneath it; opening one closes the other. **Category** ("None", or the name with a dot of its colour) opens a list: None, each category in order with its colour, and **New category**, which turns into a name field and an Add button. A typed name that matches a category chooses it; otherwise the new category is created, with the next unused colour, when the task is saved, so Cancel leaves nothing behind. A note points to the Categories page for renaming and the rest. **Colour** ("None", "Blue") opens the swatches: None, then the eight presets of 9.1. A note says what the card uses with None: the chosen category's colour, or the glass tint. |
 | **Scoring** | Stepper: **Streak allows a gap of** (None, 1 day, 2 days and so on, in the task's period unit). Stepper: **Average is full at** (50% to 100% in steps of 5, default 85%). |
 
 Switching Type resets the goal: Avoid becomes "At most 0"; Do becomes "Exactly 1" for a new task.
@@ -508,9 +512,10 @@ All pop-up pages share one presentation, `SLSheet`:
 
 The management list.
 
-- Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times"), in `sortOrder`. A row takes the task's colour as its card does (7.2).
+- Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times"), in `sortOrder`. A row takes the task's colour as its card does (7.2). A task with a category has it at the end of the summary: "Daily, 3 times · ● Health", the dot in the category's colour.
+- The category is a label on the row, not a group heading. Rows stay in one list in `sortOrder`, which also breaks ties on Track (6.9), so dragging means one thing; under groups, a drag across a heading would either be refused or quietly change the task's category, and tasks without a category would need a group of their own.
 - Drag to reorder.
-- An add button beside the title opens the Add sheet. The title and the button stay at the top while the rows scroll beneath them. Tapping a row opens the Edit sheet.
+- An add button beside the title opens the Add sheet. A **Categories** button (a tag symbol; only the symbol when the header is too narrow for the word) opens the Categories page (7.9). The title and the buttons stay at the top while the rows scroll beneath them. Tapping a row opens the Edit sheet.
 - An Archived section at the bottom, collapsed by default. Archived tasks keep their history and can be restored.
 
 ### 7.8 Settings **(not mocked)**
@@ -524,6 +529,17 @@ The management list.
 | **Notifications** | Status of the system permission, with a link to system Settings if denied. |
 | **Data** | Export CSV. **Erase data**: erase history (keep tasks) or erase everything (keep settings). Each choice is confirmed on a second page that names what will be lost and how much, and acts only on a hold. |
 | **About** | Version and build, GitHub link, MIT licence. |
+
+### 7.9 Categories **(not mocked)**
+
+A sheet opened from the Tasks header. Changes are saved as they are made; the bar has Close only.
+
+- **New category**: a name field and an Add button. The new category gets the next unused colour and goes last. A name already in use says so ("There is already a category called Health.") and adds nothing.
+- One row per category in `sortOrder`: a dot of its colour, its name, how many tasks it holds ("4 tasks", "3 tasks (1 archived)", "No tasks"), and a drag handle. The row is tinted with the category's colour.
+- Tapping a row opens its editor beneath the name, in place: a name field (saved on Return, on closing the row and on Close; an empty or taken name keeps the old one and says why), the colour swatches (None and the eight presets), and **Delete category**.
+- Delete asks first, in the page rather than in a system dialog: "Delete Health?", then "4 tasks will have no category. The tasks and their history are kept.", with Cancel and Delete. Deleting leaves the tasks without a category; a task that took its colour from the category goes back to the glass tint, a task with its own colour keeps it.
+- Drag a handle to reorder; VoiceOver has Move up and Move down on the handle, as on Tasks.
+- With no categories, a line says what a category is for.
 
 ## 8. Interaction
 
@@ -701,7 +717,7 @@ On task cards this is checked by calculation (`TintContrastTests`), from the lev
 - Days are the app's days (6.1). A slot between midnight and the day start belongs to the end of its day: with a 4 AM start, Friday's 1:00 AM slot fires at 1:00 AM on Saturday's date, and only if Friday's repetition is not yet done. A planned reminder carries both its day (`day`, for "still needed" and its identifier) and the date it fires on (`calendarDay`).
 - Reminders are rescheduled whenever a task is saved, an entry changes, the day rolls over or the day start changes, or the app comes to the foreground.
 
-**CSV export.** One row per entry: `task_name, kind, period, goal_mode, target, date, count`. Shared through the system share sheet.
+**CSV export.** One row per entry: `task_name, kind, period, goal_mode, target, date, count, category`. The category's name is empty for a task without one. New columns are added at the end, so a sheet built on the earlier columns still finds them in the same places. Shared through the system share sheet.
 
 **Widgets.** Not in the first builds. The shared App Group container exists from the start so widgets can be added without moving the database.
 
@@ -793,6 +809,13 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - `.slTint` is applied to the card's background only (surface, fill, faint icon), so the text and the logged Avoid red are untouched by construction. On Tasks it tints the row's surface.
 - The faint icon is `SLGhostSymbol`, drawn in the tint at 8% rather than white at 9%, so it takes the card's colour.
 - With Increase Contrast, card secondary text is white, as elsewhere, and a tinted palette keeps that setting.
+
+**Categories (26.0.4)**
+
+- The form holds the category choice as a `CategoryChoice` in `TaskDraft`: none, an existing category by id, or a new one by name and colour. Save turns a new one into a `TaskCategory`, unless a category with that name now exists, in which case it uses that one.
+- The categories page is `CategoriesSheet` (`SheetRoute.categories`). Its drag follows the Tasks list's: rows are one height while dragging, so an open editor closes when a drag starts.
+- The category shows on Tasks rows and on Task details' tracker card, not on Track's cards, which keep their mocked two lines. Nothing on Track filters by category (12.3); `CategoryRules.tasks(_:in:categoryOf:)` picks a category's tasks for when it does.
+- The sample tasks have four categories: Health (green: Medication, Gym, Walk, Stretch), Mind (purple: Journal), Money (yellow: Budget review) and Cut back (pink: Drinks, Tobacco). Walk has its own colour, teal, inside Health; Water has its own colour, blue, and no category; Read has neither. Loading the samples uses a category of the same name if one exists.
 
 **Trends**
 

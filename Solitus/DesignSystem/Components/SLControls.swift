@@ -180,11 +180,14 @@ struct SLChip: View {
 struct SLTextField: View {
     let placeholder: String
     @Binding var text: String
+    /// Moves the keyboard to this field when set.
+    var focus: FocusState<Bool>.Binding?
 
     @Environment(\.slTheme) private var theme
 
     var body: some View {
         TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(theme.palette.textFaint))
+            .modifier(SLOptionalFocus(focus: focus))
             .font(theme.font(.body))
             .foregroundStyle(theme.palette.textPrimary)
             .tint(theme.palette.textPrimary)
@@ -192,6 +195,18 @@ struct SLTextField: View {
             .padding(.horizontal, 12)
             .frame(minHeight: theme.metrics.minTapTarget)
             .background(SLSurface(role: .well))
+    }
+}
+
+private struct SLOptionalFocus: ViewModifier {
+    let focus: FocusState<Bool>.Binding?
+
+    func body(content: Content) -> some View {
+        if let focus {
+            content.focused(focus)
+        } else {
+            content
+        }
     }
 }
 

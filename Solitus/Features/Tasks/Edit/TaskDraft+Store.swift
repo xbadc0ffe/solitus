@@ -11,12 +11,14 @@ extension TaskDraft {
             slots: task.slotRules,
             remindersEnabled: task.remindersEnabled,
             pinWhenLogged: task.pinWhenLogged,
-            colorHex: task.colorHex
+            colorHex: task.colorHex,
+            categoryID: task.category?.id
         )
     }
 
-    /// Writes the draft into a task and replaces its slots.
-    func apply(to task: TaskItem, context: ModelContext) {
+    /// Writes the draft into a task and replaces its slots. A category
+    /// typed into the form is created now, at `now`.
+    func apply(to task: TaskItem, context: ModelContext, now: Date) {
         task.name = trimmedName
         task.symbol = symbol
         task.kind = kind
@@ -28,6 +30,7 @@ extension TaskDraft {
         task.streakGap = streakGap
         task.fullAt = fullAt
         task.colorHex = storedColorHex
+        task.category = resolveCategory(in: context, now: now)
 
         for slot in task.slots {
             context.delete(slot)
@@ -53,7 +56,40 @@ extension TaskDraft {
         let last = (try? context.fetch(FetchDescriptor<TaskItem>()))?.map(\.sortOrder).max() ?? -1
         let task = TaskItem(name: trimmedName, sortOrder: last + 1, createdAt: now)
         context.insert(task)
-        apply(to: task, context: context)
+        apply(to: task, context: context, now: now)
         return task
+    }
+
+    /// The stored category the draft names: an existing one, or a new one
+    /// inserted now. A typed name that matches a category made meanwhile
+    /// takes that one rather than making a second.
+    private func resolveCategory(in context: ModelContext, now: Date) -> TaskCategory? {
+        let all = (try? context.fetch(FetchDescriptor<TaskCategory>())) ?? []
+        switch category {
+        case .none:
+            return nil
+        case .existing(let id):
+            return all.first { $0.id == id }
+        case .new(let name, let colorHex):
+            let options = all.map(\.option)
+            if let match = CategoryRules.match(name, in: options) {
+                return all.first { $0.id == match.id }
+            }
+            let created = TaskCategory(
+                name: CategoryRules.cleanName(name),
+                colorHex: TaskTint.normalised(colorHex),
+                sortOrder: CategoryRules.nextSortOrder(after: options),
+                createdAt: now
+            )
+            context.insert(created)
+            return created
+        }
+    }
+}
+
+extension TaskCategory {
+    /// The category as a plain value.
+    var option: CategoryOption {
+        CategoryOption(id: id, name: name, colorHex: colorHex, sortOrder: sortOrder)
     }
 }

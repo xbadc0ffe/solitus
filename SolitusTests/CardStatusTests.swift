@@ -76,6 +76,12 @@ import Testing
         #expect(CardStatusFormatter.summary(rules: rules(.do, .noLimit)) == "Daily, no limit")
     }
 
+    @Test func theTrackerCardNamesTheCategory() {
+        #expect(CardStatusFormatter.periodLine(.daily, category: nil) == "Daily")
+        #expect(CardStatusFormatter.periodLine(.weekly, category: "Health") == "Weekly · Health")
+        #expect(CardStatusFormatter.periodLine(.monthly, category: "") == "Monthly")
+    }
+
     /// A met card recedes, a clear Avoid card is quiet, no-limit cards never
     /// dim (DESIGN.md 7.2).
     @Test func emphasisFollowsTheCardState() {

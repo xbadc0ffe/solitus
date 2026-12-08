@@ -63,6 +63,8 @@ struct RootView: View {
                 TrendSheet()
             case .eraseData:
                 EraseDataSheet()
+            case .categories:
+                CategoriesSheet()
             }
         }
         .slDesign(
@@ -120,6 +122,7 @@ struct RootView: View {
                 }
             case "trend": router.sheet = .trendGraph
             case "erase": router.sheet = .eraseData
+            case "categories": router.sheet = .categories
             default: break
             }
         }

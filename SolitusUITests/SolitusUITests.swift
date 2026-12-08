@@ -373,6 +373,89 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.buttons["tint-Blue"].isSelected)
     }
 
+    // MARK: Categories
+
+    /// A category typed into the form is created on Save, given to the
+    /// task, shown on its Tasks row and listed on the Categories page.
+    func testACategoryCreatedInTheFormIsAssigned() {
+        editTask("Read")
+        let row = app.buttons["category-row"]
+        reveal(row)
+        XCTAssertTrue(row.label.contains("None"), row.label)
+        row.tap()
+        let new = app.buttons["category-new"]
+        XCTAssertTrue(new.waitForExistence(timeout: 5), "the category choices did not open")
+        XCTAssertTrue(app.buttons["category-Health"].exists, "the sample categories are not offered")
+        new.tap()
+        let field = app.textFields["new-category-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Evening")
+        app.buttons["new-category-add"].tap()
+        XCTAssertTrue(waitForLabel(row, containing: "Evening"), row.label)
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+
+        // The Tasks row names the category.
+        XCTAssertTrue(app.staticTexts["Category Evening"].waitForExistence(timeout: 5), "the row does not show the category")
+
+        // Opened again, the task is in Evening.
+        app.staticTexts["Read"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
+        reveal(row)
+        XCTAssertTrue(row.label.contains("Evening"), row.label)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+
+        // And the Categories page lists it, last, with its one task.
+        app.buttons["categories-button"].tap()
+        let evening = app.buttons["category-row-Evening"]
+        XCTAssertTrue(evening.waitForExistence(timeout: 5), "Evening is not on the Categories page")
+        XCTAssertTrue(evening.label.contains("1 task"), evening.label)
+    }
+
+    /// Cancelling the form after typing a category creates nothing.
+    func testCancellingTheFormCreatesNoCategory() {
+        editTask("Read")
+        let row = app.buttons["category-row"]
+        reveal(row)
+        row.tap()
+        app.buttons["category-new"].tap()
+        let field = app.textFields["new-category-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Nowhere\n")
+        XCTAssertTrue(waitForLabel(row, containing: "Nowhere"), row.label)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+        app.buttons["categories-button"].tap()
+        XCTAssertTrue(app.buttons["category-row-Health"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["category-row-Nowhere"].exists)
+    }
+
+    /// Deleting a category says how many tasks lose it, and leaves them
+    /// without one.
+    func testDeletingACategoryAsksAndLeavesItsTasks() {
+        openTab("Tasks")
+        app.buttons["categories-button"].tap()
+        let health = app.buttons["category-row-Health"]
+        XCTAssertTrue(health.waitForExistence(timeout: 5))
+        XCTAssertTrue(health.label.contains("4 tasks"), health.label)
+        health.tap()
+        app.buttons["category-delete"].tap()
+        XCTAssertTrue(app.staticTexts["Delete Health?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["4 tasks will have no category. The tasks and their history are kept."].exists)
+        app.buttons["category-delete-confirm"].tap()
+        XCTAssertTrue(health.waitForNonExistence(timeout: 5))
+        app.buttons["sheet-leading"].tap()
+
+        // Gym is still there, now without a category.
+        editTask("Gym")
+        let row = app.buttons["category-row"]
+        reveal(row)
+        XCTAssertTrue(row.label.contains("None"), row.label)
+    }
+
     // MARK: First run
 
     func testFirstRunIsEmptyAndSampleTasksCanBeLoaded() {

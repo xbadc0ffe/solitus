@@ -22,6 +22,20 @@ struct SettingsView: View {
 nonisolated struct CSVFile: Transferable, Sendable {
     let text: String
 
+    init(text: String) {
+        self.text = text
+    }
+
+    /// The export of these tasks, each with its category.
+    @MainActor
+    init(tasks: [TaskItem], appDay: AppDay) {
+        let categories = Dictionary(
+            tasks.compactMap { task in task.category.map { (task.id, $0.name) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        self.text = CSVExporter.csv(for: tasks.map { $0.history(in: appDay) }, categories: categories)
+    }
+
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .commaSeparatedText) { file in
             Data(file.text.utf8)
@@ -172,9 +186,8 @@ private struct SettingsContent: View {
 
     private var data: some View {
         SLGroup("Data") {
-            let histories = tasks.map { $0.history(in: clock.appDay) }
             ShareLink(
-                item: CSVFile(text: CSVExporter.csv(for: histories)),
+                item: CSVFile(tasks: tasks, appDay: clock.appDay),
                 preview: SharePreview("Solitus export")
             ) {
                 SLButtonLabel(title: "Export CSV", symbol: "square.and.arrow.up", fillsWidth: true)

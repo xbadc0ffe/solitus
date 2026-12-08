@@ -67,6 +67,12 @@ struct TaskCard: View {
         CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot)
     }
 
+    /// The category shows only on the larger tracker card, where there is
+    /// room for it; Track's cards stay as drawn.
+    private var periodLine: String {
+        CardStatusFormatter.periodLine(rules.period, category: style == .tracker ? task.category?.name : nil)
+    }
+
     var body: some View {
         let metrics = theme.metrics
         let palette = theme.palette
@@ -78,9 +84,10 @@ struct TaskCard: View {
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(theme.typography.cardTitleMinimumScale)
-            Text(CardStatusFormatter.periodName(rules.period))
+            Text(periodLine)
                 .font(theme.font(.secondary))
                 .foregroundStyle(palette.cardTextSecondary)
+                .lineLimit(1)
             Spacer(minLength: 8)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(status.value)
@@ -138,7 +145,7 @@ struct TaskCard: View {
         .sensoryFeedback(.impact(flexibility: .soft), trigger: softCount)
         .animation(.easeInOut(duration: 0.2), value: status)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(task.name), \(CardStatusFormatter.periodName(rules.period)), \(status.value) \(status.caption)")
+        .accessibilityLabel("\(task.name), \(periodLine), \(status.value) \(status.caption)")
         .accessibilityIdentifier("card-" + task.name)
         .accessibilityAction(named: "Log one") {
             commitHold()

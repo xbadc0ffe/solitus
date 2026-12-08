@@ -59,12 +59,8 @@ struct TaskEditSheet: View {
                                 SLToggle(label: "Move to the top once logged", isOn: $draft.pinWhenLogged)
                             }
                         }
-                        CategoryColourGroup(
-                            draft: $draft,
-                            categoryName: task?.category?.name,
-                            categoryHex: task?.category?.colorHex
-                        )
-                        .id(CategoryColourGroup.scrollID)
+                        CategoryColourGroup(draft: $draft)
+                            .id(CategoryColourGroup.scrollID)
                         scoringGroup
                         if task != nil {
                             manageGroup
@@ -415,7 +411,7 @@ struct TaskEditSheet: View {
     private func save() {
         guard draft.canSave else { return }
         if let task {
-            draft.apply(to: task, context: context)
+            draft.apply(to: task, context: context, now: clock.now)
         } else {
             draft.insert(into: context, now: clock.now)
         }

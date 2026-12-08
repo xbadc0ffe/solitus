@@ -7,6 +7,7 @@ enum SheetRoute: Identifiable {
     case editTask(TaskItem)
     case trendGraph
     case eraseData
+    case categories
 
     var id: String {
         switch self {
@@ -14,6 +15,7 @@ enum SheetRoute: Identifiable {
         case .editTask(let task): return "edit-" + task.id.uuidString
         case .trendGraph: return "trend"
         case .eraseData: return "erase"
+        case .categories: return "categories"
         }
     }
 }

@@ -339,6 +339,16 @@ struct ModelTests {
         #expect(tasks.first { $0.name == "Water" }?.tintHex == SLTintPreset.taskColor(hex: "#5E9EFF")?.hex)
         #expect(tasks.filter { $0.tintHex != nil }.count == 9)
 
+        // Categories, in order; most tasks take their category's colour.
+        let categories = try fixture.context.fetch(FetchDescriptor<TaskCategory>(sortBy: [SortDescriptor(\.sortOrder)]))
+        #expect(categories.map(\.name) == ["Health", "Mind", "Money", "Cut back"])
+        let health = try #require(categories.first)
+        #expect(Set(health.tasks.map(\.name)) == ["Medication", "Gym", "Walk", "Stretch"])
+        let walk = try #require(tasks.first { $0.name == "Walk" })
+        #expect(walk.colorHex != nil && walk.tintHex == walk.colorHex)
+        #expect(tasks.first { $0.name == "Gym" }?.tintHex == health.colorHex)
+        #expect(tasks.first { $0.name == "Water" }?.category == nil)
+
         // History starts 120 days back and never has two rows for one day.
         for task in tasks {
             #expect(task.rules(in: clock.appDay).createdDay == today.adding(-SampleData.historyDays))
