@@ -101,6 +101,17 @@ struct ReminderPlannerTests {
         #expect(plan.allSatisfy { $0.minutes == 9 * 60 })
     }
 
+    @Test func twoPreferredDaysOnOneDateGiveOneReminder() {
+        // Both slots are Monday: one reminder each Monday, not two.
+        let gym = ReminderInput(
+            name: "Gym",
+            rules: TaskRules(period: .weekly, goalMode: .exactly, target: 2, createdDay: nov(1)),
+            slots: [SlotRule(index: 0, weekday: 2), SlotRule(index: 1, weekday: 2)]
+        )
+        let plan = planner.plan(for: gym, now: at(now))
+        #expect(plan.map { $0.day } == [nov(23), nov(30)])
+    }
+
     @Test func weeklyReminderRespectsWhatIsDoneThisWeek() {
         let slots = [SlotRule(index: 0, weekday: 2), SlotRule(index: 1, weekday: 5)]
         let rules = TaskRules(period: .weekly, goalMode: .exactly, target: 2, createdDay: nov(1))

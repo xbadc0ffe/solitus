@@ -100,6 +100,12 @@ private struct SLEmojiTextFieldView: UIViewRepresentable {
             }
         }
 
+        /// Starts empty, so the emoji typed is the only one in the field
+        /// wherever the caret was put.
+        func textFieldDidBeginEditing(_ field: UITextField) {
+            field.text = ""
+        }
+
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
             field.resignFirstResponder()
             return false

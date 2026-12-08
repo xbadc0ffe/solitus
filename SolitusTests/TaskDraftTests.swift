@@ -144,7 +144,7 @@ import Testing
         draft.setGoalMode(.noLimit)
         #expect(draft.priorityNote == "Comes first on Track until you log it this week, then leads the tasks with no limit.")
         draft.setKind(.avoid)
-        #expect(draft.priorityNote == "Comes first among the Avoid tasks on Track.")
+        #expect(draft.priorityNote == "Comes first among Avoid tasks in the same state on Track.")
     }
 
     @Test func priorityIsSaved() throws {

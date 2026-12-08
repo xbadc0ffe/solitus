@@ -184,7 +184,7 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         case .avoid:
             // An Avoid task has nothing to finish, so it does not go above
             // the other groups.
-            return "Comes first among the Avoid tasks on Track."
+            return "Comes first among Avoid tasks in the same state on Track."
         case .do:
             let when = CardStatusFormatter.periodCaption(period)
             if goalMode == .noLimit {
