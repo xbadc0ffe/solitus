@@ -334,6 +334,11 @@ struct ModelTests {
         #expect(gym.period == .weekly)
         #expect(gym.target == 4)
 
+        // Colours, so tinted cards can be checked; Read keeps the glass tint.
+        #expect(tasks.first { $0.name == "Read" }?.tintHex == nil)
+        #expect(tasks.first { $0.name == "Water" }?.tintHex == SLTintPreset.taskColor(hex: "#5E9EFF")?.hex)
+        #expect(tasks.filter { $0.tintHex != nil }.count == 9)
+
         // History starts 120 days back and never has two rows for one day.
         for task in tasks {
             #expect(task.rules(in: clock.appDay).createdDay == today.adding(-SampleData.historyDays))

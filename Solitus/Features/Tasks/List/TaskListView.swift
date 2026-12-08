@@ -105,7 +105,8 @@ struct TaskListView: View {
         }
         .padding(.leading, theme.metrics.innerPadding)
         .padding(.trailing, 4)
-        .background(SLSurface(role: .row))
+        // The row takes the task's colour, as its card does.
+        .background(SLSurface(role: .row).slTint(task.tintHex))
     }
 
     private func archivedSection(_ archived: [TaskItem]) -> some View {

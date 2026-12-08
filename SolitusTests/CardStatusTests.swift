@@ -75,4 +75,24 @@ import Testing
         #expect(CardStatusFormatter.summary(rules: rules(.avoid, .atMost, 2, .monthly)) == "Monthly, at most 2")
         #expect(CardStatusFormatter.summary(rules: rules(.do, .noLimit)) == "Daily, no limit")
     }
+
+    /// A met card recedes, a clear Avoid card is quiet, no-limit cards never
+    /// dim (DESIGN.md 7.2).
+    @Test func emphasisFollowsTheCardState() {
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 1)) == .normal)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 3, met: true)) == .receded)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .noLimit), snapshot: snapshot(count: 4)) == .normal)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true)) == .quiet)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 2)) == .normal)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 0)) == .normal)
+    }
+
+    /// The background recedes further than the text, which must stay
+    /// readable (DESIGN.md 9.5).
+    @Test func textDimsLessThanTheBackground() {
+        #expect(SLCardEmphasis.normal.backgroundOpacity == 1 && SLCardEmphasis.normal.textOpacity == 1)
+        #expect(SLCardEmphasis.receded.backgroundOpacity == 0.55)
+        #expect(SLCardEmphasis.receded.textOpacity > SLCardEmphasis.receded.backgroundOpacity)
+        #expect(SLCardEmphasis.quiet.textOpacity >= SLCardEmphasis.quiet.backgroundOpacity)
+    }
 }

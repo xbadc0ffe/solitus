@@ -28,20 +28,29 @@ enum SampleData {
         var chancePercent: Int
         /// Today's count as shown in the Track mockup.
         var todayCount: Int
+        /// The task's own colour, a preset's name. Nil for None.
+        var color: String?
     }
 
+    // Colours, so tinted cards can be checked in every state: Read keeps
+    // the glass tint.
     private static let seeds: [Seed] = [
-        Seed(name: "Drinks", symbol: "wineglass", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 25, todayCount: 2),
-        Seed(name: "Medication", symbol: "pills", target: 3, slotMinutes: [8 * 60, 14 * 60, 21 * 60], chancePercent: 90, todayCount: 1),
-        Seed(name: "Gym", symbol: "dumbbell", period: .weekly, target: 4, chancePercent: 45, todayCount: 0),
-        Seed(name: "Walk", symbol: "figure.walk", chancePercent: 70, todayCount: 0),
+        Seed(name: "Drinks", symbol: "wineglass", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 25, todayCount: 2, color: "Pink"),
+        Seed(name: "Medication", symbol: "pills", target: 3, slotMinutes: [8 * 60, 14 * 60, 21 * 60], chancePercent: 90, todayCount: 1, color: "Green"),
+        Seed(name: "Gym", symbol: "dumbbell", period: .weekly, target: 4, chancePercent: 45, todayCount: 0, color: "Green"),
+        Seed(name: "Walk", symbol: "figure.walk", chancePercent: 70, todayCount: 0, color: "Teal"),
         Seed(name: "Read", symbol: "book", chancePercent: 55, todayCount: 0),
-        Seed(name: "Budget review", symbol: "dollarsign.circle", period: .monthly, chancePercent: 3, todayCount: 0),
-        Seed(name: "Journal", symbol: "pencil", goalMode: .noLimit, chancePercent: 40, todayCount: 1),
-        Seed(name: "Tobacco", symbol: "nosign", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 6, todayCount: 0),
-        Seed(name: "Stretch", symbol: "figure.flexibility", chancePercent: 80, todayCount: 1),
-        Seed(name: "Water", symbol: "drop", goalMode: .atLeast, target: 8, unit: "glasses", chancePercent: 85, todayCount: 8),
+        Seed(name: "Budget review", symbol: "dollarsign.circle", period: .monthly, chancePercent: 3, todayCount: 0, color: "Yellow"),
+        Seed(name: "Journal", symbol: "pencil", goalMode: .noLimit, chancePercent: 40, todayCount: 1, color: "Purple"),
+        Seed(name: "Tobacco", symbol: "nosign", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 6, todayCount: 0, color: "Pink"),
+        Seed(name: "Stretch", symbol: "figure.flexibility", chancePercent: 80, todayCount: 1, color: "Green"),
+        Seed(name: "Water", symbol: "drop", goalMode: .atLeast, target: 8, unit: "glasses", chancePercent: 85, todayCount: 8, color: "Blue"),
     ]
+
+    /// A preset's hex from its name.
+    private static func hex(_ name: String?) -> String? {
+        SLTintPreset.taskColors.first { $0.name == name }?.hex
+    }
 
     /// Small fixed-seed generator so the sample history is the same on every
     /// launch.
@@ -82,6 +91,7 @@ enum SampleData {
                 sortOrder: order,
                 createdAt: createdAt
             )
+            task.colorHex = hex(seed.color)
             context.insert(task)
 
             for (index, minutes) in seed.slotMinutes.enumerated() {

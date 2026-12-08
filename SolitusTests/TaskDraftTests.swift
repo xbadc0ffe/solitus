@@ -126,6 +126,45 @@ import Testing
         #expect(TaskDraft.gapLabel(2, period: .monthly) == "2 months")
     }
 
+    // MARK: Colour
+
+    @Test func aNewDraftHasNoColour() {
+        let draft = TaskDraft()
+        #expect(draft.colorHex == nil)
+        #expect(draft.storedColorHex == nil)
+        #expect(draft.colorName == "None")
+    }
+
+    @Test func theColourIsStoredNormalised() {
+        var draft = TaskDraft()
+        draft.colorHex = "#5e9eff"
+        #expect(draft.storedColorHex == "#5E9EFF")
+        #expect(draft.colorName == "Blue")
+        draft.colorHex = "nonsense"
+        #expect(draft.storedColorHex == nil)
+        #expect(draft.colorName == "None")
+    }
+
+    @Test func aStoredColourLoads() {
+        let rules = TaskRules(createdDay: day(2026, 1, 1))
+        let draft = TaskDraft(
+            name: "Walk", symbol: "figure.walk", rules: rules, slots: [],
+            remindersEnabled: false, pinWhenLogged: true, colorHex: "5CCF7E"
+        )
+        #expect(draft.colorHex == "#5CCF7E")
+        #expect(draft.colorName == "Green")
+    }
+
+    @Test func theColourNoteSaysWhatNoneMeans() {
+        var draft = TaskDraft()
+        #expect(draft.colorNote(categoryName: nil, categoryHex: nil) == "The card uses the glass tint from Settings.")
+        #expect(draft.colorNote(categoryName: "Health", categoryHex: "#5CCF7E") == "The card uses the colour of Health, Green.")
+        // A category without a colour leaves the glass tint.
+        #expect(draft.colorNote(categoryName: "Health", categoryHex: nil) == "The card uses the glass tint from Settings.")
+        draft.colorHex = "#5E9EFF"
+        #expect(draft.colorNote(categoryName: "Health", categoryHex: "#5CCF7E") == "Tints the card. With None it uses the colour of Health, Green.")
+    }
+
     @Test func slotRowsAreNamedInOrder() {
         #expect(TaskDraft.slotName(index: 0, period: .daily) == "First time")
         #expect(TaskDraft.slotName(index: 2, period: .daily) == "Third time")
@@ -189,6 +228,22 @@ struct TaskDraftStoreTests {
         #expect(task.slots.isEmpty)
         let slotRows = try fixture.context.fetchCount(FetchDescriptor<Slot>())
         #expect(slotRows == 0)
+    }
+
+    @Test func theColourIsSavedAndCleared() throws {
+        let fixture = try StoreFixture()
+        var draft = TaskDraft()
+        draft.name = "Walk"
+        draft.colorHex = "#3fc9c9"
+        let task = draft.insert(into: fixture.context, now: clock.now)
+        try fixture.context.save()
+        #expect(task.colorHex == "#3FC9C9")
+
+        var edited = TaskDraft(task: task, appDay: clock.appDay)
+        #expect(edited.colorName == "Teal")
+        edited.colorHex = nil
+        edited.apply(to: task, context: fixture.context)
+        #expect(task.colorHex == nil)
     }
 
     @Test func editingATaskKeepsASlotsOrdinal() throws {

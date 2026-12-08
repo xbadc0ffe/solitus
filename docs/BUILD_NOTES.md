@@ -24,10 +24,13 @@ Verified by the UI tests, which drive the app in the simulator:
 - Preferred times: on a new 3-times-daily task, each row is tapped in turn and its time set on the wheel, and taps right beside the open wheel (the bottom edge of the row above it, the top edge of the row below) never change a time that is set; the three times are saved. With the 26.0.3 wheel in place this test fails. Preferred days: the weekday chips set only their own row's day.
 - Tasks: dragging a handle reorders and the order is kept. The Add button stays in place and works from the bottom of a 14-task list.
 - Trends: the 30/90 switch, opening and closing the graph sheet.
+- Colour: a colour chosen in the form shows on its row, and is still chosen when the task is opened again.
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
 - Erase data: erasing history shows the counts, ignores a tap and a 0.6-second press, erases on a full hold, and leaves the tasks with nothing logged; erasing everything leaves the empty states and keeps a changed setting; Back leaves without erasing.
 - A store that cannot be opened: with `-simulateStoreFailure` the app shows only the failure screen, with the version and Core Data's error.
 - The day start: launched at 1:30 AM on Saturday Nov 21 (`-fixedNow`) with a 4 AM day start, Track's header reads "Fri, Nov 20" and "1:30 AM", and a hold logs Walk. Moving "Day starts at" back to Midnight in Settings shows "Sat, Nov 21" with Walk at 0/1; moving it to 4:00 AM again shows Friday with Walk done.
+
+Verified by calculation (`TintContrastTests`): card text keeps 4.5:1 on every glass tint and task colour in every card state (DESIGN.md 9.5). `TaskTintTests` check which colour a card takes and that the presets can be told apart.
 
 Verified by unit tests (`AppDayTests`, `DayStartTests`, `DayStartConsumerTests`): moments either side of midnight and of the day start; week, month and year boundaries; days in New York, London, Havana (midnight skipped and repeated) and Lord Howe Island (half-hour change) across each 2026 clock change, for day starts on and off the hour, with no day skipped, repeated or going back; logging, undo, a task's first day and erasing history after midnight; changing the setting with entries in place; card numbers, streaks, averages, heat and trend lines agreeing on the day; Track urgency and reminders for times before the day start.
 
@@ -135,7 +138,6 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 | 12.6 Holding past an "exactly" target | `EntryStore.logOne` |
 | 12.7 Tap versus double tap | `TaskCard` |
 | 12.8 Reminder time for weekly and monthly tasks | `ReminderPlanner` |
-| 12.9 Per-task colours | `TaskItem.colorHex` |
 | 12.11 Empty and first-run states | `SLEmptyState` |
 | 12.12 iPad layout | `TrackView` |
 | 12.13 Tunable proposals | `ScoreCalculator.dailyValue`, and the constants in `HeatCalculator` and `PriorityRanker` |

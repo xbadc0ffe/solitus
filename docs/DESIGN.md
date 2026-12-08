@@ -86,14 +86,16 @@ Solitus/
   DesignSystem/
     Theme/            SLTheme.swift, SLPalette.swift, SLTypography.swift, SLMetrics.swift,
                       SLPaletteLevels (the palette's colours and opacities as plain values),
-                      SLColorMath (SLRGB: blending, luminance and contrast), SLTintPreset (named colours)
+                      SLColorMath (SLRGB: blending, luminance and contrast), SLTintPreset (named colours:
+                      task colours and glass tints), SLCardEmphasis (how far a card dims)
     Surface/          SLSurface.swift, SLSurfaceStyle.swift, FlatSurface.swift
     Fill/             SLFillEffect.swift, SweepFill.swift
     Motion/           SLMotionProvider.swift, StaticMotion.swift
     Components/       SLBackground, SLTabBar, SLScreen (page frame, pinned header, title, empty state),
                       SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote),
                       SLSheet, SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile),
-                      SLStatCard (and SLFillCard, SLButton, SLSwatch)
+                      SLStatCard (and SLFillCard, SLButton, SLSwatch), SLChoiceRow (a row that opens
+                      its picker beneath it), SLTintPicker (and SLColorDot), SLGhostSymbol
   Features/
     Tasks/
       Models/         TaskItem.swift, Entry.swift, Slot.swift, LogEvent.swift, TaskCategory.swift,
@@ -104,10 +106,12 @@ Solitus/
                       PriorityRanker, TrendAggregator, ReminderScheduler, ReminderCoordinator, CSVExporter,
                       DataEraser (erasing history or everything, and the words for it),
                       TaskCalc (the calculators built together, and a task's snapshot),
-                      CardStatus (the words and numbers on a card), SampleData
+                      CardStatus (the words and numbers on a card, and how far it dims),
+                      TaskTint (which colour tints a card), SampleData
       Track/          TrackView, TaskCard
       Detail/         TaskDetailView, HeatCalendar, YearHeatView
-      Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value), SymbolCatalog
+      Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value), SymbolCatalog,
+                      CategoryColourGroup (the form's colour choice)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
       List/           TaskListView
       Settings/       SettingsView, EraseDataSheet
@@ -124,7 +128,7 @@ These four seams exist from the first build, even though each has one implementa
 
 | Seam | Purpose | First implementation | Planned |
 |---|---|---|---|
-| `SLTheme` | Colour tokens, radii, type sizes, glass tint. A value passed through the SwiftUI environment. | Dark neutral theme (section 9.1) | Light theme, user tints, per-task colours |
+| `SLTheme` | Colour tokens, radii, type sizes, glass tint. A value passed through the SwiftUI environment. | Dark neutral theme (section 9.1), with the user's glass tint, and per-task colours through `.slTint` | Light theme |
 | `SLSurfaceStyle` | Draws a surface for a given role: `card`, `panel`, `statCard`, `row`, `well`, `bar`, `sheet`, `heatCell`, `raised`. Receives the role, corner radius, and the current motion tilt. | `flat` | `glass3D`, then `wood`, `leaves` and others |
 | `SLFillEffect` | Draws progress inside a surface, given a fraction from 0 to 1, the number of sections, and an animation phase. | `sweep` (section 8.2) | `water`, `fire`, `crumble`, driven by physics and device tilt |
 | `SLMotionProvider` | Publishes a tilt vector with x and y between -1 and 1. | `static` (always zero) | `device` (Core Motion) |
@@ -133,6 +137,7 @@ Rules:
 
 - Views ask `SLSurface(role:)` for their background. They never apply a material, shadow or border directly.
 - Views never read colours except from `SLTheme`.
+- A task's colour reaches its card through the theme, not through the view: `.slTint(hex)` puts a copy of the theme whose palette is rebuilt around that colour (`SLTheme.tinted(hex:)`) into the environment of everything below it. `SLSurface`, `SLFill` and `SLGhostSymbol` there draw in the colour; text, the alert red and the heat ramp are not made from the tint and do not change. Nil keeps the glass tint.
 - Prefer an enum of styles with one renderer file per case over protocol existentials. Adding a style should mean adding one enum case and one file.
 - A card's outline is a parameter (`SLCardShape`, rectangle only for now), so circles and other shapes can be added later.
 - System sheets do not inherit custom environment values (a real bug source in Pull State). Every pop-up page therefore uses `SLSheet` (`.slSheet(item:)`), which is drawn inside the presenting view rather than by the system and sets the theme, surface style and motion tilt on its content itself. If a system sheet is ever used, it must be given all three explicitly.
@@ -159,7 +164,7 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 | `id` | UUID | |
 | `name` | String | |
 | `symbol` | String | SF Symbol name |
-| `colorHex` | String? | Reserved. Unused until per-task colours are designed. |
+| `colorHex` | String? | The task's own colour, `#RRGGBB`, one of the presets in 9.1. Tints its card (7.2). Nil is None: the card takes the category's colour, or the glass tint. |
 | `kind` | enum | `do` or `avoid` |
 | `period` | enum | `daily`, `weekly`, `monthly` |
 | `goalMode` | enum | `exactly`, `atLeast` (Do only), `atMost` (Avoid only), `noLimit` (either) |
@@ -411,6 +416,7 @@ The main screen. It answers one question: what is done, and what is left?
   - Period under the title: "Daily", "Weekly" or "Monthly".
   - Status, bottom left: 22 semibold, with a small caption beside it ("today", "this week", "this month").
   - The task's icon, large and faint, behind the text at bottom right.
+- **Colour.** The card's surface, its progress fill and the faint icon are drawn in the task's colour in place of the glass tint: the task's own colour if it has one, otherwise its category's colour, otherwise the glass tint (`TaskTint`). Meaning-bearing colours do not change: a logged Avoid task's fill and edge stay red on any colour. The tracker card on Task details is the same card and takes the same colour.
 - **Progress is the whole card.** The fill grows from the left edge to `count / N` of the card's width.
   - Targets of 2 to 4 divide the card into equal sections with a seam between them (section 9.2).
   - Targets above 4 fill smoothly with no seams.
@@ -421,10 +427,12 @@ The main screen. It answers one question: what is done, and what is left?
 |---|---|
 | Not started | Empty surface, status `0/N` |
 | In progress | Partial fill, status `count/N` |
-| Done | Full fill, status "Done", whole card dimmed to about 55% |
+| Done | Full fill, status "Done". The card recedes: its surface, fill and icon dim to 55%, its text to 85% |
 | No limit | No fill, status is the count, caption "today, no limit" |
-| Avoid, clear | Full but very faint fill, status `0`, caption "clear today", slightly dimmed |
+| Avoid, clear | Full but very faint fill, status `0`, caption "clear today". Slightly dimmed: background and text to 80% |
 | Avoid, logged | Full red-tinted fill with a red edge, status is the count |
+
+The dimming is `SLCardEmphasis`. Until 26.0.4 the whole Done card, text included, dimmed to 55%, which left its text under 4.5:1 on a full fill (9.5).
 
 - **Gestures** (section 8): tap cycles the quick stat, double tap opens details, long press completes or adds one.
 - **Filters** are not on this screen yet (open question 12.3).
@@ -457,6 +465,7 @@ One form for both. Presented as a sheet (the mockup draws it as a full screen; b
 | **Goal** | Segmented. For Do: **Exactly**, **At least**, **No limit**. For Avoid: **At most**, **No limit**. Below it, a stepper labelled "Times per day" (or week, month; "Allowed per day" for Avoid). The stepper is hidden for No limit. |
 | **Preferred times / days** | One row per repetition, up to 4, named in order ("First time", "Second time"). Daily tasks pick a time, weekly a weekday, monthly a day of the month. Tapping a row opens the matching picker directly beneath it (not mocked). A note says these are suggestions. A **Remind me** switch. Hidden for Avoid tasks, for No limit, and for targets above 4. |
 | **Avoid only** | A switch: **Move to the top once logged** |
+| **Colour** | A **Colour** row showing the task's colour ("None", "Blue") with a dot, closed by default. Tapping it opens the swatches beneath it: None, then the eight presets of 9.1. A note says what the card uses with None. |
 | **Scoring** | Stepper: **Streak allows a gap of** (None, 1 day, 2 days and so on, in the task's period unit). Stepper: **Average is full at** (50% to 100% in steps of 5, default 85%). |
 
 Switching Type resets the goal: Avoid becomes "At most 0"; Do becomes "Exactly 1" for a new task.
@@ -499,7 +508,7 @@ All pop-up pages share one presentation, `SLSheet`:
 
 The management list.
 
-- Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times"), in `sortOrder`.
+- Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times"), in `sortOrder`. A row takes the task's colour as its card does (7.2).
 - Drag to reorder.
 - An add button beside the title opens the Add sheet. The title and the button stay at the top while the rows scroll beneath them. Tapping a row opens the Edit sheet.
 - An Archived section at the bottom, collapsed by default. Archived tasks keep their history and can be restored.
@@ -557,7 +566,7 @@ A new day also rebuilds the pending reminders.
 
 ## 9. Visual design
 
-The design language: dark, neutral, quiet. Colour appears only where it carries meaning (heat, and red for a logged Avoid task). The mockups use Inter as a stand-in; the app uses the system font.
+The design language: dark, neutral, quiet. Colour appears only where it carries meaning: heat, red for a logged Avoid task, and the colours the user gives tasks and categories, which tint their cards faintly. The mockups use Inter as a stand-in; the app uses the system font.
 
 ### 9.1 Tokens (flat style)
 
@@ -568,6 +577,7 @@ The design language: dark, neutral, quiet. Colour appears only where it carries 
 | Ground | `#08090B` |
 | Text, primary | `#FFFFFF` |
 | Text, secondary | white at 74% |
+| Text, secondary on a task card (period, caption) | white at 92%, so it keeps 4.5:1 on every tint and fill (9.5) |
 | Text, faint (future days, disabled) | white at 62% |
 | Glass tint (default) | `#DCE6F5` |
 | Surface | gradient at 160 degrees, tint at 11% to tint at 3%, over a background blur |
@@ -576,10 +586,30 @@ The design language: dark, neutral, quiet. Colour appears only where it carries 
 | Raised control (selected segment, stepper button, chip) | vertical gradient, tint at 30% to tint at 14% |
 | Recessed well (segmented track, text field, switch track, year tile) | black at 30% with an inner shadow |
 | Faint fill (clear Avoid) | tint at 10% to tint at 4% |
+| Faint icon behind a card's text | tint at 8% (white at 9% until 26.0.4) |
 | Alert fill (logged Avoid) | `rgb(226, 92, 72)` at 34% to 16% |
 | Alert edge | `rgb(240, 128, 108)` at 65% |
 | Partial-fill edge | white at 16%, 1 point |
 | Sheet scrim | black at 50% |
+
+The numbers live in `SLPaletteLevels`; `SLPalette` is built from them.
+
+"Tint" is the glass tint, or on a task's card and Tasks row the task's colour (7.2).
+
+**Task colours.** A task or a category can have one of eight colours (`SLTintPreset.taskColors`), or None:
+
+| Name | Hex |
+|---|---|
+| Pink | `#F27BC0` |
+| Purple | `#B57BFF` |
+| Blue | `#5E9EFF` |
+| Teal | `#3FC9C9` |
+| Green | `#5CCF7E` |
+| Lime | `#A8CF45` |
+| Yellow | `#E8C547` |
+| Sand | `#C8A27A` |
+
+Chosen to tell apart on a card, where they show at 3% to 24% over the dark ground (each pair of full fills differs by a CIE76 distance of at least 10), and so that card text keeps 4.5:1 on each (9.5). There is no red, which on a card would read as a logged Avoid task, and no orange, the colour of heat. An indigo was tried and dropped: on a card it could not be told from Blue and Purple. A free colour choice is left out: the system colour picker is a system sheet (4.3), and a colour picked freely could break the contrast rule.
 
 **Background.** The ground is not flat black. A few very soft, large, neutral light fields and two faint diagonal bands of light sit behind everything, so that translucent surfaces have something to blur. Build it once as `SLBackground`.
 
@@ -660,6 +690,8 @@ The app's own **Motion and effects** switch turns the same things off regardless
 
 Text contrast must stay at 4.5:1 or better against whatever is behind it, including on fills and heat cells. The number colours in 9.3 are chosen for this.
 
+On task cards this is checked by calculation (`TintContrastTests`), from the levels in `SLPaletteLevels`, for every glass tint and every task colour, in every card state (not started, partly and fully filled, done, Avoid clear, Avoid logged), for the title and status and for the period and caption. The model is conservative: behind the card is the brightest point of the background (the centre of light field A, `rgb(47, 53, 64)`, which a screenshot confirms); the surface is taken at its strongest; each line of text is measured at the top of its band, where the fill is strongest; the status and caption lie over the faint icon. The lowest result is 4.55:1, the period or caption on a full fill of the pale green glass tint. Checking this in 26.0.4 found that the old levels failed: secondary text at 74% on a full fill of the default tint came to 3.8:1, and a Done card's text, dimmed with the card to 55%, to 3.6:1 or less. Hence the 92% secondary text on cards and the separate dimming of text and background (7.2).
+
 ## 10. Notifications, export, widgets
 
 **Notifications.** Local only. Permission is requested the first time a user turns on **Remind me**, never at launch. If denied, the switch explains how to enable it in system Settings and the app works normally without reminders.
@@ -702,7 +734,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 6. **Holding past an "exactly" target.** Ignore, warn, or allow and mark as over? Default: ignore with a soft haptic.
 7. **Tap versus double tap.** If the single-tap delay is annoying, alternatives are a visible details affordance or swapping the gestures.
 8. **Reminder time for weekly and monthly tasks.** Default: 9:00 AM.
-9. **Per-task colours.** Deferred. The `colorHex` field is reserved.
+9. **Per-task colours.** Decided in 26.0.4 with the owner: a task's colour tints its card (surface, fill, faint icon); precedence is the task's own colour, then its category's, then the glass tint. Eight presets and None (9.1). See 7.2 and 7.4.
 10. **Tasks and Settings screens.** Specified in text only; mock them before or after building.
 11. **Empty and first-run states.** Not designed.
 12. **iPad layout.** Not designed. Default: the phone layout, with more grid columns on wide screens.
@@ -753,6 +785,14 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - Each row has a handle on the right; dragging the handle reorders. VoiceOver has "Move up" and "Move down" on the handle.
 - The title and the Add button are a header pinned above the scrolling list (`SLScreen`'s pinned header). The rows scroll up to the header's lower edge and fade out over the last 15 points; at the bottom they still scroll under the tab bar. On a wide screen the header keeps to the page's 720-point column. (The system's soft scroll edge under a bar was tried first; over this background it left the rows readable behind the title.)
 - Archived rows have Restore and an edit button.
+
+**Task colour (26.0.4)**
+
+- The form's Colour group sits after "When logged" and before Scoring. Its row is an `SLChoiceRow`, the same kind of row as the preferred times, and opens an `SLTintPicker` beneath it: a grid of `SLSwatch` circles, None first (a circle with a slash), then the presets. A colour stored by something other than this form that is not a preset shows as an extra "Custom" swatch, so opening the form does not lose it.
+- Colours are stored as upper-case `#RRGGBB`. A value that is not a colour counts as None.
+- `.slTint` is applied to the card's background only (surface, fill, faint icon), so the text and the logged Avoid red are untouched by construction. On Tasks it tints the row's surface.
+- The faint icon is `SLGhostSymbol`, drawn in the tint at 8% rather than white at 9%, so it takes the card's colour.
+- With Increase Contrast, card secondary text is white, as elsewhere, and a tinted palette keeps that setting.
 
 **Trends**
 

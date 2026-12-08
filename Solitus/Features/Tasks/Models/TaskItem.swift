@@ -12,7 +12,8 @@ final class TaskItem {
     var name: String = ""
     /// SF Symbol name.
     var symbol: String = "circle"
-    // OPEN: 12.9 per-task colours are deferred; this field is reserved.
+    /// The task's own colour, `#RRGGBB`, which tints its card. Nil uses the
+    /// category's colour, if any (`tintHex`).
     var colorHex: String?
     var kindRaw: String = "do"
     var periodRaw: String = "daily"
@@ -129,6 +130,12 @@ final class TaskItem {
             isPriority: isPriority,
             tracksValue: tracksValue
         )
+    }
+
+    /// The colour that tints the task's card: its own, else its category's,
+    /// else nil for the app's glass tint (DESIGN.md 7.2).
+    var tintHex: String? {
+        TaskTint.resolvedHex(task: colorHex, category: category?.colorHex)
     }
 
     /// Everything logged, per day. Rows with an unreadable key are skipped.

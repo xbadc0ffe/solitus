@@ -22,6 +22,10 @@ nonisolated enum SLPaletteLevels {
     // MARK: Text, as white at these opacities
 
     static let textSecondary = 0.74
+    /// Secondary text on a task card (the period and the caption), which
+    /// sits on the tinted fill: brighter than elsewhere so it keeps 4.5:1
+    /// on every tint and fill (DESIGN.md 9.5).
+    static let cardTextSecondary = 0.92
     static let textFaint = 0.62
     /// Faint text with Increase Contrast on.
     static let textFaintIncreased = 0.80
@@ -47,9 +51,9 @@ nonisolated enum SLPaletteLevels {
     static let alertFillTop = 0.34
     static let alertFillBottom = 0.16
     static let alertEdge = 0.65
-    /// The large, faint task icon behind a card's text: white at this
+    /// The large, faint task icon behind a card's text: the tint at this
     /// opacity.
-    static let iconGhost = 0.09
+    static let iconGhost = 0.08
 
     // MARK: The background's light (SLBackground)
 

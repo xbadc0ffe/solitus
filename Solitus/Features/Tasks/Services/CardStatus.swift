@@ -106,6 +106,17 @@ nonisolated enum CardStatusFormatter {
         }
     }
 
+    /// How strongly the card stands out (DESIGN.md 7.2): a met Do task
+    /// recedes, a clear Avoid task is quiet, everything else is normal.
+    /// No-limit tasks are never dimmed.
+    static func emphasis(rules: TaskRules, snapshot: TaskSnapshot) -> SLCardEmphasis {
+        guard rules.isScored else { return .normal }
+        switch rules.kind {
+        case .do: return snapshot.isMet ? .receded : .normal
+        case .avoid: return snapshot.periodCount == 0 ? .quiet : .normal
+        }
+    }
+
     /// One line describing a task's goal, for the Tasks list:
     /// "Daily, 3 times", "Weekly, at most 2", "Daily, no limit".
     static func summary(rules: TaskRules) -> String {

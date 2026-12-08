@@ -45,6 +45,17 @@ struct SLTheme: Equatable {
     func font(_ role: SLTextRole) -> Font {
         typography.font(role)
     }
+
+    /// This theme with another colour in place of the glass tint, given as
+    /// `#RRGGBB`: per-task colours (DESIGN.md 4.3). Surfaces, fills, raised
+    /// controls and the faint icon take the colour; text, the alert red and
+    /// the heat ramp do not. Nil or an unreadable string keeps the theme.
+    func tinted(hex: String?) -> SLTheme {
+        guard let hex, let rgb = SLRGB(hexString: hex) else { return self }
+        var theme = self
+        theme.palette = palette.retinted(Color(rgb))
+        return theme
+    }
 }
 
 // MARK: Environment
@@ -90,5 +101,24 @@ extension View {
             .environment(\.slTheme, theme)
             .environment(\.slSurfaceStyle, surfaceStyle)
             .environment(\.slTilt, tilt)
+    }
+
+    /// Tints everything inside this view with a colour (`#RRGGBB`) in place
+    /// of the glass tint: the surfaces, fills and faint icon drawn by
+    /// `SLSurface`, `SLFill` and `SLGhostSymbol` below it take the colour.
+    /// Nil keeps the current tint. This is how a task's colour reaches its
+    /// card; no view applies the colour itself (DESIGN.md 4.3).
+    func slTint(_ hex: String?) -> some View {
+        modifier(SLTintModifier(hex: hex))
+    }
+}
+
+private struct SLTintModifier: ViewModifier {
+    let hex: String?
+
+    @Environment(\.slTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content.environment(\.slTheme, theme.tinted(hex: hex))
     }
 }

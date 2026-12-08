@@ -8,14 +8,19 @@ import SwiftUI
 /// is built from a tint rather than listing each one.
 struct SLPalette: Equatable {
     /// The glass tint that surfaces, fills and raised controls derive from.
+    /// A task's colour replaces it for that task's card (`SLTheme.tinted`).
     let tint: Color
+    /// Whether the palette follows Increase Contrast.
+    let increasedContrast: Bool
 
     // Ground and text
     let ground: Color
     let textPrimary: Color
     let textSecondary: Color
+    /// Secondary text on a task card, over its tinted fill.
+    let cardTextSecondary: Color
     let textFaint: Color
-    /// The large, faint task icon behind a card's text.
+    /// The large, faint task icon behind a card's text, in the tint.
     let iconGhost: Color
 
     // Surfaces
@@ -90,11 +95,13 @@ extension SLPalette {
 
         return SLPalette(
             tint: tint,
+            increasedContrast: increasedContrast,
             ground: Color(Level.ground),
             textPrimary: white,
             textSecondary: increasedContrast ? white : white.opacity(Level.textSecondary),
+            cardTextSecondary: increasedContrast ? white : white.opacity(Level.cardTextSecondary),
             textFaint: white.opacity(increasedContrast ? Level.textFaintIncreased : Level.textFaint),
-            iconGhost: white.opacity(Level.iconGhost),
+            iconGhost: tint.opacity(Level.iconGhost),
             surfaceTop: tint.opacity(Level.surfaceTop),
             surfaceBottom: tint.opacity(Level.surfaceBottom),
             surfaceBorder: white.opacity(increasedContrast ? 0.30 : 0.12),
@@ -142,6 +149,13 @@ extension SLPalette {
             ],
             heatNumber: [lightNumber, lightNumber, lightNumber, lightNumber, darkNumber, darkNumber]
         )
+    }
+
+    /// The same palette around another tint. Only the colours made from the
+    /// tint change (surfaces, fills, raised controls, the faint icon); text,
+    /// the alert red and the heat ramp stay.
+    func retinted(_ newTint: Color) -> SLPalette {
+        SLPalette.dark(tint: newTint, increasedContrast: increasedContrast)
     }
 
     /// The heat colour for a step from 0 to 5. Out-of-range steps clamp.

@@ -18,6 +18,9 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     var streakGap = 0
     /// "Average is full at", 50 to 100 in steps of 5.
     var fullAtPercent = 85
+    /// The task's own colour, `#RRGGBB`, or nil for None: the card then
+    /// takes its category's colour, or the glass tint (DESIGN.md 7.2).
+    var colorHex: String?
 
     static let defaultSymbol = "circle"
     static let maxTarget = 99
@@ -102,6 +105,28 @@ nonisolated struct TaskDraft: Hashable, Sendable {
 
     var fullAt: Double { Double(fullAtPercent) / 100 }
 
+    /// The colour to store: `#RRGGBB`, or nil for None or anything that is
+    /// not a colour.
+    var storedColorHex: String? { TaskTint.normalised(colorHex) }
+
+    /// What the Colour row says: "Blue", "None".
+    var colorName: String { TaskTint.name(of: colorHex) }
+
+    /// The line under the colour choices, saying what None means here.
+    /// `categoryName` and `categoryHex` describe the task's category.
+    func colorNote(categoryName: String?, categoryHex: String?) -> String {
+        let fallback: String
+        if let categoryName, let categoryColor = TaskTint.normalised(categoryHex) {
+            fallback = "the colour of \(categoryName), \(TaskTint.name(of: categoryColor))"
+        } else {
+            fallback = "the glass tint from Settings"
+        }
+        if storedColorHex == nil {
+            return "The card uses \(fallback)."
+        }
+        return "Tints the card. With None it uses \(fallback)."
+    }
+
     /// Keeps every field inside what the current kind and goal allow.
     private mutating func normalise() {
         if !GoalMode.options(for: kind).contains(goalMode) {
@@ -134,10 +159,12 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         rules: TaskRules,
         slots stored: [SlotRule],
         remindersEnabled: Bool,
-        pinWhenLogged: Bool
+        pinWhenLogged: Bool,
+        colorHex: String? = nil
     ) {
         self.name = name
         self.symbol = symbol
+        self.colorHex = TaskTint.normalised(colorHex)
         self.kind = rules.kind
         self.period = rules.period
         self.goalMode = rules.goalMode

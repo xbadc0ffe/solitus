@@ -10,7 +10,8 @@ extension TaskDraft {
             rules: task.rules(in: appDay),
             slots: task.slotRules,
             remindersEnabled: task.remindersEnabled,
-            pinWhenLogged: task.pinWhenLogged
+            pinWhenLogged: task.pinWhenLogged,
+            colorHex: task.colorHex
         )
     }
 
@@ -26,6 +27,7 @@ extension TaskDraft {
         task.pinWhenLogged = pinWhenLogged
         task.streakGap = streakGap
         task.fullAt = fullAt
+        task.colorHex = storedColorHex
 
         for slot in task.slots {
             context.delete(slot)

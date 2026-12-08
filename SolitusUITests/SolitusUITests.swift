@@ -326,6 +326,53 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(rows[0].label.contains("Friday"), rows[0].label)
     }
 
+    // MARK: Colour
+
+    /// Opens a task's edit sheet from the Tasks tab.
+    private func editTask(_ name: String) {
+        openTab("Tasks")
+        let row = app.staticTexts[name]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "no \(name) on Tasks")
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5), "the form did not open")
+    }
+
+    /// Scrolls the form until the element can be tapped.
+    private func reveal(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 5), "\(element) is not in the form")
+        for _ in 0..<8 where !element.isHittable {
+            app.swipeUp()
+        }
+    }
+
+    /// A colour chosen in the form is shown on the Colour row and is still
+    /// chosen when the task is opened again.
+    func testAChosenColourIsKept() {
+        editTask("Read")
+        let row = app.buttons["colour-row"]
+        reveal(row)
+        XCTAssertTrue(row.label.contains("None"), row.label)
+        row.tap()
+        let blue = app.buttons["tint-Blue"]
+        XCTAssertTrue(blue.waitForExistence(timeout: 5), "the swatches did not open")
+        XCTAssertTrue(app.buttons["tint-None"].isSelected)
+        blue.tap()
+        XCTAssertTrue(waitForLabel(row, containing: "Blue"), row.label)
+        XCTAssertTrue(blue.isSelected)
+        XCTAssertFalse(app.buttons["tint-None"].isSelected)
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+
+        // Opened again, Blue is still the task's colour.
+        app.staticTexts["Read"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
+        reveal(row)
+        XCTAssertTrue(row.label.contains("Blue"), row.label)
+        row.tap()
+        XCTAssertTrue(app.buttons["tint-Blue"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tint-Blue"].isSelected)
+    }
+
     // MARK: First run
 
     func testFirstRunIsEmptyAndSampleTasksCanBeLoaded() {

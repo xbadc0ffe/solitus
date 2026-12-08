@@ -61,13 +61,10 @@ struct TaskCard: View {
         !reduceMotion && settings.effectsEnabled
     }
 
-    /// Done cards dim to about 55%; a clear Avoid card dims slightly.
-    private var dimming: Double {
-        guard rules.isScored else { return 1 }
-        switch rules.kind {
-        case .do: return snapshot.isMet ? 0.55 : 1
-        case .avoid: return count == 0 ? 0.8 : 1
-        }
+    /// A met card recedes and a clear Avoid card is quiet. The background
+    /// and the text dim by different amounts (`SLCardEmphasis`).
+    private var emphasis: SLCardEmphasis {
+        CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot)
     }
 
     var body: some View {
@@ -83,7 +80,7 @@ struct TaskCard: View {
                 .minimumScaleFactor(theme.typography.cardTitleMinimumScale)
             Text(CardStatusFormatter.periodName(rules.period))
                 .font(theme.font(.secondary))
-                .foregroundStyle(palette.textSecondary)
+                .foregroundStyle(palette.cardTextSecondary)
             Spacer(minLength: 8)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(status.value)
@@ -92,11 +89,12 @@ struct TaskCard: View {
                     .contentTransition(.numericText())
                 Text(status.caption)
                     .font(theme.font(.secondary))
-                    .foregroundStyle(palette.textSecondary)
+                    .foregroundStyle(palette.cardTextSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
         }
+        .opacity(emphasis.textOpacity)
         .padding(metrics.innerPadding)
         .frame(
             maxWidth: .infinity,
@@ -107,15 +105,16 @@ struct TaskCard: View {
             ZStack(alignment: .bottomTrailing) {
                 SLSurface(role: .card)
                 fill
-                Image(systemName: task.symbol)
-                    .font(.system(size: 52, weight: .regular))
-                    .foregroundStyle(palette.iconGhost)
+                SLGhostSymbol(task.symbol)
                     .padding(.trailing, 10)
                     .padding(.bottom, 8)
-                    .accessibilityHidden(true)
             }
+            .opacity(emphasis.backgroundOpacity)
+            // The task's colour, else its category's (DESIGN.md 7.2). The
+            // alert red of a logged Avoid task is not made from the tint and
+            // stays red.
+            .slTint(task.tintHex)
         }
-        .opacity(dimming)
         .contentShape(shape)
         .keyframeAnimator(initialValue: 1.0, trigger: popCount) { view, scale in
             view.scaleEffect(scale)

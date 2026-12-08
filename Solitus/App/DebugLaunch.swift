@@ -10,6 +10,8 @@ import Foundation
 ///     -openSheet add            present a sheet (add, edit, trend, erase)
 ///     -editTask Medication      the task `-openSheet edit` opens (default: the first)
 ///     -editSlot 1               the edit sheet opens with that repetition's picker
+///     -editPicker colour        the add or edit sheet opens with the colour choices open,
+///                               scrolled to them
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
 ///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the
@@ -31,6 +33,7 @@ enum DebugLaunch {
     static let openSheet: String? = value(after: "-openSheet")
     static let editTask: String? = value(after: "-editTask")
     static let editSlot: Int? = value(after: "-editSlot").flatMap { Int($0) }
+    static let editPicker: String? = value(after: "-editPicker")
     static let inMemoryStore = arguments.contains("-inMemoryStore")
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
     static let fixedNow: Date? = value(after: "-fixedNow").flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
@@ -42,6 +45,7 @@ enum DebugLaunch {
     static let openSheet: String? = nil
     static let editTask: String? = nil
     static let editSlot: Int? = nil
+    static let editPicker: String? = nil
     static let inMemoryStore = false
     static let simulateStoreFailure = false
     static let fixedNow: Date? = nil

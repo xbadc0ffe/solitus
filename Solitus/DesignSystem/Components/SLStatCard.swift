@@ -133,9 +133,10 @@ struct SLButtonLabel: View {
     }
 }
 
-/// A round colour swatch, for choosing the glass tint.
+/// A round colour swatch, for choosing the glass tint or a task's colour.
+/// A nil `hex` is "None": an empty circle crossed by a line.
 struct SLSwatch: View {
-    let hex: String
+    let hex: String?
     let isSelected: Bool
     let action: () -> Void
 
@@ -143,8 +144,7 @@ struct SLSwatch: View {
 
     var body: some View {
         Button(action: action) {
-            Circle()
-                .fill(Color(slHexString: hex) ?? theme.palette.tint)
+            swatch
                 .frame(width: 30, height: 30)
                 .overlay {
                     if isSelected {
@@ -157,5 +157,23 @@ struct SLSwatch: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    @ViewBuilder
+    private var swatch: some View {
+        if let hex {
+            Circle().fill(Color(slHexString: hex) ?? theme.palette.tint)
+        } else {
+            let palette = theme.palette
+            ZStack {
+                Circle().fill(palette.well)
+                Capsule()
+                    .fill(palette.textFaint)
+                    .frame(width: 1.5)
+                    .rotationEffect(.degrees(45))
+                Circle().strokeBorder(palette.textFaint, lineWidth: 1.5)
+            }
+            .clipShape(Circle())
+        }
     }
 }
