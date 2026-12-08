@@ -30,12 +30,76 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertFalse(app.buttons["Undo last"].exists)
     }
 
+    /// The regression that matters most for the continued hold: a hold of
+    /// ordinary length on a task with more to do still logs exactly one.
     func testHoldingAMultiCountCardAddsOneStep() {
         let medication = card("Medication")
         XCTAssertTrue(medication.waitForExistence(timeout: 10))
         XCTAssertTrue(medication.label.contains("1/3"), medication.label)
         medication.press(forDuration: 1.0)
         XCTAssertTrue(waitForLabel(medication, containing: "2/3"), medication.label)
+        XCTAssertFalse(waitForLabel(medication, containing: "Done", timeout: 2.5), "a 1-second hold logged two: " + medication.label)
+        XCTAssertTrue(medication.label.contains("2/3"), medication.label)
+    }
+
+    // MARK: The continued hold
+
+    /// One long hold on a task done three times a day, from none, completes
+    /// all three and then stops.
+    func testOneLongHoldCompletesEveryRepetition() {
+        app.terminate()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-setTask", "Medication:count=0"]
+        app.launch()
+        let medication = card("Medication")
+        XCTAssertTrue(medication.waitForExistence(timeout: 10))
+        XCTAssertTrue(medication.label.contains("0/3"), medication.label)
+        medication.press(forDuration: 3.3)
+        XCTAssertTrue(waitForLabel(medication, containing: "Done"), "one long hold did not complete all three: " + medication.label)
+        // Three, not more: Task details offers Undo, and undoing once leaves 2/3.
+        medication.doubleTap()
+        XCTAssertTrue(app.buttons["Undo last"].waitForExistence(timeout: 5))
+        app.buttons["Undo last"].tap()
+        XCTAssertTrue(waitForLabel(card("Medication"), containing: "2/3"), card("Medication").label)
+    }
+
+    /// Lifting during the pause or the next fill keeps the one that landed
+    /// and cancels only the one in progress.
+    func testLiftingAfterTheFirstKeepsExactlyOne() {
+        let medication = card("Medication")
+        XCTAssertTrue(medication.waitForExistence(timeout: 10))
+        XCTAssertTrue(medication.label.contains("1/3"), medication.label)
+        // 1.4 s: the first lands at 0.6, the second starts to fill at 1.1.
+        medication.press(forDuration: 1.4)
+        XCTAssertTrue(waitForLabel(medication, containing: "2/3"), medication.label)
+        XCTAssertFalse(waitForLabel(medication, containing: "Done", timeout: 2.5), "the cancelled one was logged: " + medication.label)
+    }
+
+    /// The tracker card on Task details continues the same way.
+    func testTheTrackerCardCompletesEveryRepetition() {
+        card("Medication").doubleTap()
+        let undo = app.buttons["Undo last"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "details did not open")
+        undo.tap()
+        let tracker = card("Medication")
+        XCTAssertTrue(waitForLabel(tracker, containing: "0/3"), tracker.label)
+        tracker.press(forDuration: 3.3)
+        XCTAssertTrue(waitForLabel(tracker, containing: "Done"), "the tracker card did not complete all three: " + tracker.label)
+    }
+
+    /// An Avoid card never repeats, and past an "at least" target each hold
+    /// logs one.
+    func testALongHoldOnAnAvoidOrPastAtLeastLogsOne() {
+        let tobacco = card("Tobacco")
+        XCTAssertTrue(tobacco.waitForExistence(timeout: 10))
+        tobacco.press(forDuration: 3.0)
+        XCTAssertTrue(waitForLabel(tobacco, containing: ", 1 today"), tobacco.label)
+        XCTAssertFalse(waitForLabel(tobacco, containing: ", 2 today", timeout: 1.5), tobacco.label)
+
+        let water = card("Water")
+        XCTAssertTrue(water.label.contains("Done today"), water.label)
+        water.press(forDuration: 3.0)
+        XCTAssertTrue(waitForLabel(water, containing: "9 today"), water.label)
+        XCTAssertFalse(waitForLabel(water, containing: "10 today", timeout: 1.5), water.label)
     }
 
     func testHoldingAnAvoidCardRecordsAnOccurrence() {

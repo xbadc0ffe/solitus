@@ -17,6 +17,7 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 Verified by the UI tests, which drive the app in the simulator:
 
 - Holding a card logs one (single-count, multi-count and Avoid cards). A short press does not. Lifting after a hold is not also a tap.
+- The continued hold: one 3.3-second hold on Medication from 0/3 (set with `-setTask`) completes all three, and Undo then leaves 2/3, so exactly three were saved; the same on the tracker card of Task details after Undo. A 1.0-second hold on Medication at 1/3 logs one and it stays 2/3 (the regression that matters most), and a 1.4-second hold, lifted during the second fill, logs one. A 3-second hold logs one on Tobacco (Avoid) and one past Water's "at least 8" (9, not 10).
 - A clear Avoid card reads "None today" (Tobacco, as VoiceOver reads it) and sits below the unfinished Do cards and above the done ones; Drinks reads "2 today".
 - Tapping a card cycles its quick stat. A double tap opens Task details, and Back returns to Track. Every tab opens its page.
 - A drag that starts on a card scrolls the page and logs nothing.
@@ -103,7 +104,7 @@ xcrun simctl io booted screenshot shot.png
 
 ## 4. Still unverified
 
-- **Feel on a device.** The hold's timing (0.12 s rest, 0.6 s in all), the pop, the haptics, and the delay a double tap adds to a single tap (open question 12.7) can only be judged in the hand.
+- **Feel on a device.** The hold's timing (0.12 s rest, 0.6 s in all), the pop, the haptics, and the delay a double tap adds to a single tap (open question 12.7) can only be judged in the hand. Since 26.0.4 also the continued hold (`SLHoldTiming`): whether the 0.5 s pause and 0.48 s fill per further repetition feel deliberate rather than slow, and whether someone who meant one ever gets two; whether the rising impact (intensity 0.7, 0.85, 1) reads as distinct landings and the success haptic as the end; the pops (1.035, and 1.05 for the completing landing). The simulator plays no haptics; the rhythm was checked frame by frame in recordings (with and without Reduce Motion).
 - **Look on a device.** Only simulators have been seen. Only the tab bar and the sheet blur what is behind them; the mockups blur behind every surface. The flat shadow is an approximation.
 - **Reminders.** The planner is unit tested and the scheduling is wired in, but no notification has been seen to arrive. Since 26.0.4 a UI test answers the permission prompt with Allow when the simulator shows it (it is shown once per simulator); the Denied path and its "Open Settings" button are not driven by a test.
 - **CSV export.** The text is unit tested. The share sheet has not been opened in a test.

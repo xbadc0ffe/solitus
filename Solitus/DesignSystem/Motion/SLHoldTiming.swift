@@ -1,0 +1,54 @@
+import Foundation
+
+/// Every timing and strength of the hold on a task card (DESIGN.md 8.2), in
+/// one place. All are **v1 proposals**: they cannot be felt on the build
+/// machine, so tune them on a phone.
+///
+/// One hold, finger kept down on a task done 3 times a day, from 0:
+///
+///     0.00  finger down
+///     0.12  rest over: the first section starts to fill        (`rest`)
+///     0.60  it lands: saved, pop, haptic                       (`firstHold`)
+///     1.10  pause over: the second section starts to fill      (+ `repeatPause`)
+///     1.58  it lands                                           (+ `repeatTravel`)
+///     2.56  the third lands: the task is done, the hold stops
+///
+/// Someone who meant one lifts on the first pop. They get a second only by
+/// keeping the finger down for `repeatPause + repeatTravel` (0.98 s) after
+/// it, over four times a reaction to a haptic (about 0.2 s), and until 1.10
+/// nothing new even moves on the card. A UI test holds for 1.0 s, the
+/// length of an ordinary deliberate hold, and checks that one is logged.
+nonisolated enum SLHoldTiming {
+    /// How long the finger rests before the hold begins. Shorter presses are
+    /// taps.
+    static let rest: TimeInterval = 0.12
+    /// From finger down to the first landing: the rest, then the travel.
+    static let firstHold: TimeInterval = 0.6
+    /// How long the first section takes to fill once the rest is over.
+    static var firstTravel: TimeInterval { max(firstHold - rest, 0.1) }
+    /// After a landing, with the finger still down and more to log: the
+    /// stillness before the next section starts to fill. Long enough for the
+    /// pop (0.4 s) to finish and register as an ending.
+    static let repeatPause: TimeInterval = 0.5
+    /// How long each further section takes to fill: the same as the first,
+    /// so every repetition is as deliberate.
+    static let repeatTravel: TimeInterval = 0.48
+    /// A lift in mid-fill: how long the section in progress drains back.
+    static let drain: TimeInterval = 0.25
+    /// After the finger lifts from a hold that logged, how long a tap is
+    /// ignored, so the lift is not also a tap.
+    static let tapGuard: TimeInterval = 0.35
+
+    // MARK: The landing
+
+    /// The pop when a repetition lands: a brief overshoot of the card's scale.
+    static let popScale = 1.035
+    /// The pop of the landing that completes the task: a little larger.
+    static let completePopScale = 1.05
+    /// The haptic of a landing that does not complete the task: an impact
+    /// at this intensity for the first landing of a hold, rising by
+    /// `stepIntensityRise` for each further one, up to 1. The landing that
+    /// completes the task plays the success haptic instead.
+    static let stepIntensity = 0.7
+    static let stepIntensityRise = 0.15
+}

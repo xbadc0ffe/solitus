@@ -90,7 +90,8 @@ Solitus/
                       task colours and glass tints), SLCardEmphasis (how far a card dims)
     Surface/          SLSurface.swift, SLSurfaceStyle.swift, FlatSurface.swift
     Fill/             SLFillEffect.swift, SweepFill.swift
-    Motion/           SLMotionProvider.swift, StaticMotion.swift
+    Motion/           SLMotionProvider.swift, StaticMotion.swift,
+                      SLHoldTiming (every timing and strength of the hold on a card)
     Components/       SLBackground, SLTabBar, SLScreen (page frame, pinned header, title, empty state),
                       SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote),
                       SLSheet, SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile),
@@ -112,7 +113,7 @@ Solitus/
                       TaskTint (which colour tints a card),
                       CategoryRules (names, colours and order of categories, and their words),
                       MonthlySlotResolver (the day a monthly preferred day falls on), SampleData
-      Track/          TrackView, TaskCard
+      Track/          TrackView, TaskCard, HoldSequence (the hold as a state machine)
       Detail/         TaskDetailView, HeatCalendar, YearHeatView
       Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value),
                       IconPickerPage, SymbolCatalog (the symbols, in sections, with keywords),
@@ -304,7 +305,7 @@ A period's **count** is the sum of its entries' counts.
 | Kind | Goal mode | Met when | Card shows |
 |---|---|---|---|
 | Do | exactly N | count = N | `count/N`, then "Done" |
-| Do | at least N | count >= N | `count/N`, then "Done"; further holds keep counting |
+| Do | at least N | count >= N | `count/N`, then "Done"; further holds keep counting, one per hold |
 | Do | no limit | never "done" | the count |
 | Avoid | at most N | count <= N | "None" while 0; then the count, or with N above 0 the count against it ("1/2", "allowed today"), also once over ("3/2") |
 | Avoid | no limit | not scored | "None" while 0, then the count |
@@ -565,7 +566,7 @@ A sheet opened from the Tasks header. Changes are saved as they are made; the ba
 |---|---|
 | Tap | Cycle the quick stat shown in the card's status line: progress, 30-day average, 90-day average, streak. The choice is saved per task (`quickStat`). The streak option is skipped when `streakEmphasis` is off. |
 | Double tap | Open Task details. |
-| Long press | Log one. For a single-count task this completes it. For Avoid tasks it records an occurrence. |
+| Long press | Log one. For a single-count task this completes it. Kept down, a Do task with a target goes on to its next repetition after a short pause, and so on until it is met; a no-limit Do task keeps counting until the finger lifts. For Avoid tasks it records one occurrence per hold, never more. |
 
 Recognising a double tap delays the single tap slightly. If that feels sluggish on the device, see open question 12.7.
 
@@ -574,10 +575,14 @@ Recognising a double tap delays the single tap slightly. If that feels sluggish 
 The long press is the app's signature moment.
 
 - While the finger is down, the fill advances toward the next step. It starts fast and eases out, slowing as it nears the end.
-- When it arrives, the fill settles with a small "pop" (a brief scale overshoot) and a success haptic. The entry is saved at that moment.
-- Lifting early cancels: the fill drains back and nothing is saved.
-- Total hold time is about 0.6 seconds (a named constant; tune on the device).
-- With Reduce Motion on, there is no travel animation: a short hold commits with a cross-fade and the haptic.
+- When it arrives, the fill settles with a small "pop" (a brief scale overshoot) and a haptic. The entry is saved at that moment.
+- **Keep holding for the next one** (26.0.4). If the finger stays down and the task has more to do, the card keeps still for a short pause, then the next section starts to fill, lands the same way, and so on. It stops when the target is met, for "exactly" and "at least" alike; going past an "at least" target takes a fresh hold, which logs one. A no-limit Do task keeps counting, about one a second, until the finger lifts. An Avoid task logs one per hold, never more: resting a thumb must not record a bad habit three times.
+- Lifting early cancels only the section in progress: it drains back and is not saved. What has landed stays.
+- Each landing is felt. One that leaves the task unfinished plays a medium impact that grows with each landing of the same hold (intensity 0.7, 0.85, then 1); the landing that completes the task plays the success haptic and pops a little further (1.05 rather than 1.035). An "exactly" task already at its target only taps softly and logs nothing (12.6). Until 26.0.4 every landing played the success haptic, Avoid ones included.
+- Timings **(v1 proposal)**, all in `SLHoldTiming`: the finger rests 0.12 s, the first section lands at 0.6 s, then each further one takes a 0.5 s pause and a 0.48 s fill. A task done three times a day, held from none, lands at 0.6, 1.58 and 2.56 s. The pause is set against the 0.6 s hold: someone who meant one lifts on the first pop, and gets a second only by keeping the finger down 0.98 s after it, over four times a reaction to a haptic (about 0.2 s); nothing new moves on the card until 1.1 s, so a hold of a second, the length of an ordinary deliberate hold, logs one (a UI test holds for 1.0 s, another for 1.4 s, and checks that one is saved). The 0.5 s also lets the pop (0.4 s) finish, so each landing reads as an ending before the next begins.
+- With Reduce Motion on, or Motion and effects off, nothing travels and nothing pops: the same rhythm, with each section cross-fading in as it lands, and its haptic.
+- The tracker card on Task details is the same card and holds the same way.
+- The sequence is `HoldSequence`, a state machine with no SwiftUI and with unit tests; the card only performs the effects it returns (fill, log, settle, feel, pause, drain). Timer callbacks carry a token, so one that fires after a lift does nothing.
 
 This behaviour is the `sweep` fill effect. It must sit behind `SLFillEffect` so later effects (water pouring in, fire, cracking and crumbling, all reacting to how the phone is held) can replace it per the user's choice.
 
@@ -711,7 +716,7 @@ This is the target look shown in the mockups with effects on. Do not build it in
 
 | Setting | Behaviour |
 |---|---|
-| Reduce Motion | No tilt, no moving reflections, no fill travel. Effects that depend on motion fall back to their still form. The flat style is used if the chosen style cannot be still. |
+| Reduce Motion | No tilt, no moving reflections, no fill travel: a hold's sections cross-fade in as they land, in the same rhythm (8.2). Effects that depend on motion fall back to their still form. The flat style is used if the chosen style cannot be still. |
 | Reduce Transparency | Surfaces and sheets become opaque dark panels; no background blur. |
 | Increase Contrast | Stronger borders (white at 30%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
 | Dynamic Type | Text scales, except one-line card titles. Cards grow taller rather than truncate status text. |
@@ -794,7 +799,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - The grid uses as many columns as fit cards at least 160 points wide: two on a phone, more on an iPad.
 - The quick stat cycles only through stats the task has. No-limit tasks have no averages; a no-limit Avoid task has no streak. A saved stat that no longer applies falls back to progress.
 - An "at least" task past its target shows "Done" with the count in the caption ("9 today").
-- The hold: the finger rests for 0.12 seconds, then the fill travels for the rest of the 0.6 seconds and the entry is saved when it arrives. Moving the finger more than 18 points turns the hold into a scroll. Lifting after a hold is not also a tap.
+- The hold: the finger rests for 0.12 seconds, then the fill travels for the rest of the 0.6 seconds and the entry is saved when it arrives. Kept down, it continues as in 8.2 (until 26.0.4 nothing more happened until the finger lifted). Moving the finger more than 18 points turns the hold into a scroll and ends it like a lift. Lifting after a hold is not also a tap. A card that leaves the screen mid-hold (another finger on a tab) drops the hold at once and logs nothing more. VoiceOver's "Log one" logs one, with the landing's haptic.
 - For an Avoid card with none allowed the hold sweeps the red across the empty card. With an allowance it fills the next section in the card's colour until the allowance is used up; the hold after that sweeps the red across the whole card, and the allowance's fill is dropped as the red lands. For a no-limit card (Do or Avoid) the fill sweeps across and lands empty with the count one higher.
 - Avoid cards (26.0.4): "None" with the caption for the period ("today", "this week", "this month"), and for no limit "today, no limit". The outline is a parameter of the surface, `SLSurface(role: .card, border: .tint)`, drawn by the style (`FlatSurface`) in the palette's `surfaceBorderTint`; a style added later draws its own. `CardStatusFormatter` decides the words, `emphasis`, `border` and `fillLayers` (each layer's tone, fraction, sections, and whether the hold travels in it). The faint fill tone and the "quiet" emphasis are gone. The order on Track is unchanged (6.9).
 - Track reorders with an animation when an entry changes and when the minute changes.

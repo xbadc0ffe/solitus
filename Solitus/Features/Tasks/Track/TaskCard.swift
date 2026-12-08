@@ -32,9 +32,12 @@ struct TaskCard: View {
     /// How far the current hold has advanced toward the next step, 0 to 1.
     @State private var phase = 0.0
     @State private var popCount = 0
-    @State private var successCount = 0
-    @State private var softCount = 0
-    /// Counts down the hold; cancelled if the finger lifts early.
+    @State private var popScale = SLHoldTiming.popScale
+    /// The last landing's feel; each new one plays its haptic.
+    @State private var landing: HoldLanding?
+    /// The press in progress, from the finger resting to its lift.
+    @State private var hold: HoldSequence?
+    /// Counts down the current fill or pause; cancelled when the finger lifts.
     @State private var holdTimer: Task<Void, Never>?
     /// True from the moment a hold lands until just after the finger lifts.
     @State private var justHeld = false
@@ -48,11 +51,6 @@ struct TaskCard: View {
 
     private var status: CardStatus {
         CardStatusFormatter.status(rules: rules, snapshot: snapshot, stat: shownStat)
-    }
-
-    /// An "exactly N" task at its target takes no more (DESIGN.md 6.2).
-    private var canLog: Bool {
-        !(rules.kind == .do && rules.goalMode == .exactly && count >= rules.doTarget)
     }
 
     /// No travel animation with Reduce Motion or with effects switched off
@@ -123,6 +121,10 @@ struct TaskCard: View {
             ZStack(alignment: .bottomTrailing) {
                 SLSurface(role: .card, border: border)
                 fill
+                    // With motion off nothing travels: each new count's
+                    // fill cross-fades in, a step at a time (DESIGN.md 8.2).
+                    .id(animatesHold ? 0 : count)
+                    .transition(.opacity)
                 SLIconView(stored: task.symbol, size: 52, tone: .ghost)
                     .padding(.trailing, 10)
                     .padding(.bottom, 8)
@@ -137,9 +139,10 @@ struct TaskCard: View {
         .keyframeAnimator(initialValue: 1.0, trigger: popCount) { view, scale in
             view.scaleEffect(scale)
         } keyframes: { _ in
-            // The "pop": a brief overshoot when a hold lands.
+            // The "pop": a brief overshoot when a hold lands, a little
+            // larger for the landing that completes the task.
             KeyframeTrack {
-                SpringKeyframe(1.035, duration: 0.12)
+                SpringKeyframe(popScale, duration: 0.12)
                 SpringKeyframe(1.0, duration: 0.28)
             }
         }
@@ -152,8 +155,12 @@ struct TaskCard: View {
             if style == .track && !justHeld { cycleStat() }
         }
         .gesture(SLHoldGesture(onBegan: beginHold, onEnded: endHold))
-        .sensoryFeedback(.success, trigger: successCount)
-        .sensoryFeedback(.impact(flexibility: .soft), trigger: softCount)
+        .sensoryFeedback(trigger: landing) { _, new in
+            new.map { TaskCard.haptic(for: $0.feel) }
+        }
+        // A hold in progress must not log after the card has left the
+        // screen (another finger on a tab, say).
+        .onDisappear(perform: abandonHold)
         .animation(.easeInOut(duration: 0.2), value: status)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CardStatusFormatter.accessibilityLabel(
@@ -164,7 +171,16 @@ struct TaskCard: View {
         ))
         .accessibilityIdentifier("card-" + task.name)
         .accessibilityAction(named: "Log one") {
-            commitHold()
+            // VoiceOver logs one directly, with no hold to continue.
+            let outcome = logOne()
+            switch outcome {
+            case .logged(let periodCount):
+                play(HoldFeel.landing(rules: rules, count: periodCount, number: 1))
+            case .atTarget:
+                play(.atTarget)
+            case .failed:
+                break
+            }
             justHeld = false
         }
         .accessibilityAction(named: "Open details") { onOpen() }
@@ -200,70 +216,138 @@ struct TaskCard: View {
         try? context.save()
     }
 
-    /// While the finger is down the fill advances toward the next step,
-    /// fast at first and easing out. When it arrives the entry is saved.
-    /// Lifting early drains the fill back and saves nothing.
+    /// The finger has rested: a press begins. `HoldSequence` decides what
+    /// follows; this view only performs its effects (DESIGN.md 8.2).
     private func beginHold() {
         holdTimer?.cancel()
         justHeld = false
-        // The finger has already rested for `restTime`; the whole hold
-        // takes `holdDuration`.
-        let travelTime = max(SweepFill.holdDuration - SLHoldGesture.restTime, 0.1)
-        if canLog && animatesHold {
-            withAnimation(.easeOut(duration: travelTime)) {
-                phase = 1
-            }
-        }
-        holdTimer = Task {
-            try? await Task.sleep(for: .seconds(travelTime))
-            if !Task.isCancelled {
-                commitHold()
-            }
-        }
+        var sequence = HoldSequence(rules: rules, count: count)
+        let effects = sequence.begin()
+        hold = sequence
+        perform(effects)
     }
 
+    /// The finger lifted, or moved far enough to be a scroll. What has
+    /// landed stays; a section in progress drains back.
     private func endHold() {
         holdTimer?.cancel()
         holdTimer = nil
-        if phase != 0 {
-            withAnimation(.easeOut(duration: 0.25)) {
-                phase = 0
-            }
+        if var sequence = hold {
+            let effects = sequence.lift()
+            hold = nil
+            perform(effects)
         }
         if justHeld {
             // Lifting the finger after a hold is not a tap.
             Task {
-                try? await Task.sleep(for: .seconds(0.35))
+                try? await Task.sleep(for: .seconds(SLHoldTiming.tapGuard))
                 justHeld = false
             }
         }
     }
 
-    /// The hold arrived: save the entry, pop, and play the haptic.
-    private func commitHold() {
+    private func abandonHold() {
+        holdTimer?.cancel()
         holdTimer = nil
-        justHeld = true
-        let store = EntryStore(context: context, clock: clock, weekStart: settings.weekStart)
-        let result = try? store.logOne(for: task)
+        hold = nil
+        phase = 0
+    }
 
-        // The saved count now covers what the hold was showing.
-        var instant = Transaction()
-        instant.disablesAnimations = !reduceMotion
-        withTransaction(instant) {
-            phase = 0
-        }
+    /// Passes an event to the press in progress and performs what it
+    /// returns. Does nothing once the finger has lifted.
+    private func send(_ event: (inout HoldSequence) -> [HoldEffect]) {
+        guard var sequence = hold else { return }
+        let effects = event(&sequence)
+        hold = sequence
+        perform(effects)
+    }
 
-        switch result {
-        case .logged:
-            successCount += 1
-            if animatesHold { popCount += 1 }
-            router.dataChanged()
-        case .atTarget:
-            softCount += 1
-        case nil:
-            break
+    private func perform(_ effects: [HoldEffect]) {
+        for effect in effects {
+            switch effect {
+            case .fill(let seconds, let travels, let token):
+                // With Reduce Motion or effects off the section does not
+                // travel; it appears when it lands, with a cross-fade.
+                if travels && animatesHold {
+                    withAnimation(.easeOut(duration: seconds)) {
+                        phase = 1
+                    }
+                }
+                holdTimer = Task {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    if !Task.isCancelled {
+                        send { $0.arrived(token: token) }
+                    }
+                }
+            case .log:
+                let outcome = logOne()
+                send { $0.landed(outcome) }
+            case .settle:
+                // The saved count now covers what the hold was showing.
+                var instant = Transaction()
+                instant.disablesAnimations = !reduceMotion
+                withTransaction(instant) {
+                    phase = 0
+                }
+            case .feel(let feel):
+                play(feel)
+            case .pause(let seconds, let token):
+                holdTimer = Task {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    if !Task.isCancelled {
+                        send { $0.pauseEnded(token: token) }
+                    }
+                }
+            case .drain:
+                if phase != 0 {
+                    withAnimation(.easeOut(duration: SLHoldTiming.drain)) {
+                        phase = 0
+                    }
+                }
+            }
         }
     }
+
+    /// Saves one for today.
+    private func logOne() -> HoldOutcome {
+        justHeld = true
+        let store = EntryStore(context: context, clock: clock, weekStart: settings.weekStart)
+        switch try? store.logOne(for: task) {
+        case .logged(let periodCount):
+            router.dataChanged()
+            return .logged(periodCount: periodCount)
+        case .atTarget:
+            return .atTarget
+        case nil:
+            return .failed
+        }
+    }
+
+    /// A landing's haptic, and its pop unless motion is off.
+    private func play(_ feel: HoldFeel) {
+        landing = HoldLanding(number: (landing?.number ?? 0) + 1, feel: feel)
+        if feel.pops && animatesHold {
+            popScale = feel == .complete ? SLHoldTiming.completePopScale : SLHoldTiming.popScale
+            popCount += 1
+        }
+    }
+
+    /// The haptic for a landing (DESIGN.md 8.2): an impact that rises with
+    /// each landing of a hold, the success haptic for the one that completes
+    /// the task, and a soft tap when nothing could be logged.
+    private static func haptic(for feel: HoldFeel) -> SensoryFeedback {
+        switch feel {
+        case .step: return .impact(weight: .medium, intensity: feel.intensity)
+        case .complete: return .success
+        case .atTarget: return .impact(flexibility: .soft)
+        }
+    }
+}
+
+/// One landing of a hold, numbered so that two alike still play twice.
+private struct HoldLanding: Equatable {
+    let number: Int
+    let feel: HoldFeel
 }
 
 /// The settings a card needs, as a value, so the card does not query them.

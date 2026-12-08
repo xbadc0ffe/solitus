@@ -10,8 +10,9 @@ import UIKit
 /// `onBegan` fires once the finger has rested for a moment; `onEnded` fires
 /// when it lifts, or when it moves far enough to be a scroll.
 struct SLHoldGesture: UIGestureRecognizerRepresentable {
-    /// How long the finger must rest before the hold begins.
-    static let restTime: TimeInterval = 0.12
+    /// How long the finger must rest before the hold begins
+    /// (`SLHoldTiming.rest`).
+    static var restTime: TimeInterval { SLHoldTiming.rest }
     /// A finger that travels further than this is scrolling, not holding.
     private static let maxTravel: CGFloat = 18
 
