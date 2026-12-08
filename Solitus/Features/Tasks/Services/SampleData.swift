@@ -32,6 +32,8 @@ enum SampleData {
         var color: String?
         /// The task's category, by name.
         var category: String?
+        /// Comes first on Track until done (DESIGN.md 6.9).
+        var isPriority = false
     }
 
     /// The sample categories and their colours, in order.
@@ -47,7 +49,7 @@ enum SampleData {
     // keeps the glass tint.
     private static let seeds: [Seed] = [
         Seed(name: "Drinks", symbol: "wineglass", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 25, todayCount: 2, category: "Cut back"),
-        Seed(name: "Medication", symbol: "pills", target: 3, slotMinutes: [8 * 60, 14 * 60, 21 * 60], chancePercent: 90, todayCount: 1, category: "Health"),
+        Seed(name: "Medication", symbol: "pills", target: 3, slotMinutes: [8 * 60, 14 * 60, 21 * 60], chancePercent: 90, todayCount: 1, category: "Health", isPriority: true),
         Seed(name: "Gym", symbol: "dumbbell", period: .weekly, target: 4, chancePercent: 45, todayCount: 0, category: "Health"),
         Seed(name: "Walk", symbol: "figure.walk", chancePercent: 70, todayCount: 0, color: "Teal", category: "Health"),
         Seed(name: "Read", symbol: "book", chancePercent: 55, todayCount: 0),
@@ -122,6 +124,7 @@ enum SampleData {
                 createdAt: createdAt
             )
             task.colorHex = hex(seed.color)
+            task.isPriority = seed.isPriority
             context.insert(task)
             task.category = seed.category.flatMap { categoryNamed[$0] }
 

@@ -79,11 +79,17 @@ struct TaskCard: View {
         let shape = RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous)
 
         VStack(alignment: .leading, spacing: 2) {
-            Text(task.name)
-                .font(theme.font(style == .track ? .cardTitle : .trackerTitle))
-                .foregroundStyle(palette.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(theme.typography.cardTitleMinimumScale)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(task.name)
+                    .font(theme.font(style == .track ? .cardTitle : .trackerTitle))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(theme.typography.cardTitleMinimumScale)
+                if rules.isPriority {
+                    // A quiet marker, told by its shape rather than a colour.
+                    SLPriorityMark()
+                }
+            }
             Text(periodLine)
                 .font(theme.font(.secondary))
                 .foregroundStyle(palette.cardTextSecondary)
@@ -145,7 +151,12 @@ struct TaskCard: View {
         .sensoryFeedback(.impact(flexibility: .soft), trigger: softCount)
         .animation(.easeInOut(duration: 0.2), value: status)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(task.name), \(periodLine), \(status.value) \(status.caption)")
+        .accessibilityLabel(CardStatusFormatter.accessibilityLabel(
+            name: task.name,
+            isPriority: rules.isPriority,
+            periodLine: periodLine,
+            status: status
+        ))
         .accessibilityIdentifier("card-" + task.name)
         .accessibilityAction(named: "Log one") {
             commitHold()

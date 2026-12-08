@@ -54,11 +54,15 @@ struct TaskEditSheet: View {
                         if draft.allowedSlotCount > 0 {
                             slotsGroup
                         }
-                        if draft.kind == .avoid {
-                            SLGroup("When logged") {
+                        // Where the card sits on Track (DESIGN.md 6.9).
+                        SLGroup("On Track") {
+                            SLToggle(label: "Priority", note: draft.priorityNote, isOn: $draft.isPriority)
+                                .accessibilityIdentifier("priority-switch")
+                            if draft.kind == .avoid {
                                 SLToggle(label: "Move to the top once logged", isOn: $draft.pinWhenLogged)
                             }
                         }
+                        .id(TaskEditSheet.onTrackID)
                         CategoryColourGroup(draft: $draft)
                             .id(CategoryColourGroup.scrollID)
                         scoringGroup
@@ -78,9 +82,9 @@ struct TaskEditSheet: View {
                 }
                 .task {
                     // Debug builds only: show an opened picker for a screenshot.
-                    guard DebugLaunch.editPicker != nil else { return }
+                    guard let picker = DebugLaunch.editPicker else { return }
                     try? await Task.sleep(for: .milliseconds(400))
-                    proxy.scrollTo(CategoryColourGroup.scrollID, anchor: .top)
+                    proxy.scrollTo(picker == "track" ? TaskEditSheet.onTrackID : CategoryColourGroup.scrollID, anchor: .top)
                 }
             }
         }
@@ -286,6 +290,7 @@ struct TaskEditSheet: View {
     }
 
     private static let slotEditorID = "slot-editor"
+    private static let onTrackID = "on-track-group"
 
     /// Once an opened picker has expanded, scrolls by the least amount that
     /// shows all of it. Without this, a row near the bottom of the screen

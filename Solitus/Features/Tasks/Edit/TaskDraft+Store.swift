@@ -27,6 +27,7 @@ extension TaskDraft {
         task.target = target
         task.remindersEnabled = remindersEnabled
         task.pinWhenLogged = pinWhenLogged
+        task.isPriority = isPriority
         task.streakGap = streakGap
         task.fullAt = fullAt
         task.colorHex = storedColorHex

@@ -12,7 +12,8 @@ import Foundation
 ///     -editSlot 1               the edit sheet opens with that repetition's picker
 ///     -editPicker colour        the add or edit sheet opens with the colour choices open,
 ///                               scrolled to them; `category` opens the category choices,
-///                               or on the Categories sheet the first category's editor
+///                               or on the Categories sheet the first category's editor;
+///                               `track` scrolls to the On Track group
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
 ///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the

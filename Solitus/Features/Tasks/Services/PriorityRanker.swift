@@ -31,8 +31,11 @@ nonisolated struct RankInput: Sendable {
     }
 }
 
-/// The five groups of the Track screen, top to bottom (DESIGN.md 6.9).
+/// The six groups of the Track screen, top to bottom (DESIGN.md 6.9).
 nonisolated enum TrackGroup: Int, Comparable, Sendable {
+    /// Priority Do tasks not yet complete: a target not yet met, or a
+    /// no-limit task with nothing logged this period.
+    case priority = 0
     /// Logged Avoid tasks with `pinWhenLogged` on.
     case loggedAvoid = 1
     /// Do tasks with a target, not yet met.
@@ -47,12 +50,22 @@ nonisolated enum TrackGroup: Int, Comparable, Sendable {
     static func < (lhs: TrackGroup, rhs: TrackGroup) -> Bool {
         lhs.rawValue < rhs.rawValue
     }
+
+    /// Groups in which a priority task comes first: those a priority task
+    /// can be in without being in `priority`. Not `met`, where a complete
+    /// task keeps its place.
+    var liftsPriority: Bool {
+        switch self {
+        case .loggedAvoid, .noLimit, .quietAvoid: return true
+        case .priority, .unmet, .met: return false
+        }
+    }
 }
 
 nonisolated struct RankedTask: Hashable, Sendable {
     let id: UUID
     let group: TrackGroup
-    /// Only meaningful in the `unmet` group; zero elsewhere.
+    /// Only meaningful in the `priority` and `unmet` groups; zero elsewhere.
     let urgency: Double
 }
 
@@ -74,6 +87,11 @@ nonisolated struct PriorityRanker: Sendable {
     // Streaks
     static let streakBoost = 0.5
     static let streakBoostMinimum = 3
+    // Priority
+    /// A priority no-limit task stays in the priority group until this many
+    /// are logged in the period, and is ranked there as if this were its
+    /// target.
+    static let priorityNoLimitTarget = 1
 
     let scores: ScoreCalculator
     let streakPriorityBoost: Bool
@@ -86,19 +104,41 @@ nonisolated struct PriorityRanker: Sendable {
     /// Sorts tasks for Track at `now`: the app's day and the time on the
     /// clock.
     func rank(_ inputs: [RankInput], now: AppNow) -> [RankedTask] {
-        let keyed = inputs.map { input -> (task: RankedTask, sortOrder: Int, touched: Bool) in
+        struct Key {
+            var task: RankedTask
+            var sortOrder: Int
+            var touched: Bool
+            var isPriority: Bool
+        }
+        let keyed = inputs.map { input -> Key in
             let group = self.group(for: input)
-            let urgency = group == .unmet ? self.urgency(for: input, now: now) : 0
-            return (RankedTask(id: input.id, group: group, urgency: urgency), input.sortOrder, input.periodCount > 0)
+            let urgency: Double
+            switch group {
+            case .priority: urgency = self.urgency(for: PriorityRanker.rankedAsTargeted(input), now: now)
+            case .unmet: urgency = self.urgency(for: input, now: now)
+            default: urgency = 0
+            }
+            return Key(
+                task: RankedTask(id: input.id, group: group, urgency: urgency),
+                sortOrder: input.sortOrder,
+                touched: input.periodCount > 0,
+                isPriority: input.rules.isPriority
+            )
         }
         let sorted = keyed.sorted { a, b in
-            if a.task.group != b.task.group {
-                return a.task.group < b.task.group
+            let group = a.task.group
+            if group != b.task.group {
+                return group < b.task.group
             }
-            if a.task.group == .unmet && a.task.urgency != b.task.urgency {
+            if (group == .priority || group == .unmet) && a.task.urgency != b.task.urgency {
                 return a.task.urgency > b.task.urgency
             }
-            if a.task.group == .noLimit && a.touched != b.touched {
+            if group.liftsPriority && a.isPriority != b.isPriority {
+                // A priority task that has no place in the priority group
+                // leads its own group.
+                return a.isPriority
+            }
+            if group == .noLimit && a.touched != b.touched {
                 // Untouched no-limit tasks sit above ones already logged.
                 return !a.touched
             }
@@ -107,10 +147,23 @@ nonisolated struct PriorityRanker: Sendable {
         return sorted.map { $0.task }
     }
 
-    /// Which of the five groups a task belongs to.
+    /// A no-limit task in the priority group is ranked as if it had a
+    /// target of `priorityNoLimitTarget`.
+    private static func rankedAsTargeted(_ input: RankInput) -> RankInput {
+        guard !input.rules.isScored else { return input }
+        var ranked = input
+        ranked.rules.goalMode = .atLeast
+        ranked.rules.target = priorityNoLimitTarget
+        return ranked
+    }
+
+    /// Which of the six groups a task belongs to.
     ///
     /// Every Avoid task, with or without a limit, is in `loggedAvoid` or
-    /// `quietAvoid`; the `noLimit` group holds no-limit Do tasks.
+    /// `quietAvoid`, priority or not: an Avoid task has nothing to do, so
+    /// priority leads it within its group instead. The `noLimit` group
+    /// holds no-limit Do tasks. A priority Do task is in `priority` until
+    /// it is complete (met, or for no limit logged once this period).
     func group(for input: RankInput) -> TrackGroup {
         let rules = input.rules
         switch rules.kind {
@@ -118,9 +171,15 @@ nonisolated struct PriorityRanker: Sendable {
             return (input.periodCount > 0 && input.pinWhenLogged) ? .loggedAvoid : .quietAvoid
         case .do:
             if !rules.isScored {
+                if rules.isPriority && input.periodCount < PriorityRanker.priorityNoLimitTarget {
+                    return .priority
+                }
                 return .noLimit
             }
-            return scores.isMet(rules, count: input.periodCount) ? .met : .unmet
+            if scores.isMet(rules, count: input.periodCount) {
+                return .met
+            }
+            return rules.isPriority ? .priority : .unmet
         }
     }
 

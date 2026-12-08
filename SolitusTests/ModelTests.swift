@@ -349,6 +349,9 @@ struct ModelTests {
         #expect(tasks.first { $0.name == "Gym" }?.tintHex == health.colorHex)
         #expect(tasks.first { $0.name == "Water" }?.category == nil)
 
+        // Medication is the one priority task.
+        #expect(tasks.filter(\.isPriority).map(\.name) == ["Medication"])
+
         // History starts 120 days back and never has two rows for one day.
         for task in tasks {
             #expect(task.rules(in: clock.appDay).createdDay == today.adding(-SampleData.historyDays))

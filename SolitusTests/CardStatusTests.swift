@@ -76,6 +76,12 @@ import Testing
         #expect(CardStatusFormatter.summary(rules: rules(.do, .noLimit)) == "Daily, no limit")
     }
 
+    @Test func voiceOverReadsThePriorityMarker() {
+        let status = CardStatus(value: "0/1", caption: "today")
+        #expect(CardStatusFormatter.accessibilityLabel(name: "Read", isPriority: true, periodLine: "Daily", status: status) == "Read, priority, Daily, 0/1 today")
+        #expect(CardStatusFormatter.accessibilityLabel(name: "Read", isPriority: false, periodLine: "Daily", status: status) == "Read, Daily, 0/1 today")
+    }
+
     @Test func theTrackerCardNamesTheCategory() {
         #expect(CardStatusFormatter.periodLine(.daily, category: nil) == "Daily")
         #expect(CardStatusFormatter.periodLine(.weekly, category: "Health") == "Weekly · Health")

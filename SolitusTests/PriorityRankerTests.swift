@@ -166,6 +166,105 @@ struct PriorityRankerTests {
         #expect(ranked.map { $0.group } == [.loggedAvoid, .unmet, .unmet, .unmet, .unmet, .noLimit, .noLimit, .quietAvoid, .met])
     }
 
+    // MARK: Priority
+
+    private func priority(_ rules: TaskRules) -> TaskRules {
+        var rules = rules
+        rules.isPriority = true
+        return rules
+    }
+
+    @Test func anUnmetPriorityTaskComesAboveEverything() {
+        let drinks = RankInput(rules: avoidRules(), sortOrder: 0, periodCount: 2)
+        let gym = RankInput(rules: doRules(.weekly, .exactly, 4), sortOrder: 1, periodCount: 2)
+        let read = RankInput(rules: priority(doRules()), sortOrder: 4)
+        let ranked = ranker.rank([drinks, gym, read], now: at(now))
+        #expect(ranked.map(\.id) == [read.id, drinks.id, gym.id])
+        #expect(ranked.first?.group == .priority)
+        // Ranked with the urgency it would have had among the unmet.
+        #expect(isClose(ranked.first?.urgency ?? 0, 1))
+    }
+
+    @Test func priorityTasksAreOrderedByUrgency() {
+        let walk = RankInput(rules: priority(doRules()), sortOrder: 0)
+        let gym = RankInput(rules: priority(doRules(.weekly, .exactly, 4)), sortOrder: 1, periodCount: 2)
+        let read = RankInput(rules: priority(doRules()), sortOrder: 2)
+        let ranked = ranker.rank([read, walk, gym], now: at(now))
+        // Gym must act today (3); Walk and Read have no slots (1) and keep
+        // their sort order.
+        #expect(ranked.map(\.id) == [gym.id, walk.id, read.id])
+        #expect(ranked.allSatisfy { $0.group == .priority })
+    }
+
+    @Test func aCompletePriorityTaskFallsToTheDoneGroupInItsPlace() {
+        let stretch = RankInput(rules: doRules(), sortOrder: 0, periodCount: 1)
+        let read = RankInput(rules: priority(doRules()), sortOrder: 1, periodCount: 1)
+        let walk = RankInput(rules: doRules(), sortOrder: 2)
+        let ranked = ranker.rank([read, stretch, walk], now: at(now))
+        #expect(ranked.map(\.id) == [walk.id, stretch.id, read.id])
+        #expect(ranked.map(\.group) == [.unmet, .met, .met])
+    }
+
+    @Test func aPriorityTaskAtLeastPastItsTargetIsDone() {
+        let water = RankInput(rules: priority(doRules(.daily, .atLeast, 8)), periodCount: 9)
+        #expect(ranker.group(for: water) == .met)
+        let partly = RankInput(rules: priority(doRules(.daily, .atLeast, 8)), periodCount: 3)
+        #expect(ranker.group(for: partly) == .priority)
+    }
+
+    /// A no-limit task never completes, so priority lifts it until it is
+    /// logged once this period, then it leads the no-limit tasks.
+    @Test func aPriorityNoLimitTaskIsFirstUntilLogged() {
+        let journal = RankInput(rules: priority(doRules(.daily, .noLimit)), sortOrder: 5)
+        #expect(ranker.group(for: journal) == .priority)
+
+        var logged = journal
+        logged.periodCount = PriorityRanker.priorityNoLimitTarget
+        #expect(ranker.group(for: logged) == .noLimit)
+
+        let notes = RankInput(rules: doRules(.daily, .noLimit), sortOrder: 0)
+        let ranked = ranker.rank([notes, logged], now: at(now))
+        #expect(ranked.map(\.id) == [logged.id, notes.id])
+    }
+
+    @Test func aPriorityNoLimitTaskIsRankedAsIfItsTargetWereOne() {
+        // Weekly, on Friday Nov 20 with a week from Sunday: one to do in
+        // two days left.
+        let weekly = RankInput(rules: priority(doRules(.weekly, .noLimit)))
+        let ranked = ranker.rank([weekly], now: at(now))
+        #expect(ranked.first?.group == .priority)
+        #expect(isClose(ranked.first?.urgency ?? 0, 0.5))
+    }
+
+    /// An Avoid task has nothing to finish, so priority never lifts it
+    /// above the other groups; it leads its own.
+    @Test func aPriorityAvoidTaskLeadsItsOwnGroup() {
+        let tobacco = RankInput(rules: priority(avoidRules()), sortOrder: 7)
+        let snacks = RankInput(rules: avoidRules(), sortOrder: 1)
+        let walk = RankInput(rules: doRules(), sortOrder: 3)
+        #expect(ranker.group(for: tobacco) == .quietAvoid)
+        #expect(ranker.rank([snacks, walk, tobacco], now: at(now)).map(\.id) == [walk.id, tobacco.id, snacks.id])
+
+        let drinks = RankInput(rules: avoidRules(), sortOrder: 0, periodCount: 2)
+        var loggedTobacco = tobacco
+        loggedTobacco.periodCount = 1
+        #expect(ranker.group(for: loggedTobacco) == .loggedAvoid)
+        #expect(ranker.rank([drinks, loggedTobacco], now: at(now)).map(\.id) == [loggedTobacco.id, drinks.id])
+    }
+
+    @Test func ordersTheSixGroupsTopToBottom() {
+        let medication = RankInput(rules: priority(doRules(.daily, .exactly, 3)), slots: medicationSlots, sortOrder: 1, periodCount: 1)
+        let drinks = RankInput(rules: avoidRules(), sortOrder: 0, periodCount: 2)
+        let walk = RankInput(rules: doRules(), sortOrder: 3)
+        let journal = RankInput(rules: doRules(.daily, .noLimit), sortOrder: 6, periodCount: 1)
+        let tobacco = RankInput(rules: avoidRules(), sortOrder: 7)
+        let stretch = RankInput(rules: priority(doRules()), sortOrder: 8, periodCount: 1)
+        let ranked = ranker.rank([stretch, tobacco, journal, walk, drinks, medication], now: at(now))
+        #expect(ranked.map(\.id) == [medication.id, drinks.id, walk.id, journal.id, tobacco.id, stretch.id])
+        #expect(ranked.map(\.group) == [.priority, .loggedAvoid, .unmet, .noLimit, .quietAvoid, .met])
+        #expect(TrackGroup.priority < .loggedAvoid)
+    }
+
     @Test func tiesFallBackToSortOrder() {
         let second = RankInput(rules: doRules(), sortOrder: 2)
         let first = RankInput(rules: doRules(), sortOrder: 1)

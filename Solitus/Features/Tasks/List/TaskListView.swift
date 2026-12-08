@@ -81,10 +81,15 @@ struct TaskListView: View {
                         .foregroundStyle(palette.textPrimary)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(task.name)
-                            .font(theme.font(.body))
-                            .foregroundStyle(palette.textPrimary)
-                            .lineLimit(1)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(task.name)
+                                .font(theme.font(.body))
+                                .foregroundStyle(palette.textPrimary)
+                                .lineLimit(1)
+                            if task.isPriority {
+                                SLPriorityMark()
+                            }
+                        }
                         HStack(spacing: 6) {
                             Text(CardStatusFormatter.summary(rules: task.rules(in: clock.appDay)))
                                 .lineLimit(1)

@@ -373,6 +373,55 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.buttons["tint-Blue"].isSelected)
     }
 
+    // MARK: Priority
+
+    /// Whether `a` comes before `b` in the Track grid: a row higher, or
+    /// further left in the same row.
+    private func isBefore(_ a: XCUIElement, _ b: XCUIElement) -> Bool {
+        let rowA = a.frame.minY.rounded(), rowB = b.frame.minY.rounded()
+        return rowA != rowB ? rowA < rowB : a.frame.minX < b.frame.minX
+    }
+
+    /// A task made priority moves to the top of Track, above Medication
+    /// (priority, less urgent) and the logged Drinks card, with the marker
+    /// read by VoiceOver; once done it drops to the done cards.
+    func testAPriorityTaskComesFirstUntilDone() {
+        app.terminate()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-fixedNow", "2026-11-20T11:17"]
+        app.launch()
+
+        let read = card("Read")
+        let walk = card("Walk")
+        XCTAssertTrue(read.waitForExistence(timeout: 10))
+        XCTAssertFalse(read.label.contains("priority"), read.label)
+        XCTAssertTrue(isBefore(card("Drinks"), read), "Read starts below Drinks")
+        XCTAssertTrue(isBefore(walk, read), "Read starts below Walk")
+
+        editTask("Read")
+        let toggle = app.buttons["priority-switch"]
+        reveal(toggle)
+        XCTAssertEqual(toggle.value as? String, "Off")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "On")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+
+        openTab("Track")
+        XCTAssertTrue(waitForLabel(read, containing: "Read, priority"), read.label)
+        // First of all: above Medication, the other priority task (no slot
+        // makes Read the more urgent), and so above every other card.
+        XCTAssertTrue(isBefore(read, card("Medication")), "Read is not above Medication")
+        XCTAssertTrue(isBefore(read, card("Drinks")), "Read is not above Drinks")
+        XCTAssertTrue(isBefore(card("Medication"), card("Drinks")), "Medication is not above Drinks")
+
+        // Done, it falls to the done cards, below Walk.
+        read.press(forDuration: 1.0)
+        XCTAssertTrue(waitForLabel(read, containing: "Done"), read.label)
+        let dropped = expectation(for: NSPredicate { _, _ in self.isBefore(walk, read) }, evaluatedWith: nil)
+        wait(for: [dropped], timeout: 5)
+        XCTAssertTrue(read.label.contains("priority"), "the marker went with the move: \(read.label)")
+    }
+
     // MARK: Categories
 
     /// A category typed into the form is created on Save, given to the

@@ -20,6 +20,12 @@ nonisolated enum CardStatusFormatter {
         }
     }
 
+    /// What VoiceOver reads for a card: "Read, priority, Daily, 0/1 today".
+    static func accessibilityLabel(name: String, isPriority: Bool, periodLine: String, status: CardStatus) -> String {
+        let marker = isPriority ? ", priority" : ""
+        return "\(name)\(marker), \(periodLine), \(status.value) \(status.caption)"
+    }
+
     /// The line under a card's name: "Daily", or on the tracker card of
     /// Task details "Daily · Health" when the task has a category.
     static func periodLine(_ period: TaskPeriod, category: String?) -> String {

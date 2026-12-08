@@ -11,8 +11,8 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 213 tests in 22 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 28 tests (23 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
+| Unit tests | 277 tests in 27 suites, all pass (2026-12-08, schema version 2) |
+| UI tests | 33 tests (28 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -25,6 +25,7 @@ Verified by the UI tests, which drive the app in the simulator:
 - Tasks: dragging a handle reorders and the order is kept. The Add button stays in place and works from the bottom of a 14-task list.
 - Trends: the 30/90 switch, opening and closing the graph sheet.
 - Colour: a colour chosen in the form shows on its row, and is still chosen when the task is opened again.
+- Priority: with the clock at 11:17, Read made priority in the form moves to the first place on Track, above Medication (priority, less urgent) and the logged Drinks card, and VoiceOver reads "priority"; held until done, it drops below Walk.
 - Categories: a category typed into the form is created on Save, shows on the task's Tasks row, is still chosen when the task is opened again, and is listed on the Categories page with its one task; cancelling the form creates none; deleting a category says how many tasks lose it and leaves them without one.
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
 - Erase data: erasing history shows the counts, ignores a tap and a 0.6-second press, erases on a full hold, and leaves the tasks with nothing logged; erasing everything leaves the empty states and keeps a changed setting; Back leaves without erasing.
@@ -35,7 +36,7 @@ Verified by calculation (`TintContrastTests`): card text keeps 4.5:1 on every gl
 
 Verified by unit tests (`AppDayTests`, `DayStartTests`, `DayStartConsumerTests`): moments either side of midnight and of the day start; week, month and year boundaries; days in New York, London, Havana (midnight skipped and repeated) and Lord Howe Island (half-hour change) across each 2026 clock change, for day starts on and off the hour, with no day skipped, repeated or going back; logging, undo, a task's first day and erasing history after midnight; changing the setting with entries in place; card numbers, streaks, averages, heat and trend lines agreeing on the day; Track urgency and reminders for times before the day start.
 
-Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen's layout with the sample tasks, the year view of the heat calendar, the sheet, and the empty state. On the iPhone 17 only: Track at 1:30 AM with a 4 AM day start, Task details' heat calendar outlining Friday the 20th, and the "Day starts at" stepper in Settings.
+Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen's layout with the sample tasks, the year view of the heat calendar, the sheet, and the empty state. On the iPhone 17 only: Track at 1:30 AM with a 4 AM day start, Task details' heat calendar outlining Friday the 20th, and the "Day starts at" stepper in Settings. In 26.0.4, on the iPhone 17: Track with tinted cards in every state (not started, partly filled, done, Avoid clear, Avoid logged) and the priority flag, the form's On Track and Category and colour groups with each list open, Tasks rows with category labels, the Categories page with an editor open, and the tracker card with its category; on the iPad Pro 13-inch: Track, Tasks, the Categories page and the form. Card backgrounds measured from a screenshot agree with the contrast model in DESIGN.md 9.5 (the brightest point behind a card, rgb(47, 53, 64)).
 
 Verified on a device: 26.0.2 launches (26.0.1 crashed; see section 3).
 
@@ -50,7 +51,7 @@ xcodebuild test -scheme SolitusUITests -destination 'platform=iOS Simulator,name
 ship Solitus <version>
 ```
 
-- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 28 tests`, it can be stopped.
+- The UI tests take about eight minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 33 tests`, it can be stopped.
 - If a test run hangs at the start with "Simulator device failed to launch" on "Clone 1 of iPhone 17", stop it and add `-parallel-testing-enabled NO`.
 - The UI test target is Swift 5 without MainActor-by-default, because `XCTestCase` does not fit that mode. The app and the unit tests are Swift 6.
 

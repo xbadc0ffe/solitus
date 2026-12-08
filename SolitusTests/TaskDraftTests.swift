@@ -126,6 +126,43 @@ import Testing
         #expect(TaskDraft.gapLabel(2, period: .monthly) == "2 months")
     }
 
+    // MARK: Priority
+
+    @Test func priorityIsOffForANewTaskAndLoads() {
+        #expect(!TaskDraft().isPriority)
+        var rules = TaskRules(createdDay: day(2026, 1, 1))
+        rules.isPriority = true
+        let draft = TaskDraft(name: "Walk", symbol: "figure.walk", rules: rules, slots: [], remindersEnabled: false, pinWhenLogged: true)
+        #expect(draft.isPriority)
+    }
+
+    @Test func thePriorityNoteSaysWhatItDoesForTheKind() {
+        var draft = TaskDraft()
+        #expect(draft.priorityNote == "Comes first on Track until it is done today.")
+        draft.setPeriod(.weekly)
+        #expect(draft.priorityNote == "Comes first on Track until it is done this week.")
+        draft.setGoalMode(.noLimit)
+        #expect(draft.priorityNote == "Comes first on Track until you log it this week, then leads the tasks with no limit.")
+        draft.setKind(.avoid)
+        #expect(draft.priorityNote == "Comes first among the Avoid tasks on Track.")
+    }
+
+    @Test func priorityIsSaved() throws {
+        let clock = FixedClock(year: 2026, month: 11, day: 20)
+        let fixture = try StoreFixture()
+        var draft = TaskDraft()
+        draft.name = "Walk"
+        draft.isPriority = true
+        let task = draft.insert(into: fixture.context, now: clock.now)
+        #expect(task.isPriority)
+        #expect(task.rules(in: clock.appDay).isPriority)
+        var edited = TaskDraft(task: task, appDay: clock.appDay)
+        #expect(edited.isPriority)
+        edited.isPriority = false
+        edited.apply(to: task, context: fixture.context, now: clock.now)
+        #expect(!task.isPriority)
+    }
+
     // MARK: Colour
 
     @Test func aNewDraftHasNoColour() {

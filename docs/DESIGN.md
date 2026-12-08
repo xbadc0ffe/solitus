@@ -183,7 +183,7 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 | `isArchived` | Bool | |
 | `createdAt` | Date | |
 | `entries` | [Entry] | Cascade delete |
-| `isPriority` | Bool | *v2.* Priority tasks sort to the top of Track. Default false. |
+| `isPriority` | Bool | *v2.* Set by the **Priority** switch (7.4). A priority Do task comes first on Track until it is complete; a priority Avoid task leads its own group (6.9). Default false. |
 | `category` | TaskCategory? | *v2.* At most one category per task. Deleting the category sets it to nil. |
 | `tracksValue` | Bool | *v2.* A value task: completing a repetition asks for a number (a weekly weight, say), labelled by `unit`. Default false. |
 | `valueDecimals` | Int | *v2.* Decimal places shown for a value task's values. Default 1. |
@@ -373,15 +373,23 @@ The **year view** uses the same `k(d)` per day, drawn as a soft glow per day pos
 
 ### 6.9 Track order **(v1 proposal)**
 
-Cards are sorted into five groups, top to bottom. There are no group headings on screen.
+Cards are sorted into six groups, top to bottom. There are no group headings on screen.
 
+0. **Priority tasks not yet complete** (`TrackGroup.priority`), by urgency, highest first: Do tasks with a target not yet met, and no-limit Do tasks with fewer than `priorityNoLimitTarget` (1) logged this period, ranked as if that were their target.
 1. **Logged Avoid tasks** with `pinWhenLogged` on and a count above 0 this period.
 2. **Do tasks with a target, not yet met**, by urgency, highest first.
 3. **No-limit tasks**, untouched ones above ones already logged this period.
 4. **Clear Avoid tasks** (count 0), plus logged Avoid tasks with pinning off.
 5. **Met tasks**, dimmed.
 
-Urgency within group 2 is the sum of:
+Priority:
+
+- A priority Do task with a target is in group 0 until it is met, then in group 5 in its usual place; nothing about it stays lifted once it is done.
+- A no-limit task is never complete, so "complete" for priority means logged once this period: until then it is in group 0, and after that it leads group 3.
+- An Avoid task has nothing to finish, so priority does not lift it above the other groups, where it would sit all day with nothing to act on. It leads its own group, 1 or 4. (The owner's suggestion for both kinds was to lead their own group; for no-limit tasks group 3 sits below every unmet task, so the switch would do little until the task is logged.)
+- In groups 1, 3 and 4 priority tasks come first, then the group's usual order. Ties anywhere fall back to `sortOrder`.
+
+Urgency within groups 0 and 2 is the sum of:
 
 | Component | Value |
 |---|---|
@@ -407,7 +415,7 @@ Mockups are in `design/mockups/` (reference only; see that folder's README). Siz
 
 - A floating pill tab bar at the bottom: **Track**, **Trends**, **Tasks**, **Settings** (gear icon). Content scrolls underneath it.
 - Track to Task details is a push, inside a `NavigationStack` (Trends has its own, for its task rows). The details page uses the system navigation bar with no background: the system back button on the left and Edit on the right. The tab bar stays visible.
-- Anything that pops up over a screen is a **sheet** (section 7.6): Add/Edit task, the trend graph detail, and Erase data.
+- Anything that pops up over a screen is a **sheet** (section 7.6): Add/Edit task, the trend graph detail, Erase data, and Categories.
 
 ### 7.2 Track
 
@@ -416,7 +424,7 @@ The main screen. It answers one question: what is done, and what is left?
 - **Header**: the date at top left ("Fri, Nov 20") and the live time at top right. No title. The date is the app's day (6.1), the day the cards are tracking: with a 4 AM day start, at 1:30 AM on Saturday it reads "Fri, Nov 20" beside "1:30 AM".
 - **Grid**: two columns of cards, each 108 high, filling the column width. Column gap 12, row gap 16. Ordered by 6.9.
 - **Card contents**:
-  - Title, top left, one line. 17 semibold, shrinking to a minimum of 12 to fit. Never wraps.
+  - Title, top left, one line. 17 semibold, shrinking to a minimum of 12 to fit. Never wraps. A priority task has a small flag after its name, in the secondary text colour (`SLPriorityMark`); VoiceOver reads the card as "Medication, priority, Daily, 1/3 today". The flag is a shape, so it does not rest on colour.
   - Period under the title: "Daily", "Weekly" or "Monthly".
   - Status, bottom left: 22 semibold, with a small caption beside it ("today", "this week", "this month").
   - The task's icon, large and faint, behind the text at bottom right.
@@ -468,7 +476,7 @@ One form for both. Presented as a sheet (the mockup draws it as a full screen; b
 | **Repeats** | Segmented: **Daily**, **Weekly**, **Monthly** |
 | **Goal** | Segmented. For Do: **Exactly**, **At least**, **No limit**. For Avoid: **At most**, **No limit**. Below it, a stepper labelled "Times per day" (or week, month; "Allowed per day" for Avoid). The stepper is hidden for No limit. |
 | **Preferred times / days** | One row per repetition, up to 4, named in order ("First time", "Second time"). Daily tasks pick a time, weekly a weekday, monthly a day of the month. Tapping a row opens the matching picker directly beneath it (not mocked). A note says these are suggestions. A **Remind me** switch. Hidden for Avoid tasks, for No limit, and for targets above 4. |
-| **Avoid only** | A switch: **Move to the top once logged** |
+| **On Track** | A **Priority** switch, with a line saying what it does for this kind of task ("Comes first on Track until it is done today.", or for Avoid "Comes first among the Avoid tasks on Track."). For Avoid tasks only, a second switch: **Move to the top once logged**. |
 | **Category and colour** | Two rows like the preferred-time rows, each closed by default and opening its choices beneath it; opening one closes the other. **Category** ("None", or the name with a dot of its colour) opens a list: None, each category in order with its colour, and **New category**, which turns into a name field and an Add button. A typed name that matches a category chooses it; otherwise the new category is created, with the next unused colour, when the task is saved, so Cancel leaves nothing behind. A note points to the Categories page for renaming and the rest. **Colour** ("None", "Blue") opens the swatches: None, then the eight presets of 9.1. A note says what the card uses with None: the chosen category's colour, or the glass tint. |
 | **Scoring** | Stepper: **Streak allows a gap of** (None, 1 day, 2 days and so on, in the task's period unit). Stepper: **Average is full at** (50% to 100% in steps of 5, default 85%). |
 
@@ -512,7 +520,7 @@ All pop-up pages share one presentation, `SLSheet`:
 
 The management list.
 
-- Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times"), in `sortOrder`. A row takes the task's colour as its card does (7.2). A task with a category has it at the end of the summary: "Daily, 3 times · ● Health", the dot in the category's colour.
+- Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times"), in `sortOrder`. A row takes the task's colour as its card does (7.2). A task with a category has it at the end of the summary: "Daily, 3 times · ● Health", the dot in the category's colour. A priority task has the same flag after its name as on its card.
 - The category is a label on the row, not a group heading. Rows stay in one list in `sortOrder`, which also breaks ties on Track (6.9), so dragging means one thing; under groups, a drag across a heading would either be refused or quietly change the task's category, and tasks without a category would need a group of their own.
 - Drag to reorder.
 - An add button beside the title opens the Add sheet. A **Categories** button (a tag symbol; only the symbol when the header is too narrow for the word) opens the Categories page (7.9). The title and the buttons stay at the top while the rows scroll beneath them. Tapping a row opens the Edit sheet.
@@ -793,7 +801,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - Each repetition is a full-width row that starts as "Add a time" (or "Add a day"). Tapping it gives it a default and opens its picker directly beneath the row: a time wheel for daily tasks, seven weekday chips for weekly, a day stepper for monthly. The open row is raised and its chevron points up; the rows below move down, with clear space above the next one, and the sheet scrolls just enough to show the whole picker. Tapping the row again closes it. "Clear this one" empties it. Changing how often a task repeats clears the rows.
 - The time wheel is `SLTimeWheel`: the system wheel held inside a view of exactly its drawn size (150 points high), so it takes touches only where it is drawn. In 26.0.3 the form used SwiftUI's wheel `DatePicker`, which keeps the system picker 216 points high inside a smaller frame; the hidden part still took touches, so taps aimed at the chips above it turned the wheel (reported from a phone, reproduced in the simulator).
 - Targets run from 1 to 99 (0 to 99 for Avoid). The streak gap runs from none to 14.
-- "Move to the top once logged" sits in its own group, "When logged". Archive and Delete sit in a group called "Manage".
+- "Move to the top once logged" sits in the "On Track" group, under Priority (until 26.0.4 it had a group of its own, "When logged"). Archive and Delete sit in a group called "Manage".
 - Save is disabled until the task has a name.
 
 **Tasks**
@@ -804,11 +812,16 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 
 **Task colour (26.0.4)**
 
-- The form's Colour group sits after "When logged" and before Scoring. Its row is an `SLChoiceRow`, the same kind of row as the preferred times, and opens an `SLTintPicker` beneath it: a grid of `SLSwatch` circles, None first (a circle with a slash), then the presets. A colour stored by something other than this form that is not a preset shows as an extra "Custom" swatch, so opening the form does not lose it.
+- The form's colour group sits after "On Track" and before Scoring. Its row is an `SLChoiceRow`, the same kind of row as the preferred times, and opens an `SLTintPicker` beneath it: a grid of `SLSwatch` circles, None first (a circle with a slash), then the presets. A colour stored by something other than this form that is not a preset shows as an extra "Custom" swatch, so opening the form does not lose it.
 - Colours are stored as upper-case `#RRGGBB`. A value that is not a colour counts as None.
 - `.slTint` is applied to the card's background only (surface, fill, faint icon), so the text and the logged Avoid red are untouched by construction. On Tasks it tints the row's surface.
 - The faint icon is `SLGhostSymbol`, drawn in the tint at 8% rather than white at 9%, so it takes the card's colour.
 - With Increase Contrast, card secondary text is white, as elsewhere, and a tinted palette keeps that setting.
+
+**Priority (26.0.4)**
+
+- The ranker reads `TaskRules.isPriority`; Track passes the rules it already builds, so nothing else changed there.
+- The sample task Medication is a priority task: at 11:17 it is first on Track, above the logged Drinks card.
 
 **Categories (26.0.4)**
 

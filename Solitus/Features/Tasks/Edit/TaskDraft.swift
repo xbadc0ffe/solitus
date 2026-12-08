@@ -24,6 +24,8 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     private(set) var slots: [SlotRule?] = [nil]
     var remindersEnabled = false
     var pinWhenLogged = true
+    /// Comes first on Track until complete (DESIGN.md 6.9).
+    var isPriority = false
     var streakGap = 0
     /// "Average is full at", 50 to 100 in steps of 5.
     var fullAtPercent = 85
@@ -138,6 +140,24 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         return "Tints the card. With None it uses \(fallback)."
     }
 
+    // MARK: Priority
+
+    /// What the Priority switch does for this kind of task (DESIGN.md 6.9).
+    var priorityNote: String {
+        switch kind {
+        case .avoid:
+            // An Avoid task has nothing to finish, so it does not go above
+            // the other groups.
+            return "Comes first among the Avoid tasks on Track."
+        case .do:
+            let when = CardStatusFormatter.periodCaption(period)
+            if goalMode == .noLimit {
+                return "Comes first on Track until you log it \(when), then leads the tasks with no limit."
+            }
+            return "Comes first on Track until it is done \(when)."
+        }
+    }
+
     // MARK: Category
 
     /// The chosen category among those that exist, or nil for none. A
@@ -249,6 +269,7 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         self.target = rules.target
         self.remindersEnabled = remindersEnabled
         self.pinWhenLogged = pinWhenLogged
+        self.isPriority = rules.isPriority
         self.streakGap = min(max(rules.streakGap, TaskDraft.streakGapRange.lowerBound), TaskDraft.streakGapRange.upperBound)
         let percent = Int((rules.fullAt * 100 / Double(TaskDraft.fullAtStep)).rounded()) * TaskDraft.fullAtStep
         self.fullAtPercent = min(max(percent, TaskDraft.fullAtRange.lowerBound), TaskDraft.fullAtRange.upperBound)
