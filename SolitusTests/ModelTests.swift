@@ -125,6 +125,92 @@ struct ModelTests {
         #expect(slotsAfter == 0)
     }
 
+    // MARK: Schema version 2
+
+    @Test func newTaskHasTheVersion2Defaults() throws {
+        let fixture = try StoreFixture()
+        let task = try fixture.makeTask()
+
+        #expect(!task.isPriority)
+        #expect(task.category == nil)
+        #expect(!task.tracksValue)
+        #expect(task.valueDecimals == 1)
+        #expect(task.reminderMinutes == 540)
+        #expect(task.showsCalendar)
+        #expect(task.showsGraph)
+        #expect(task.showsLog)
+        #expect(task.logs.isEmpty)
+        #expect(Entry(dayKey: "2026-11-20", count: 1, updatedAt: clock.now).value == nil)
+        #expect(Slot(index: 0, weekday: 6).ordinal == nil)
+    }
+
+    @Test func snapshotsCarryTheVersion2Fields() throws {
+        let fixture = try StoreFixture()
+        let task = try fixture.makeTask(period: .monthly)
+        let rulesBefore = task.rules(calendar: clock.calendar)
+        #expect(!rulesBefore.isPriority)
+        #expect(!rulesBefore.tracksValue)
+
+        task.isPriority = true
+        task.tracksValue = true
+        let slot = Slot(index: 0, weekday: 6, ordinal: -1)
+        fixture.context.insert(slot)
+        task.slots.append(slot)
+
+        let rules = task.rules(calendar: clock.calendar)
+        #expect(rules.isPriority)
+        #expect(rules.tracksValue)
+        #expect(task.slotRules == [SlotRule(index: 0, weekday: 6, ordinal: -1)])
+    }
+
+    @Test func deletingACategoryLeavesItsTasks() throws {
+        let fixture = try StoreFixture()
+        let walk = try fixture.makeTask(name: "Walk")
+        let read = try fixture.makeTask(name: "Read")
+        let category = TaskCategory(name: "Health", createdAt: clock.now)
+        fixture.context.insert(category)
+        walk.category = category
+        read.category = category
+        try fixture.context.save()
+        #expect(category.tasks.count == 2)
+
+        fixture.context.delete(category)
+        try fixture.context.save()
+
+        let tasksAfter = try rows(TaskItem.self, in: fixture)
+        let categoriesAfter = try rows(TaskCategory.self, in: fixture)
+        #expect(tasksAfter == 2)
+        #expect(categoriesAfter == 0)
+        #expect(walk.category == nil)
+        #expect(read.category == nil)
+    }
+
+    @Test func deletingATaskDeletesItsLogEventsButNotItsCategory() throws {
+        let fixture = try StoreFixture()
+        let task = try fixture.makeTask()
+        let category = TaskCategory(name: "Health", createdAt: clock.now)
+        fixture.context.insert(category)
+        task.category = category
+        for minute in [0, 5] {
+            let log = LogEvent(dayKey: today.string, timestamp: clock.now.addingTimeInterval(Double(minute) * 60), value: 72.5)
+            fixture.context.insert(log)
+            task.logs.append(log)
+        }
+        try fixture.context.save()
+        let logsBefore = try rows(LogEvent.self, in: fixture)
+        #expect(logsBefore == 2)
+        #expect(task.logs.allSatisfy { $0.amount == 1 })
+
+        fixture.context.delete(task)
+        try fixture.context.save()
+
+        let logsAfter = try rows(LogEvent.self, in: fixture)
+        let categoriesAfter = try rows(TaskCategory.self, in: fixture)
+        #expect(logsAfter == 0)
+        #expect(categoriesAfter == 1)
+        #expect(category.tasks.isEmpty)
+    }
+
     // MARK: AppSettings
 
     @Test func settingsRecordIsCreatedOnceWithDefaults() throws {
@@ -144,6 +230,7 @@ struct ModelTests {
         #expect(first.streakPriorityBoost)
         #expect(first.trendGroupSize == 5)
         #expect(!first.notificationsRequested)
+        #expect(first.dayStartMinutes == 0)
     }
 
     // MARK: Value types

@@ -32,7 +32,13 @@ extension TaskDraft {
         }
         task.slots.removeAll()
         for rule in slotRules {
-            let slot = Slot(index: rule.index, minutes: rule.minutes, weekday: rule.weekday, dayOfMonth: rule.dayOfMonth)
+            let slot = Slot(
+                index: rule.index,
+                minutes: rule.minutes,
+                weekday: rule.weekday,
+                dayOfMonth: rule.dayOfMonth,
+                ordinal: rule.ordinal
+            )
             context.insert(slot)
             task.slots.append(slot)
         }

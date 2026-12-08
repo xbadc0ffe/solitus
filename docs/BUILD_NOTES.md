@@ -11,7 +11,7 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 162 tests in 16 suites, all pass |
+| Unit tests | 170 tests in 17 suites, all pass (2026-12-08, schema version 2) |
 | UI tests | 16 tests, all pass |
 
 Verified by the UI tests, which drive the app in the simulator:
@@ -69,7 +69,9 @@ xcrun simctl io booted screenshot shot.png
 - **The time wheel, weekday chips and day stepper** for preferred times were not driven by a test beyond opening and clearing a chip.
 - **Dynamic Type, Reduce Motion, Reduce Transparency, Increase Contrast, VoiceOver.** Implemented, not exercised.
 - **The App Group container** has only been used in the simulator and by 26.0.2's launch on a device.
-- **Schema migration.** `TasksSchemaV1` lists top-level model classes rather than nesting them. When a second version is needed, the old model classes must be copied into `TasksSchemaV1` as frozen nested types. No stored property was changed between 26.0.2 and 26.0.3.
+- **Schema migration on a device.** The store is at schema version 2 (`TasksSchemaV2`, the live classes). `TasksSchemaV1` holds frozen nested copies of the classes as they were at 26.0.3 (commit 46bee56), and version 1 to 2 is a lightweight stage. On the iPhone 17 simulator (2026-12-08), a Release build of 46bee56 wrote a store with the sample tasks to the App Group container; the version 2 Release build installed over it migrated that store in place. Core Data logged a lightweight migration and success, and the store kept 10 tasks, 647 entries, 3 slots and the settings row, with every version 1 column of every row unchanged and the new fields at their defaults. `TasksMigrationTests` does the same with `SolitusTests/Fixtures/SolitusV1-26.0.3.store`, a store written by that build, and checks the frozen version 1 hashes against it. Not yet seen on a device.
+- **A store that cannot be opened.** If the App Group store fails to open (for example, a store whose schema matches no version in `TasksMigrationPlan`), `ModelContainerFactory` does not log the error. It opens a new, empty store in the app's own container instead. The old store stays on disk untouched, but the app looks empty and new logs go to the other store. Seen on the simulator with a deliberately mismatched store.
+- **Before a schema version 3.** Copy the version 2 classes into `TasksSchemaV2` as frozen nested types, add `TasksSchemaV3` and a stage, and add a fixture written by the last version 2 build.
 
 ## 5. Temporary things to remove before the public release
 

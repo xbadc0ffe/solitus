@@ -36,11 +36,34 @@ final class TaskItem {
     var isArchived: Bool = false
     var createdAt: Date = Date(timeIntervalSince1970: 0)
 
+    // Added in schema version 2.
+
+    /// Priority tasks sort to the top of Track.
+    var isPriority: Bool = false
+    /// At most one category. Deleting the category sets this to nil.
+    var category: TaskCategory?
+    /// A value task: completing a repetition asks for a number (a weekly
+    /// weight, say), stored on the entry and the log event. `unit` labels it.
+    var tracksValue: Bool = false
+    /// Decimal places shown for a value task's values.
+    var valueDecimals: Int = 1
+    /// Time of day for weekly and monthly reminders, in minutes after the
+    /// day's midnight. 540 is 9:00, the time used before this was stored.
+    var reminderMinutes: Int = 540
+    /// Which sections the Task details page shows.
+    var showsCalendar: Bool = true
+    var showsGraph: Bool = true
+    var showsLog: Bool = true
+
     @Relationship(deleteRule: .cascade, inverse: \Slot.task)
     var slots: [Slot] = []
 
     @Relationship(deleteRule: .cascade, inverse: \Entry.task)
     var entries: [Entry] = []
+
+    /// One row per log action, added in schema version 2.
+    @Relationship(deleteRule: .cascade, inverse: \LogEvent.task)
+    var logs: [LogEvent] = []
 
     init(
         name: String,
@@ -100,7 +123,9 @@ final class TaskItem {
             streakGap: streakGap,
             fullAt: fullAt,
             heatMax: heatMax,
-            isArchived: isArchived
+            isArchived: isArchived,
+            isPriority: isPriority,
+            tracksValue: tracksValue
         )
     }
 
@@ -122,7 +147,15 @@ final class TaskItem {
     /// The preferred slots as values, in index order.
     var slotRules: [SlotRule] {
         slots
-            .map { SlotRule(index: $0.index, minutes: $0.minutes, weekday: $0.weekday, dayOfMonth: $0.dayOfMonth) }
+            .map {
+                SlotRule(
+                    index: $0.index,
+                    minutes: $0.minutes,
+                    weekday: $0.weekday,
+                    dayOfMonth: $0.dayOfMonth,
+                    ordinal: $0.ordinal
+                )
+            }
             .sorted { $0.index < $1.index }
     }
 }

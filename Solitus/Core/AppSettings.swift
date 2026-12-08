@@ -25,6 +25,9 @@ final class AppSettings {
     var streakPriorityBoost: Bool = true
     var trendGroupSize: Int = 5
     var notificationsRequested: Bool = false
+    /// When a new day begins, in minutes after midnight. 0 is midnight.
+    /// Added in schema version 2.
+    var dayStartMinutes: Int = 0
 
     init() {}
 

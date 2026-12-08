@@ -15,6 +15,9 @@ final class Entry {
     /// Running total for that day.
     var count: Int = 0
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
+    /// Value tasks: the value recorded for that day; the latest one wins.
+    /// Added in schema version 2.
+    var value: Double?
 
     init(dayKey: String, count: Int, updatedAt: Date) {
         self.id = UUID()

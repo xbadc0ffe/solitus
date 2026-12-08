@@ -91,7 +91,9 @@ Solitus/
                       SLStatCard (and SLFillCard, SLButton, SLSwatch)
   Features/
     Tasks/
-      Models/         TaskItem.swift, Entry.swift, Slot.swift, TasksSchema.swift,
+      Models/         TaskItem.swift, Entry.swift, Slot.swift, LogEvent.swift, TaskCategory.swift,
+                      TasksSchema.swift (current schema and migration plan),
+                      TasksSchemaV1.swift (frozen version 1),
                       TaskEnums.swift, TaskRules.swift (value snapshots for the services)
       Services/       EntryStore, ScoreCalculator, RunningAverage, StreakCalculator, HeatCalculator,
                       PriorityRanker, TrendAggregator, ReminderScheduler, ReminderCoordinator, CSVExporter,
@@ -104,7 +106,7 @@ Solitus/
       List/           TaskListView
       Settings/       SettingsView
   Resources/          Assets.xcassets
-SolitusTests/         unit tests
+SolitusTests/         unit tests; Fixtures/ holds a store written by 26.0.3, for the migration test
 SolitusUITests/       UI tests
 docs/                 DESIGN.md, BUILD_NOTES.md
 design/               mockups (reference only), icon (the script that draws the app icon)
@@ -140,6 +142,8 @@ Follow Pull State's conventions: no SwiftUI `Form` or `List` (build with `Scroll
 
 SwiftData models live in the App Group container. Use a `VersionedSchema` and a `SchemaMigrationPlan` from version 1, because this app will evolve for years. Store enums as raw strings.
 
+**Schema versions.** Version 1 (26.0.1 to 26.0.3) held `TaskItem`, `Entry`, `Slot` and `AppSettings`. Version 2 adds the fields marked *v2* below and the `LogEvent` and `TaskCategory` models, all at once, so the features that use them need no further schema change. Every v2 field has an inline default or is optional, and the step from version 1 is a lightweight migration (`TasksMigrationPlan`). `TasksSchemaV1` keeps frozen copies of the version 1 classes; the current schema, `TasksSchemaV2`, lists the live classes. A v2 field with no feature behind it yet is stored and kept, but nothing reads it.
+
 Do not name a model `Task`; it collides with Swift concurrency's `Task`. The model is `TaskItem`.
 
 ### 5.1 `TaskItem`
@@ -166,6 +170,13 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 | `isArchived` | Bool | |
 | `createdAt` | Date | |
 | `entries` | [Entry] | Cascade delete |
+| `isPriority` | Bool | *v2.* Priority tasks sort to the top of Track. Default false. |
+| `category` | TaskCategory? | *v2.* At most one category per task. Deleting the category sets it to nil. |
+| `tracksValue` | Bool | *v2.* A value task: completing a repetition asks for a number (a weekly weight, say), labelled by `unit`. Default false. |
+| `valueDecimals` | Int | *v2.* Decimal places shown for a value task's values. Default 1. |
+| `reminderMinutes` | Int | *v2.* Time of day for weekly and monthly reminders, in minutes after midnight. Default 540 (9:00, the default of open question 12.8). |
+| `showsCalendar`, `showsGraph`, `showsLog` | Bool | *v2.* Which sections Task details shows. Default true. |
+| `logs` | [LogEvent] | *v2.* Every log action, cascade delete |
 
 ### 5.2 `Entry`
 
@@ -178,6 +189,7 @@ One row per task per calendar day on which something was logged.
 | `dayKey` | String | `yyyy-MM-dd` in the device's local calendar at the time of logging. A string, not a `Date`, so that time zone changes never move an entry to another day. |
 | `count` | Int | Running total for that day |
 | `updatedAt` | Date | |
+| `value` | Double? | *v2.* Value tasks: the value recorded for that day. The latest one wins. |
 
 There is at most one entry per task and `dayKey`. `EntryStore` enforces this: incrementing finds or creates the row; decrementing to zero deletes it.
 
@@ -191,8 +203,11 @@ A preferred time or day for one of a task's repetitions. A suggestion used for o
 | `task` | TaskItem | |
 | `index` | Int | 0-based position |
 | `minutes` | Int? | Daily tasks: minutes after midnight |
-| `weekday` | Int? | Weekly tasks: 1 (Sunday) to 7 |
+| `weekday` | Int? | Weekly tasks: 1 (Sunday) to 7. Also used by a monthly slot with an `ordinal`. |
 | `dayOfMonth` | Int? | Monthly tasks: 1 to 31, clamped to the month's length |
+| `ordinal` | Int? | *v2.* Monthly tasks, with `weekday`: 1 to 4, or -1 for the last ("the first Friday", "the last Thursday") |
+
+A daily slot sets `minutes` and a weekly slot `weekday`. A monthly slot sets either `dayOfMonth`, or `ordinal` and `weekday`.
 
 A task has at most `target` slots, and at most 4. Tasks with no limit, or a target above 4, have none.
 
@@ -211,6 +226,33 @@ A single stored record.
 | `streakPriorityBoost` | true |
 | `trendGroupSize` | 5 |
 | `notificationsRequested` | false |
+| `dayStartMinutes` (*v2*; when a new day begins, in minutes after midnight) | 0, midnight |
+
+### 5.5 `LogEvent` (v2)
+
+One row per log action: a single hold, tap or direct entry. `Entry` keeps the day's total; log events keep the actions behind it, so Task details can show a timed log and undo can remove an exact action.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | UUID | |
+| `task` | TaskItem? | |
+| `dayKey` | String | `yyyy-MM-dd`, the same day key as the entry it counts towards |
+| `timestamp` | Date | When the action happened |
+| `amount` | Int | How much it added to the day's count. Default 1. |
+| `value` | Double? | Value tasks: the number recorded with the action |
+
+### 5.6 `TaskCategory` (v2)
+
+A user-made group of tasks. Named `TaskCategory` because the Objective-C runtime declares a `Category`, and a file that imports Core Data cannot tell the two apart.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | UUID | |
+| `name` | String | |
+| `colorHex` | String? | Optional colour, `#RRGGBB` |
+| `sortOrder` | Int | Manual order |
+| `createdAt` | Date | |
+| `tasks` | [TaskItem] | Inverse of `TaskItem.category`. Deleting a category leaves its tasks without one. |
 
 ## 6. Rules and calculations
 

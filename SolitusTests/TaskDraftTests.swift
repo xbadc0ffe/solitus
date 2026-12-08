@@ -180,4 +180,22 @@ struct TaskDraftStoreTests {
         let slotRows = try fixture.context.fetchCount(FetchDescriptor<Slot>())
         #expect(slotRows == 0)
     }
+
+    @Test func editingATaskKeepsASlotsOrdinal() throws {
+        let fixture = try StoreFixture()
+        let task = try fixture.makeTask(name: "Budget review", period: .monthly)
+        // "The last Friday", which the form cannot set yet.
+        let slot = Slot(index: 0, weekday: 6, ordinal: -1)
+        fixture.context.insert(slot)
+        task.slots.append(slot)
+        try fixture.context.save()
+
+        var edited = TaskDraft(task: task, calendar: clock.calendar)
+        edited.name = "Budget"
+        edited.apply(to: task, context: fixture.context)
+        try fixture.context.save()
+
+        #expect(task.name == "Budget")
+        #expect(task.slotRules == [SlotRule(index: 0, weekday: 6, ordinal: -1)])
+    }
 }

@@ -24,6 +24,10 @@ nonisolated struct TaskRules: Hashable, Sendable {
     /// Top of the heat scale for count-based heat; nil means automatic.
     var heatMax: Int?
     var isArchived: Bool
+    /// Priority tasks sort to the top of Track.
+    var isPriority: Bool
+    /// A value task records a number with each completed repetition.
+    var tracksValue: Bool
 
     init(
         kind: TaskKind = .do,
@@ -34,7 +38,9 @@ nonisolated struct TaskRules: Hashable, Sendable {
         streakGap: Int = 0,
         fullAt: Double = TaskRules.defaultFullAt,
         heatMax: Int? = nil,
-        isArchived: Bool = false
+        isArchived: Bool = false,
+        isPriority: Bool = false,
+        tracksValue: Bool = false
     ) {
         self.kind = kind
         self.period = period
@@ -45,6 +51,8 @@ nonisolated struct TaskRules: Hashable, Sendable {
         self.fullAt = fullAt
         self.heatMax = heatMax
         self.isArchived = isArchived
+        self.isPriority = isPriority
+        self.tracksValue = tracksValue
     }
 
     static let defaultFullAt = 0.85
@@ -77,16 +85,20 @@ nonisolated struct SlotRule: Hashable, Sendable {
     var index: Int
     /// Daily tasks: minutes after midnight.
     var minutes: Int?
-    /// Weekly tasks: 1 (Sunday) to 7.
+    /// Weekly tasks, and monthly tasks with an `ordinal`: 1 (Sunday) to 7.
     var weekday: Int?
     /// Monthly tasks: 1 to 31, clamped to the month's length when used.
     var dayOfMonth: Int?
+    /// Monthly tasks, with `weekday`: 1 to 4, or -1 for the last such
+    /// weekday of the month. Not yet used by `matches`.
+    var ordinal: Int?
 
-    init(index: Int, minutes: Int? = nil, weekday: Int? = nil, dayOfMonth: Int? = nil) {
+    init(index: Int, minutes: Int? = nil, weekday: Int? = nil, dayOfMonth: Int? = nil, ordinal: Int? = nil) {
         self.index = index
         self.minutes = minutes
         self.weekday = weekday
         self.dayOfMonth = dayOfMonth
+        self.ordinal = ordinal
     }
 
     /// Whether this slot falls on `day` for a task with the given period.

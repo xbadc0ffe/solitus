@@ -9,7 +9,7 @@ enum ModelContainerFactory {
     static let appGroupID = "group.com.badc0ffe.solitus"
 
     static var schema: Schema {
-        Schema(versionedSchema: TasksSchemaV1.self)
+        Schema(versionedSchema: TasksSchemaV2.self)
     }
 
     /// Opens the app's store, trying in order:
