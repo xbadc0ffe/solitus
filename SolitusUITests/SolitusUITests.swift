@@ -3,31 +3,10 @@ import XCTest
 /// Drives the app in the simulator: the gestures on a card, the form, the
 /// tabs. Run with `xcodebuild test -scheme SolitusUITests`.
 ///
-/// Every test starts from an empty in-memory store seeded with the ten
-/// sample tasks (Walk 0/1, Medication 1/3, Tobacco clear, and so on).
-final class SolitusUITests: XCTestCase {
-    private var app: XCUIApplication!
-
-    override func setUp() {
-        continueAfterFailure = false
-        app = XCUIApplication()
-        app.launchArguments = ["-inMemoryStore", "-seedSampleData"]
-        app.launch()
-    }
-
-    private func card(_ name: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "card-" + name).firstMatch
-    }
-
-    private func waitForLabel(_ element: XCUIElement, containing text: String, timeout: TimeInterval = 5) -> Bool {
-        let predicate = NSPredicate(format: "label CONTAINS %@", text)
-        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout) == .completed
-    }
-
-    private func openTab(_ name: String) {
-        app.buttons[name].firstMatch.tap()
-    }
-
+/// The start (ten sample tasks in an in-memory store) and the helpers are
+/// in `SolitusUITestCase`. The quick subset run before every push is
+/// `SolitusSmokeTests`.
+final class SolitusUITests: SolitusUITestCase {
     // MARK: Track
 
     func testHoldingACardLogsOne() {

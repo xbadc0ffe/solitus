@@ -1,0 +1,25 @@
+#!/bin/sh
+# Points this clone's git hooks at scripts/githooks, so that `git push` runs
+# scripts/smoke first. Run once per clone, on the Mac that builds.
+# `scripts/install-hooks --remove` undoes it.
+
+cd "$(dirname "$0")/.." || exit 1
+
+if [ "$1" = "--remove" ]; then
+    git config --unset core.hooksPath
+    echo "Hooks removed: git uses .git/hooks again."
+    exit 0
+fi
+
+chmod +x scripts/smoke scripts/githooks/* 2>/dev/null
+git config core.hooksPath scripts/githooks || exit 1
+
+for hook in .git/hooks/*; do
+    case "$hook" in
+        *.sample|'.git/hooks/*') ;;
+        *) echo "Note: $hook no longer runs (core.hooksPath now points at scripts/githooks)." ;;
+    esac
+done
+
+echo "Hooks installed: git push now runs scripts/smoke first."
+echo "Bypass once with: git push --no-verify"

@@ -1,0 +1,559 @@
+#!/bin/bash
+# scripts/smoke: the gate to pass before any push or upload (`ship`).
+#
+# Stages, in order, stopping at the first failure:
+#   build  compile the app for a device (no signing)
+#   unit   the whole unit test suite, on the simulator
+#   ui     the UI smoke set (SolitusUITests/SolitusSmokeTests), on the simulator
+#
+# Pass or fail is judged from the test results (the xcresult bundle, or the
+# result lines in the log), not from the exit code of xcodebuild alone.
+# Logs and result bundles go in build/smoke/<time>/ (ignored by git).
+# Run with --help for the options.
+
+set -o pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT" || exit 2
+
+usage() {
+    cat <<'EOF'
+Usage: scripts/smoke [options]
+
+  --quick           build and unit only; skip the UI stage
+  --only STAGES     run only these stages, comma separated (build,unit,ui)
+  --skip STAGES     skip these stages, comma separated
+  --full-ui         the UI stage runs the whole UI suite, not the smoke set
+  -h, --help        show this help
+
+Environment:
+  SMOKE_SIMULATOR       simulator name (default: iPhone 17)
+  SMOKE_LOG_DIR         where runs are kept (default: build/smoke)
+  SMOKE_KEEP_RUNS       how many runs to keep (default: 20)
+  SMOKE_TIMEOUT_BUILD   seconds before the stage counts as hung (default: 900)
+  SMOKE_TIMEOUT_UNIT    the same for the unit stage (default: 600)
+  SMOKE_TIMEOUT_UI      the same for the UI stage (default: 600; 1200 with --full-ui)
+  SMOKE_GRACE           seconds xcodebuild gets to exit after the test
+                        results are in, before it is stopped (default: 180)
+  SMOKE_LOCK_WAIT       seconds to wait for another smoke run (default: 1800)
+  SMOKE_XCODEBUILD      the xcodebuild command (for testing this script)
+
+Exit status: 0 if every stage run passed, 1 if one failed, 2 on bad usage.
+EOF
+}
+
+# ---------------------------------------------------------------- options
+
+ALL_STAGES="build unit ui"
+only=""
+skip=""
+full_ui=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --quick) skip="$skip ui" ;;
+        --only) [ $# -ge 2 ] || { echo "smoke: --only needs a value" >&2; exit 2; }
+                only="$only $(echo "$2" | tr ',' ' ')"; shift ;;
+        --only=*) only="$only $(echo "${1#--only=}" | tr ',' ' ')" ;;
+        --skip) [ $# -ge 2 ] || { echo "smoke: --skip needs a value" >&2; exit 2; }
+                skip="$skip $(echo "$2" | tr ',' ' ')"; shift ;;
+        --skip=*) skip="$skip $(echo "${1#--skip=}" | tr ',' ' ')" ;;
+        --full-ui) full_ui=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "smoke: unknown option: $1 (see --help)" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+for s in $only $skip; do
+    case " $ALL_STAGES " in
+        *" $s "*) ;;
+        *) echo "smoke: unknown stage: $s (stages: $ALL_STAGES)" >&2; exit 2 ;;
+    esac
+done
+
+STAGES=""
+for s in $ALL_STAGES; do
+    if [ -n "$only" ] && [[ " $only " != *" $s "* ]]; then continue; fi
+    if [[ " $skip " == *" $s "* ]]; then continue; fi
+    STAGES="$STAGES $s"
+done
+STAGES=${STAGES# }
+if [ -z "$STAGES" ]; then
+    echo "smoke: no stages left to run" >&2
+    exit 2
+fi
+
+SIM_NAME=${SMOKE_SIMULATOR:-iPhone 17}
+XCODEBUILD=${SMOKE_XCODEBUILD:-xcodebuild}
+GRACE=${SMOKE_GRACE:-180}
+FINAL_GRACE=$(( GRACE < 15 ? GRACE : 15 ))
+KEEP_RUNS=${SMOKE_KEEP_RUNS:-20}
+LOCK_WAIT=${SMOKE_LOCK_WAIT:-1800}
+TIMEOUT_BUILD=${SMOKE_TIMEOUT_BUILD:-900}
+TIMEOUT_UNIT=${SMOKE_TIMEOUT_UNIT:-600}
+if [ $full_ui -eq 1 ]; then
+    TIMEOUT_UI=${SMOKE_TIMEOUT_UI:-1200}
+    UI_SELECTION="SolitusUITests"
+    UI_DESC="the whole UI suite"
+else
+    TIMEOUT_UI=${SMOKE_TIMEOUT_UI:-600}
+    UI_SELECTION="SolitusUITests/SolitusSmokeTests"
+    UI_DESC="UI smoke set"
+fi
+
+# ---------------------------------------------------------------- run directory
+
+LOG_ROOT=${SMOKE_LOG_DIR:-$ROOT/build/smoke}
+RUN_DIR="$LOG_ROOT/$(date +%Y%m%d-%H%M%S)"
+while [ -e "$RUN_DIR" ]; do RUN_DIR="$RUN_DIR-x"; done
+mkdir -p "$RUN_DIR" || { echo "smoke: cannot create $RUN_DIR" >&2; exit 2; }
+
+# Called once this run holds the lock.
+tidy_runs() {
+    ln -sfn "$(basename "$RUN_DIR")" "$LOG_ROOT/latest" 2>/dev/null
+    ls -1d "$LOG_ROOT"/2*/ 2>/dev/null | sort -r | tail -n +$((KEEP_RUNS + 1)) | while read -r old; do
+        rm -rf "$old"
+    done
+}
+
+SUMMARY_FILE="$RUN_DIR/summary.txt"
+say() { echo "$@" | tee -a "$SUMMARY_FILE"; }
+
+# ---------------------------------------------------------------- process control
+
+CURRENT_PID=""
+LOCK_DIR=${SMOKE_LOCK:-$HOME/Library/Caches/solitus-smoke.lock}
+HAVE_LOCK=0
+
+descendants() {
+    local c
+    for c in $(pgrep -P "$1" 2>/dev/null); do
+        echo "$c"
+        descendants "$c"
+    done
+}
+
+# Stops a process and everything it started: TERM, then KILL after 10 s.
+stop_tree() {
+    local pids p i alive
+    pids="$1 $(descendants "$1")"
+    kill -TERM $pids 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        alive=0
+        for p in $pids; do kill -0 "$p" 2>/dev/null && alive=1; done
+        [ $alive -eq 0 ] && break
+        sleep 1
+    done
+    kill -KILL $pids 2>/dev/null
+}
+
+release_lock() {
+    if [ $HAVE_LOCK -eq 1 ]; then
+        rm -rf "$LOCK_DIR"
+        HAVE_LOCK=0
+    fi
+}
+
+on_signal() {
+    [ -n "$CURRENT_PID" ] && stop_tree "$CURRENT_PID"
+    echo
+    say "SMOKE INTERRUPTED. Logs: $RUN_DIR"
+    release_lock
+    exit 130
+}
+trap on_signal INT TERM HUP
+trap release_lock EXIT
+
+# One smoke run at a time on this Mac: runs share the simulator.
+acquire_lock() {
+    local waited=0 holder
+    while ! mkdir "$LOCK_DIR" 2>/dev/null; do
+        holder=$(cat "$LOCK_DIR/pid" 2>/dev/null)
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+            rm -rf "$LOCK_DIR"   # left by a run that died
+            continue
+        fi
+        if [ -z "$holder" ] && [ $waited -ge 10 ]; then
+            rm -rf "$LOCK_DIR"   # half-made lock
+            continue
+        fi
+        if [ $waited -eq 0 ]; then
+            echo "smoke: another smoke run is in progress (pid ${holder:-?}); waiting for it..."
+        fi
+        if [ $waited -ge "$LOCK_WAIT" ]; then
+            say "SMOKE FAILED: another smoke run (pid ${holder:-?}) held the lock for over $LOCK_WAIT s ($LOCK_DIR)."
+            exit 1
+        fi
+        sleep 5
+        waited=$((waited + 5))
+    done
+    echo $$ > "$LOCK_DIR/pid"
+    HAVE_LOCK=1
+}
+
+# run_watched LOG TIMEOUT RESULTS_REGEX COMMAND...
+# Runs COMMAND with its output in LOG. Stops it if it outlives TIMEOUT, or
+# if it has not exited some time after the results are in (the known
+# "xcodebuild does not exit after the tests" hang): GRACE seconds after a
+# line matching RESULTS_REGEX, or FINAL_GRACE seconds after its last line,
+# "** TEST FAILED **" and the like. (Most of that hang was xcodebuild
+# running `simctl diagnose` after a failure, for minutes; the test stages
+# turn it off with -collect-test-diagnostics never.) Sets RUN_RC,
+# RUN_TIMED_OUT and RUN_STOPPED_AFTER_DONE.
+FINAL_RE='^\*\* [A-Z ]+ (SUCCEEDED|FAILED) \*\*'
+run_watched() {
+    local log=$1 timeout=$2 results_re=$3 start now results_at="" final_at="" waited=""
+    shift 3
+    RUN_TIMED_OUT=0
+    RUN_STOPPED_AFTER_DONE=0
+    "$@" > "$log" 2>&1 < /dev/null &
+    CURRENT_PID=$!
+    start=$(date +%s)
+    while kill -0 "$CURRENT_PID" 2>/dev/null; do
+        sleep 2
+        now=$(date +%s)
+        if [ -z "$results_at" ] && [ -n "$results_re" ] && grep -q -E "$results_re" "$log" 2>/dev/null; then
+            results_at=$now
+        fi
+        if [ -z "$final_at" ] && grep -q -E "$FINAL_RE" "$log" 2>/dev/null; then
+            final_at=$now
+        fi
+        waited=""
+        if [ -n "$final_at" ] && [ $((now - final_at)) -ge "$FINAL_GRACE" ]; then
+            waited="$FINAL_GRACE s after its last line"
+        elif [ -n "$results_at" ] && [ $((now - results_at)) -ge "$GRACE" ]; then
+            waited="$GRACE s after the results were in"
+        fi
+        if [ -n "$waited" ] && kill -0 "$CURRENT_PID" 2>/dev/null; then
+            echo "  (xcodebuild had not exited $waited; stopping it)"
+            echo "smoke: stopped xcodebuild, $waited" >> "$log"
+            RUN_STOPPED_AFTER_DONE=1
+            stop_tree "$CURRENT_PID"
+            break
+        fi
+        if [ $((now - start)) -ge "$timeout" ]; then
+            echo "smoke: stopped xcodebuild after $timeout s (stage timeout)" >> "$log"
+            RUN_TIMED_OUT=1
+            stop_tree "$CURRENT_PID"
+            break
+        fi
+    done
+    wait "$CURRENT_PID" 2>/dev/null
+    RUN_RC=$?
+    CURRENT_PID=""
+}
+
+# ---------------------------------------------------------------- result reading
+
+# The first compile, link or build-system errors in a log, paths shortened.
+compile_errors() {
+    grep -E '^(/[^:]+:[0-9]+:([0-9]+:)? )?error: |^ld: ' "$1" \
+        | sed -e "s|$ROOT/||" | awk '!seen[$0]++' | head -n "${2:-3}"
+}
+
+# The last lines of a log that say something.
+log_tail() {
+    grep -v -E 'IDESchemeActionSDKRecord|IDETestOperationsObserverDebug|^[[:space:]]*$' "$1" | tail -n "${2:-4}"
+}
+
+json_value() {
+    plutil -extract "$2" raw -o - "$1" 2>/dev/null
+}
+
+# Reads a result bundle into R_SOURCE, R_TOTAL, R_PASSED, R_FAILED, R_SKIPPED,
+# R_RESULT and R_FAILURES (one line per failed test). Returns 1 if the
+# bundle is missing or unreadable.
+read_xcresult() {
+    local bundle=$1 json="$1.summary.json" n i name text
+    [ -d "$bundle" ] || return 1
+    xcrun xcresulttool get test-results summary --path "$bundle" > "$json" 2>/dev/null || return 1
+    R_RESULT=$(json_value "$json" result) || return 1
+    R_TOTAL=$(json_value "$json" totalTestCount) || return 1
+    R_PASSED=$(json_value "$json" passedTests)
+    R_FAILED=$(json_value "$json" failedTests)
+    R_SKIPPED=$(json_value "$json" skippedTests)
+    R_FAILURES=""
+    n=$(json_value "$json" testFailures)
+    i=0
+    while [ -n "$n" ] && [ $i -lt "$n" ] && [ $i -lt 5 ]; do
+        name=$(json_value "$json" "testFailures.$i.testIdentifierString")
+        [ -n "$name" ] || name=$(json_value "$json" "testFailures.$i.testName")
+        text=$(json_value "$json" "testFailures.$i.failureText" | head -n 1)
+        R_FAILURES="$R_FAILURES    $name: $text"$'\n'
+        i=$((i + 1))
+    done
+    if [ -n "$n" ] && [ "$n" -gt 5 ]; then
+        R_FAILURES="$R_FAILURES    ... and $((n - 5)) more (see the log)"$'\n'
+    fi
+    R_SOURCE="result bundle"
+    return 0
+}
+
+# Falls back to the result lines in the log. XCTest prints
+# "Executed N tests, with M failures" under the top-level suite; Swift
+# Testing prints "Test run with N tests in S suites passed|failed".
+read_log_results() {
+    local log=$1 line xc_total="" xc_failed="" st_total="" st_failed="" st_line
+    line=$(grep -E -A1 "^Test Suite '(All tests|Selected tests)' (passed|failed)" "$log" \
+        | grep -E 'Executed [0-9]+ tests?, with [0-9]+ failures?' | tail -n 1)
+    if [ -n "$line" ]; then
+        xc_total=$(echo "$line" | sed -E 's/.*Executed ([0-9]+) tests?.*/\1/')
+        xc_failed=$(echo "$line" | sed -E 's/.*with ([0-9]+) failures?.*/\1/')
+    fi
+    st_line=$(grep -E 'Test run with [0-9]+ tests?.* (passed|failed) after' "$log" | tail -n 1)
+    if [ -n "$st_line" ]; then
+        st_total=$(echo "$st_line" | sed -E 's/.*Test run with ([0-9]+) tests?.*/\1/')
+        if echo "$st_line" | grep -q -E ' failed after'; then
+            st_failed=$(echo "$st_line" | sed -E -n 's/.*with ([0-9]+) issues?.*/\1/p')
+            [ -n "$st_failed" ] || st_failed=1
+        else
+            st_failed=0
+        fi
+    fi
+    [ -n "$xc_total" ] || [ -n "$st_total" ] || return 1
+    R_TOTAL=$(( ${xc_total:-0} + ${st_total:-0} ))
+    R_FAILED=$(( ${xc_failed:-0} + ${st_failed:-0} ))
+    # A test runner that crashed and was restarted leaves results the
+    # summary lines do not count.
+    if grep -q -E 'Restarting after unexpected exit|Test crashed with signal' "$log"; then
+        [ "$R_FAILED" -gt 0 ] || R_FAILED=1
+    fi
+    R_PASSED=$(( R_TOTAL - R_FAILED ))
+    R_SKIPPED=0
+    if [ "$R_FAILED" -eq 0 ]; then R_RESULT="Passed"; else R_RESULT="Failed"; fi
+    R_FAILURES=$(grep -E "^Test Case '.*' failed|^✘ Test .*recorded an issue|^✘ Test .* failed" "$log" \
+        | sed -E 's/^/    /' | head -n 5)
+    [ -n "$R_FAILURES" ] && R_FAILURES="$R_FAILURES"$'\n'
+    R_SOURCE="log"
+    return 0
+}
+
+# ---------------------------------------------------------------- stages
+
+SUMMARY_ROWS=""
+FAILED_STAGE=""
+VERDICT=""
+VERDICT_DETAIL=""
+VERDICT_LOG=""
+
+add_row() {   # stage result tests seconds
+    local secs=""
+    [ -n "$4" ] && secs="$4 s"
+    SUMMARY_ROWS="$SUMMARY_ROWS$(printf '  %-6s %-8s %-34s %7s' "$1" "$2" "$3" "$secs" | sed 's/ *$//')"$'\n'
+}
+
+fail_stage() {   # stage reason detail log
+    FAILED_STAGE=$1
+    VERDICT="$2"
+    VERDICT_DETAIL="$3"
+    VERDICT_LOG="$4"
+}
+
+simulator_udid() {
+    # Lines look like "    iPhone 17 (UDID) (Shutdown)". The exact name
+    # only: "iPhone 17 Pro" and "iPhone 17e" do not match. The newest
+    # runtime is listed last.
+    xcrun simctl list devices available 2>/dev/null | awk -v name="$SIM_NAME" '
+        /^-- / { runtime = $0; gsub(/^-- | --$/, "", runtime); next }
+        {
+            line = $0; sub(/^[ \t]+/, "", line)
+            if (index(line, name " (") == 1) {
+                udid = substr(line, length(name) + 3, 36)
+                if (udid ~ /^[0-9A-F-]+$/) print udid "\t" runtime
+            }
+        }' | tail -n 1
+}
+
+SIM_UDID=""
+SIM_RUNTIME=""
+find_simulator() {
+    local found
+    found=$(simulator_udid)
+    if [ -z "$found" ]; then
+        return 1
+    fi
+    SIM_UDID=${found%%$'\t'*}
+    SIM_RUNTIME=${found#*$'\t'}
+    return 0
+}
+
+stage_build() {
+    local log="$RUN_DIR/build.log" start secs errs
+    start=$(date +%s)
+    run_watched "$log" "$TIMEOUT_BUILD" "" \
+        $XCODEBUILD build -scheme Solitus -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+    secs=$(( $(date +%s) - start ))
+    if [ $RUN_TIMED_OUT -eq 1 ]; then
+        add_row build FAIL "timed out" "$secs"
+        fail_stage build "the device build did not finish within $TIMEOUT_BUILD s." "$(log_tail "$log" 3 | sed 's/^/    /')" "$log"
+        return 1
+    fi
+    if [ $RUN_RC -ne 0 ] && [ $RUN_STOPPED_AFTER_DONE -eq 0 ] || ! grep -q '^\*\* BUILD SUCCEEDED \*\*' "$log"; then
+        errs=$(compile_errors "$log" 3)
+        [ -n "$errs" ] || errs=$(log_tail "$log" 4)
+        add_row build FAIL "does not compile" "$secs"
+        fail_stage build "the app does not build for a device (xcodebuild exit $RUN_RC)." \
+            "$(echo "$errs" | sed 's/^/    /')" "$log"
+        return 1
+    fi
+    add_row build PASS "-" "$secs"
+    return 0
+}
+
+# test_stage NAME LABEL TIMEOUT DONE_REGEX XCODEBUILD-ARGS...
+test_stage() {
+    local name=$1 label=$2 timeout=$3 done_re=$4 log bundle start secs attempt errs counts
+    shift 4
+    log="$RUN_DIR/$name.log"
+    bundle="$RUN_DIR/$name.xcresult"
+    start=$(date +%s)
+    attempt=1
+    while :; do
+        rm -rf "$bundle" "$bundle.summary.json"
+        run_watched "$log" "$timeout" "$done_re" \
+            $XCODEBUILD test "$@" -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -parallel-testing-enabled NO -collect-test-diagnostics never -resultBundlePath "$bundle"
+        R_SOURCE=""
+        if [ $RUN_TIMED_OUT -eq 0 ]; then
+            read_xcresult "$bundle" || read_log_results "$log" || R_SOURCE=""
+        fi
+        # No results at all, no compile error and no hang: the simulator or
+        # the test runner failed to start. Try once more on a fresh boot.
+        if [ $attempt -eq 1 ] && [ $RUN_TIMED_OUT -eq 0 ] && [ -z "$R_SOURCE" ] && [ -z "$(compile_errors "$log" 1)" ]; then
+            echo "  (no test results and no compile error; restarting the simulator and trying once more)"
+            mv "$log" "$RUN_DIR/$name.attempt1.log"
+            [ -d "$bundle" ] && mv "$bundle" "$RUN_DIR/$name.attempt1.xcresult"
+            xcrun simctl shutdown "$SIM_UDID" >/dev/null 2>&1
+            attempt=2
+            continue
+        fi
+        break
+    done
+    secs=$(( $(date +%s) - start ))
+
+    if [ $RUN_TIMED_OUT -eq 1 ]; then
+        local last
+        last=$(grep -E "^Test Case '.*' started|^◇ Test .* started" "$log" | tail -n 1)
+        add_row "$name" FAIL "timed out" "$secs"
+        fail_stage "$name" "$label did not finish within $timeout s (hung; stopped)." \
+            "    ${last:-no test had started: the simulator or the test runner may be stuck}" "$log"
+        return 1
+    fi
+    if [ -z "$R_SOURCE" ]; then
+        errs=$(compile_errors "$log" 3)
+        if [ -n "$errs" ]; then
+            add_row "$name" FAIL "does not compile" "$secs"
+            fail_stage "$name" "$label did not compile." "$(echo "$errs" | sed 's/^/    /')" "$log"
+        else
+            add_row "$name" FAIL "no test results" "$secs"
+            fail_stage "$name" "$label produced no test results (xcodebuild exit $RUN_RC)." \
+                "$(log_tail "$log" 4 | sed 's/^/    /')" "$log"
+        fi
+        return 1
+    fi
+
+    counts="$R_PASSED passed"
+    [ "${R_FAILED:-0}" -gt 0 ] && counts="$counts, $R_FAILED failed"
+    [ "${R_SKIPPED:-0}" -gt 0 ] && counts="$counts, $R_SKIPPED skipped"
+    [ $attempt -eq 2 ] && counts="$counts (2nd try)"
+
+    if [ "$R_TOTAL" -eq 0 ]; then
+        add_row "$name" FAIL "0 tests ran" "$secs"
+        fail_stage "$name" "$label ran no tests. Is the test selection right?" "" "$log"
+        return 1
+    fi
+    if [ "$R_RESULT" != "Passed" ] || [ "${R_FAILED:-0}" -gt 0 ]; then
+        add_row "$name" FAIL "$counts" "$secs"
+        fail_stage "$name" "$R_FAILED of $R_TOTAL tests failed in $label." "$R_FAILURES" "$log"
+        return 1
+    fi
+    # Results say passed, but xcodebuild itself failed without being stopped
+    # by this script: trust neither.
+    if [ $RUN_RC -ne 0 ] && [ $RUN_STOPPED_AFTER_DONE -eq 0 ]; then
+        add_row "$name" FAIL "$counts" "$secs"
+        fail_stage "$name" "$label: the tests passed but xcodebuild failed (exit $RUN_RC)." \
+            "$(log_tail "$log" 4 | sed 's/^/    /')" "$log"
+        return 1
+    fi
+    [ $RUN_STOPPED_AFTER_DONE -eq 1 ] && counts="$counts, from $R_SOURCE"
+    add_row "$name" PASS "$counts" "$secs"
+    return 0
+}
+
+stage_unit() {
+    test_stage unit "the unit tests" "$TIMEOUT_UNIT" \
+        'Test run with [0-9]+ tests?.* (passed|failed) after|^Test session results' \
+        -scheme Solitus
+}
+
+stage_ui() {
+    test_stage ui "the $UI_DESC" "$TIMEOUT_UI" \
+        "^Test Suite '(All tests|Selected tests)' (passed|failed)|^Test session results" \
+        -scheme SolitusUITests -only-testing:"$UI_SELECTION" \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 300
+}
+
+# ---------------------------------------------------------------- main
+
+: > "$SUMMARY_FILE"
+echo "smoke: stages: $STAGES. Logs: $RUN_DIR"
+
+if ! $XCODEBUILD -version > "$RUN_DIR/xcode-version.txt" 2>&1; then
+    say "SMOKE FAILED: xcodebuild does not work here ($(head -n 1 "$RUN_DIR/xcode-version.txt"))."
+    exit 1
+fi
+
+acquire_lock
+tidy_runs
+RUN_START=$(date +%s)
+
+if [[ " $STAGES " == *" unit "* ]] || [[ " $STAGES " == *" ui "* ]]; then
+    if ! find_simulator; then
+        say "SMOKE FAILED: there is no available simulator named \"$SIM_NAME\"."
+        say "  Create one with: xcrun simctl create \"$SIM_NAME\" \"$SIM_NAME\""
+        say "  or list them with: xcrun simctl list devices available"
+        exit 1
+    fi
+    echo "smoke: simulator $SIM_NAME ($SIM_RUNTIME, $SIM_UDID)"
+fi
+
+i=0
+n=$(echo $STAGES | wc -w | tr -d ' ')
+for stage in $STAGES; do
+    i=$((i + 1))
+    case $stage in
+        build) desc="device build (generic iOS, no signing)" ;;
+        unit)  desc="unit tests on $SIM_NAME" ;;
+        ui)    desc="$UI_DESC on $SIM_NAME" ;;
+    esac
+    echo "[$i/$n] $stage: $desc ..."
+    if ! "stage_$stage"; then
+        break
+    fi
+    echo "$SUMMARY_ROWS" | grep -E "^  $stage " | tail -n 1
+done
+
+# Stages after a failure are not run.
+if [ -n "$FAILED_STAGE" ]; then
+    after=0
+    for s in $STAGES; do
+        [ $after -eq 1 ] && add_row "$s" "not run" "" ""
+        [ "$s" = "$FAILED_STAGE" ] && after=1
+    done
+fi
+
+TOTAL_SECS=$(( $(date +%s) - RUN_START ))
+say ""
+say "Smoke summary ($(date '+%Y-%m-%d %H:%M'), $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet HEAD 2>/dev/null || echo ', uncommitted changes'))"
+printf '%s' "$SUMMARY_ROWS" | tee -a "$SUMMARY_FILE"
+if [ -n "$FAILED_STAGE" ]; then
+    say "SMOKE FAILED at $FAILED_STAGE: $VERDICT"
+    if [ -n "$VERDICT_DETAIL" ]; then
+        printf '%s\n' "$VERDICT_DETAIL" | sed '/^$/d' | tee -a "$SUMMARY_FILE"
+    fi
+    say "  Full log: $VERDICT_LOG"
+    [ -d "$RUN_DIR/$FAILED_STAGE.xcresult" ] && say "  Results:  $RUN_DIR/$FAILED_STAGE.xcresult"
+    exit 1
+fi
+say "SMOKE PASSED in $TOTAL_SECS s. Logs: $RUN_DIR"
+exit 0

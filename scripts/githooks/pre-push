@@ -1,0 +1,46 @@
+#!/bin/sh
+# Git pre-push hook: runs scripts/smoke and stops the push if it fails.
+# Installed per clone by scripts/install-hooks (core.hooksPath).
+#
+# Bypass once with `git push --no-verify`: only when the smoke tests cannot
+# say anything about the push (docs only, a push from a machine with no
+# Xcode) or when scripts/smoke has just passed on the same commit.
+
+# Where Swift cannot be built (the Windows PC, a Mac without Xcode), say so
+# and let the push through.
+if ! command -v xcodebuild >/dev/null 2>&1 || ! xcodebuild -version >/dev/null 2>&1; then
+    echo "pre-push: no working xcodebuild here; skipping the smoke tests." >&2
+    exit 0
+fi
+
+# Git passes "<local ref> <local sha> <remote ref> <remote sha>" per ref.
+# Nothing to check when every ref is a deletion.
+zero=0000000000000000000000000000000000000000
+pushes_commits=0
+others=""
+head=$(git rev-parse HEAD 2>/dev/null)
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -n "$local_sha" ] || continue
+    [ "$local_sha" = "$zero" ] && continue
+    pushes_commits=1
+    [ "$local_sha" = "$head" ] || others="$others $local_ref"
+done
+if [ $pushes_commits -eq 0 ]; then
+    exit 0
+fi
+
+echo "pre-push: running scripts/smoke (bypass: git push --no-verify)" >&2
+if [ -n "$others" ]; then
+    echo "pre-push: note: the smoke tests run on the checked-out HEAD, not on$others" >&2
+fi
+if ! git diff --quiet HEAD 2>/dev/null; then
+    echo "pre-push: note: the working tree has uncommitted changes; the smoke tests include them." >&2
+fi
+
+root=$(git rev-parse --show-toplevel) || exit 1
+"$root/scripts/smoke" </dev/null
+status=$?
+if [ $status -ne 0 ]; then
+    echo "pre-push: smoke tests failed; the push was stopped." >&2
+fi
+exit $status

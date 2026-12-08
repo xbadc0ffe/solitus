@@ -12,12 +12,12 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
 | Unit tests | 170 tests in 17 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 16 tests, all pass |
+| UI tests | 21 tests (16 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
 - Holding a card logs one (single-count, multi-count and Avoid cards). A short press does not. Lifting after a hold is not also a tap.
-- Tapping a card cycles its quick stat. A double tap opens Task details.
+- Tapping a card cycles its quick stat. A double tap opens Task details, and Back returns to Track. Every tab opens its page.
 - A drag that starts on a card scrolls the page and logs nothing.
 - Task details: Undo last appears and disappears with today's count; the tracker card logs; Edit opens the sheet.
 - The form: Save needs a name; switching to Avoid changes the goal options; a new task appears on Tasks and Track; preferred times open and clear; Delete removes the task.
@@ -36,13 +36,29 @@ Run from the repository root.
 ```
 xcodebuild build -scheme Solitus -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
 xcodebuild test -scheme Solitus -destination 'platform=iOS Simulator,name=iPhone 17'
-xcodebuild test -scheme SolitusUITests -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO
+xcodebuild test -scheme SolitusUITests -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO -collect-test-diagnostics never
 ship Solitus <version>
 ```
 
-- The UI tests take about four minutes. After they finish, `xcodebuild` sometimes does not exit; once the log shows `Executed 16 tests`, it can be stopped.
+- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 21 tests`, it can be stopped.
 - If a test run hangs at the start with "Simulator device failed to launch" on "Clone 1 of iPhone 17", stop it and add `-parallel-testing-enabled NO`.
 - The UI test target is Swift 5 without MainActor-by-default, because `XCTestCase` does not fit that mode. The app and the unit tests are Swift 6.
+
+### Smoke tests
+
+`scripts/smoke` is the gate before any push or `ship`. It runs three stages and stops at the first failure: `build` (the device build above), `unit` (every unit test, including `TasksMigrationTests` on a real 26.0.3 store) and `ui` (the `SolitusSmokeTests` class: launch to Track, hold a card to log, double tap into details and back, add a task, visit every tab). About 90 seconds when the build is warm.
+
+```
+scripts/smoke                  # all stages
+scripts/smoke --quick          # build and unit only
+scripts/smoke --only ui        # one stage (also --skip unit,ui)
+scripts/smoke --full-ui        # the ui stage runs every UI test
+```
+
+- It ends with a summary and a one-line verdict (`SMOKE PASSED` or `SMOKE FAILED at <stage>: ...` with the failing tests and the log path) and exits non-zero on failure. Logs and result bundles are kept in `build/smoke/<time>/` (ignored; `build/smoke/latest` is the last run).
+- Pass or fail comes from the result bundle, or from the result lines in the log, never from the exit code alone. It uses the iPhone 17 simulator by exact name, tests with `-parallel-testing-enabled NO` and `-collect-test-diagnostics never`, stops `xcodebuild` if it has not exited after the results are in, and fails a stage that runs past its time limit. One run at a time: a second run waits for the first.
+- The pre-push hook (`scripts/githooks/pre-push`) runs it on every `git push` from a clone where `scripts/install-hooks` has been run; the Mac mini's clone has it, the Windows PC's does not. Where there is no working `xcodebuild` the hook skips with a message. It tests the checked-out tree, uncommitted changes included. `git push --no-verify` bypasses it: acceptable when the push changes only docs, or when `scripts/smoke` has just passed on the same commit. Never to push past a failure.
+- `ship` does not run it. Run `scripts/smoke` by hand first.
 
 Launch arguments for looking at a screen without tapping (debug builds only; see `Solitus/App/DebugLaunch.swift`):
 

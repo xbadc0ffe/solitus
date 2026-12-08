@@ -36,6 +36,7 @@ Read `docs/DESIGN.md` before changing anything. It is the specification. Once co
 - Do not decide the open questions in DESIGN.md section 12. Implement the stated default and leave a `// OPEN: 12.x` comment.
 - Items marked "v1 proposal" keep their numbers as named constants in one place, so they can be tuned.
 - The mockups in `design/mockups/` are reference for layout and values. They are not runnable and are not to be ported line by line.
+- Run `scripts/smoke` before any push or `ship`, and do not push or upload unless it passes (on the Mac it also runs as the pre-push hook; see `docs/BUILD_NOTES.md` section 2).
 
 ## Machines
 
