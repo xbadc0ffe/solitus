@@ -25,7 +25,13 @@ struct TaskEditSheet: View {
 
     init(task: TaskItem?, calendar: Calendar) {
         self.task = task
-        _draft = State(initialValue: task.map { TaskDraft(task: $0, calendar: calendar) } ?? TaskDraft())
+        let draft = task.map { TaskDraft(task: $0, calendar: calendar) } ?? TaskDraft()
+        _draft = State(initialValue: draft)
+        // Debug builds only: open a repetition's picker for a screenshot.
+        let opened = DebugLaunch.editSlot.flatMap { index in
+            draft.slots.indices.contains(index) && draft.slots[index] != nil ? index : nil
+        }
+        _editingSlot = State(initialValue: opened)
     }
 
     var body: some View {
@@ -38,31 +44,37 @@ struct TaskEditSheet: View {
                 onLeading: { router.sheet = nil },
                 onTrailing: save
             )
-            ScrollView {
-                VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
-                    nameGroup
-                    typeGroup
-                    repeatsGroup
-                    goalGroup
-                    if draft.allowedSlotCount > 0 {
-                        slotsGroup
-                    }
-                    if draft.kind == .avoid {
-                        SLGroup("When logged") {
-                            SLToggle(label: "Move to the top once logged", isOn: $draft.pinWhenLogged)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
+                        nameGroup
+                        typeGroup
+                        repeatsGroup
+                        goalGroup
+                        if draft.allowedSlotCount > 0 {
+                            slotsGroup
+                        }
+                        if draft.kind == .avoid {
+                            SLGroup("When logged") {
+                                SLToggle(label: "Move to the top once logged", isOn: $draft.pinWhenLogged)
+                            }
+                        }
+                        scoringGroup
+                        if task != nil {
+                            manageGroup
                         }
                     }
-                    scoringGroup
-                    if task != nil {
-                        manageGroup
-                    }
+                    .padding(.horizontal, theme.metrics.screenMargin)
+                    .padding(.top, 8)
+                    .padding(.bottom, 40)
                 }
-                .padding(.horizontal, theme.metrics.screenMargin)
-                .padding(.top, 8)
-                .padding(.bottom, 40)
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: editingSlot) { _, index in
+                    guard index != nil else { return }
+                    revealSlotEditor(with: proxy)
+                }
             }
-            .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
         }
         .confirmationDialog(
             "Delete this task and everything logged for it?",
@@ -154,26 +166,20 @@ struct TaskEditSheet: View {
         }
     }
 
+    /// One row per repetition. Tapping a row opens its picker directly
+    /// beneath it, so it is plain which repetition is being changed, and
+    /// the rows below move down out of the picker's way.
     private var slotsGroup: some View {
         SLGroup(draft.period == .daily ? "Preferred times" : "Preferred days") {
-            HStack(spacing: 8) {
+            VStack(spacing: TaskEditSheet.slotRowSpacing) {
                 ForEach(Array(draft.slots.enumerated()), id: \.offset) { index, slot in
-                    SLChip(title: slotTitle(slot), isSelected: editingSlot == index) {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            if editingSlot == index {
-                                editingSlot = nil
-                            } else {
-                                if slot == nil {
-                                    draft.setSlot(TaskDraft.defaultSlot(index: index, period: draft.period), at: index)
-                                }
-                                editingSlot = index
-                            }
-                        }
+                    slotRow(slot, at: index)
+                    if editingSlot == index, let slot {
+                        slotEditor(slot, at: index)
+                            .padding(.bottom, TaskEditSheet.slotEditorGap)
+                            .id(TaskEditSheet.slotEditorID)
                     }
                 }
-            }
-            if let index = editingSlot, draft.slots.indices.contains(index), let slot = draft.slots[index] {
-                slotEditor(slot, at: index)
             }
             SLNote("These are suggestions. They set the order on Track and when a reminder arrives.")
             SLToggle(
@@ -228,18 +234,88 @@ struct TaskEditSheet: View {
 
     // MARK: Slots
 
-    private func slotTitle(_ slot: SlotRule?) -> String {
-        guard let slot else { return "Add" }
+    private static let slotRowHeight: CGFloat = 50
+    private static let slotRowSpacing: CGFloat = 8
+    /// Extra space between an open picker and the next row.
+    private static let slotEditorGap: CGFloat = 10
+
+    private func slotRow(_ slot: SlotRule?, at index: Int) -> some View {
+        let palette = theme.palette
+        let isEditing = editingSlot == index
+        let name = TaskDraft.slotName(index: index, period: draft.period)
+        let value = slot.map(slotTitle) ?? TaskDraft.emptySlotTitle(period: draft.period)
+        let symbol = isEditing ? "chevron.up" : (slot == nil ? "plus" : "chevron.down")
+        return Button {
+            toggleSlot(slot, at: index)
+        } label: {
+            HStack(spacing: 12) {
+                Text(name)
+                    .font(theme.font(.secondary))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+                    .frame(minWidth: 84, alignment: .leading)
+                Text(value)
+                    .font(theme.font(.body))
+                    .foregroundStyle(slot == nil ? palette.textFaint : palette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isEditing ? palette.textPrimary : palette.textFaint)
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: TaskEditSheet.slotRowHeight)
+            .background(SLSurface(role: isEditing ? .raised : .well, cornerRadius: theme.metrics.wellRadius))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name): \(slot == nil ? "not set" : value)")
+        .accessibilityHint(isEditing ? "Closes the picker" : "Opens a picker under this row")
+        .accessibilityAddTraits(isEditing ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityIdentifier("slot-\(index)")
+    }
+
+    private static let slotEditorID = "slot-editor"
+
+    /// Once an opened picker has expanded, scrolls by the least amount that
+    /// shows all of it. Without this, a row near the bottom of the screen
+    /// opens its picker out of sight, and the drag to reach it could start
+    /// on the wheel and turn it.
+    private func revealSlotEditor(with proxy: ScrollViewProxy) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            withAnimation(.snappy(duration: 0.3)) {
+                proxy.scrollTo(TaskEditSheet.slotEditorID, anchor: nil)
+            }
+        }
+    }
+
+    private func toggleSlot(_ slot: SlotRule?, at index: Int) {
+        withAnimation(.snappy(duration: 0.2)) {
+            if editingSlot == index {
+                editingSlot = nil
+            } else {
+                if slot == nil {
+                    draft.setSlot(TaskDraft.defaultSlot(index: index, period: draft.period), at: index)
+                }
+                editingSlot = index
+            }
+        }
+    }
+
+    private func slotTitle(_ slot: SlotRule) -> String {
         if let minutes = slot.minutes {
             return timeText(minutes)
         }
         if let weekday = slot.weekday {
-            return HeatCalendar.shortWeekdayName(weekday)
+            return HeatCalendar.weekdayName(weekday)
         }
         if let dayOfMonth = slot.dayOfMonth {
             return "Day \(dayOfMonth)"
         }
-        return "Add"
+        return TaskDraft.emptySlotTitle(period: draft.period)
     }
 
     private func timeText(_ minutes: Int) -> String {
@@ -249,54 +325,48 @@ struct TaskEditSheet: View {
         return date.formatted(date: .omitted, time: .shortened)
     }
 
-    @ViewBuilder
+    /// The picker for one repetition, shown under its row. Every control in
+    /// it takes touches only inside what it draws (`SLTimeWheel` keeps the
+    /// system wheel inside its frame).
     private func slotEditor(_ slot: SlotRule, at index: Int) -> some View {
-        switch draft.period {
-        case .daily:
-            DatePicker(
-                "Time",
-                selection: Binding(
-                    get: {
-                        let minutes = slot.minutes ?? 0
-                        return clock.today.date(in: clock.calendar, hour: minutes / 60, minute: minutes % 60) ?? clock.now
-                    },
-                    set: { date in
-                        let parts = clock.calendar.dateComponents([.hour, .minute], from: date)
-                        draft.setSlot(SlotRule(index: index, minutes: (parts.hour ?? 0) * 60 + (parts.minute ?? 0)), at: index)
+        VStack(alignment: .leading, spacing: 10) {
+            switch draft.period {
+            case .daily:
+                SLTimeWheel(
+                    minutes: Binding(
+                        get: { draft.slots.indices.contains(index) ? draft.slots[index]?.minutes ?? 0 : 0 },
+                        set: { draft.setSlot(SlotRule(index: index, minutes: $0), at: index) }
+                    ),
+                    calendar: clock.calendar
+                )
+                .frame(maxWidth: .infinity)
+                .background(SLSurface(role: .well))
+            case .weekly:
+                let weekStart = settingsQuery.first?.weekStart ?? 1
+                HStack(spacing: 4) {
+                    ForEach(0..<7, id: \.self) { offset in
+                        let weekday = (weekStart - 1 + offset) % 7 + 1
+                        SLChip(title: HeatCalendar.weekdayInitial(weekday), isSelected: slot.weekday == weekday) {
+                            draft.setSlot(SlotRule(index: index, weekday: weekday), at: index)
+                        }
+                        .accessibilityLabel(HeatCalendar.weekdayName(weekday))
                     }
-                ),
-                displayedComponents: .hourAndMinute
-            )
-            .datePickerStyle(.wheel)
-            .labelsHidden()
-            .environment(\.timeZone, clock.calendar.timeZone)
-            .frame(maxWidth: .infinity, maxHeight: 130)
-            .clipped()
-        case .weekly:
-            let weekStart = settingsQuery.first?.weekStart ?? 1
-            HStack(spacing: 4) {
-                ForEach(0..<7, id: \.self) { offset in
-                    let weekday = (weekStart - 1 + offset) % 7 + 1
-                    SLChip(title: HeatCalendar.weekdayInitial(weekday), isSelected: slot.weekday == weekday) {
-                        draft.setSlot(SlotRule(index: index, weekday: weekday), at: index)
-                    }
-                    .accessibilityLabel(HeatCalendar.weekdayName(weekday))
                 }
+            case .monthly:
+                SLStepper(
+                    label: "Day of the month",
+                    value: Binding(
+                        get: { slot.dayOfMonth ?? 1 },
+                        set: { draft.setSlot(SlotRule(index: index, dayOfMonth: $0), at: index) }
+                    ),
+                    range: 1...31
+                )
             }
-        case .monthly:
-            SLStepper(
-                label: "Day of the month",
-                value: Binding(
-                    get: { slot.dayOfMonth ?? 1 },
-                    set: { draft.setSlot(SlotRule(index: index, dayOfMonth: $0), at: index) }
-                ),
-                range: 1...31
-            )
-        }
-        SLButton(title: "Clear this one", symbol: "xmark") {
-            withAnimation(.snappy(duration: 0.2)) {
-                draft.setSlot(nil, at: index)
-                editingSlot = nil
+            SLButton(title: "Clear this one", symbol: "xmark") {
+                withAnimation(.snappy(duration: 0.2)) {
+                    draft.setSlot(nil, at: index)
+                    editingSlot = nil
+                }
             }
         }
     }

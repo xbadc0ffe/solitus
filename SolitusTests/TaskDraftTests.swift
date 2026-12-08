@@ -125,6 +125,16 @@ import Testing
         #expect(TaskDraft.gapLabel(1, period: .daily) == "1 day")
         #expect(TaskDraft.gapLabel(2, period: .monthly) == "2 months")
     }
+
+    @Test func slotRowsAreNamedInOrder() {
+        #expect(TaskDraft.slotName(index: 0, period: .daily) == "First time")
+        #expect(TaskDraft.slotName(index: 2, period: .daily) == "Third time")
+        #expect(TaskDraft.slotName(index: 1, period: .weekly) == "Second day")
+        #expect(TaskDraft.slotName(index: 3, period: .monthly) == "Fourth day")
+        #expect(TaskDraft.slotName(index: 4, period: .daily) == "Time 5")
+        #expect(TaskDraft.emptySlotTitle(period: .daily) == "Add a time")
+        #expect(TaskDraft.emptySlotTitle(period: .monthly) == "Add a day")
+    }
 }
 
 /// Saving a draft into the store.

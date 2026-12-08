@@ -173,6 +173,19 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         }
     }
 
+    /// What one repetition's row is called: "First time", "Second day".
+    static func slotName(index: Int, period: TaskPeriod) -> String {
+        let noun = period == .daily ? "time" : "day"
+        let ordinals = ["First", "Second", "Third", "Fourth"]
+        guard ordinals.indices.contains(index) else { return "\(noun.capitalized) \(index + 1)" }
+        return "\(ordinals[index]) \(noun)"
+    }
+
+    /// What an empty repetition's row says.
+    static func emptySlotTitle(period: TaskPeriod) -> String {
+        period == .daily ? "Add a time" : "Add a day"
+    }
+
     /// "Times per day", "Allowed per week" and so on.
     var targetLabel: String {
         let unit = CardStatusFormatter.periodUnit(period, count: 1)

@@ -26,4 +26,17 @@ class SolitusUITestCase: XCTestCase {
     func openTab(_ name: String) {
         app.buttons[name].firstMatch.tap()
     }
+
+    /// A repetition's row in the Preferred times or days group of the form.
+    func slotRow(_ index: Int) -> XCUIElement {
+        app.buttons["slot-\(index)"]
+    }
+
+    /// Turns the open time wheel to an hour and a minute.
+    func setWheel(hour: String, minute: String) {
+        let wheels = app.pickerWheels
+        XCTAssertTrue(wheels.firstMatch.waitForExistence(timeout: 5), "no time wheel")
+        wheels.element(boundBy: 0).adjust(toPickerWheelValue: hour)
+        wheels.element(boundBy: 1).adjust(toPickerWheelValue: minute)
+    }
 }

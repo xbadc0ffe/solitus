@@ -182,13 +182,117 @@ final class SolitusUITests: SolitusUITestCase {
         app.staticTexts["Medication"].tap()
         XCTAssertTrue(app.staticTexts["Preferred times"].waitForExistence(timeout: 5))
         // The sample task has slots at 8:00, 14:00 and 21:00.
-        let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '8:00'")).firstMatch
-        XCTAssertTrue(chip.exists)
-        chip.tap()
+        let row = slotRow(0)
+        XCTAssertTrue(row.label.contains("8:00"), row.label)
+        row.tap()
         let clear = app.buttons["Clear this one"]
         XCTAssertTrue(clear.waitForExistence(timeout: 5))
         clear.tap()
-        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForLabel(row, containing: "not set"), row.label)
+        XCTAssertFalse(clear.exists)
+    }
+
+    /// The owner's report: on a 3-times-daily task, taps aimed at the
+    /// preferred times landed on the open time wheel and changed a time.
+    /// Each row is tapped in turn, and taps land right beside the open
+    /// wheel (the bottom edge of the row above it, the top edge of the row
+    /// below); no time that is already set may change.
+    func testSettingThreePreferredTimesNeverChangesASetTime() {
+        openTab("Tasks")
+        app.buttons["Add a task"].tap()
+        XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
+        let name = app.textFields["Task name"]
+        name.tap()
+        name.typeText("Vitamins\n")
+        app.buttons["More"].firstMatch.tap()
+        app.buttons["More"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Times per day"].exists)
+
+        let rows = [slotRow(0), slotRow(1), slotRow(2)]
+        XCTAssertTrue(rows[2].waitForExistence(timeout: 5), "three rows for three times a day")
+        XCTAssertFalse(slotRow(3).exists)
+        for row in rows {
+            XCTAssertTrue(row.label.contains("not set"), row.label)
+        }
+        // Bring the rows near the top of the sheet, so they and an open
+        // wheel are all on screen without scrolling over a wheel.
+        let start = rows[0].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 200 - rows[0].frame.midY)))
+        sleep(1)
+
+        // First: opens at 8:00 AM; set it to 7:15 AM.
+        rows[0].tap()
+        XCTAssertTrue(waitForLabel(rows[0], containing: "8:00"), rows[0].label)
+        setWheel(hour: "7", minute: "15")
+        XCTAssertTrue(waitForLabel(rows[0], containing: "7:15"), rows[0].label)
+        XCTAssertTrue(rows[0].label.contains("AM"), rows[0].label)
+        let first = rows[0].label
+
+        // A tap on the open row's bottom edge, just above the wheel, closes
+        // it and changes nothing.
+        rows[0].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92)).tap()
+        XCTAssertTrue(app.datePickers.firstMatch.waitForNonExistence(timeout: 5), "the wheel did not close")
+        XCTAssertEqual(rows[0].label, first)
+
+        // Second: opens at 1:00 PM; set it to 12:45 PM.
+        rows[0].tap()
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
+        // The top edge of the next row, just below the open wheel's picker.
+        rows[1].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(waitForLabel(rows[1], containing: "1:00"), rows[1].label)
+        XCTAssertEqual(rows[0].label, first)
+        setWheel(hour: "12", minute: "45")
+        XCTAssertTrue(waitForLabel(rows[1], containing: "12:45"), rows[1].label)
+        XCTAssertEqual(rows[0].label, first)
+        let second = rows[1].label
+
+        // Third: opens at 6:00 PM; set it to 9:30 PM.
+        rows[2].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(waitForLabel(rows[2], containing: "6:00"), rows[2].label)
+        XCTAssertEqual(rows[0].label, first)
+        XCTAssertEqual(rows[1].label, second)
+        setWheel(hour: "9", minute: "30")
+        XCTAssertTrue(waitForLabel(rows[2], containing: "9:30"), rows[2].label)
+        let third = rows[2].label
+        XCTAssertTrue(third.contains("PM"), third)
+
+        // Tapping each row again, at its edges, opens and closes its wheel
+        // and never changes a time.
+        for (index, row) in rows.enumerated() {
+            for dy in [0.08, 0.92] {
+                row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
+                XCTAssertEqual(rows.map(\.label), [first, second, third], "after tapping row \(index) at \(dy)")
+            }
+        }
+
+        // The three times are saved.
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["New task"].waitForNonExistence(timeout: 5))
+        app.staticTexts["Vitamins"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
+        XCTAssertEqual([slotRow(0), slotRow(1), slotRow(2)].map(\.label), [first, second, third])
+    }
+
+    /// The weekday chips under a weekly task's row set that row's day only.
+    func testPreferredDaysKeepTheirDays() {
+        openTab("Tasks")
+        app.staticTexts["Gym"].tap()
+        XCTAssertTrue(app.staticTexts["Preferred days"].waitForExistence(timeout: 5))
+        let rows = [slotRow(0), slotRow(1)]
+        for _ in 0..<4 where !rows[1].isHittable {
+            app.staticTexts["Preferred days"].swipeUp()
+        }
+
+        rows[0].tap()
+        XCTAssertTrue(waitForLabel(rows[0], containing: "Monday"), rows[0].label)
+        app.buttons["Friday"].tap()
+        XCTAssertTrue(waitForLabel(rows[0], containing: "Friday"), rows[0].label)
+
+        rows[1].tap()
+        XCTAssertTrue(waitForLabel(rows[1], containing: "Wednesday"), rows[1].label)
+        app.buttons["Thursday"].tap()
+        XCTAssertTrue(waitForLabel(rows[1], containing: "Thursday"), rows[1].label)
+        XCTAssertTrue(rows[0].label.contains("Friday"), rows[0].label)
     }
 
     // MARK: First run

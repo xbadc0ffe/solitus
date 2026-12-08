@@ -8,6 +8,8 @@ import Foundation
 ///     -openFirstTask            push the first Track card's details
 ///     -heatYearView             heat calendars start in the year view
 ///     -openSheet add            present a sheet (add, edit, trend)
+///     -editTask Medication      the task `-openSheet edit` opens (default: the first)
+///     -editSlot 1               the edit sheet opens with that repetition's picker
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 enum DebugLaunch {
     #if DEBUG
@@ -22,12 +24,16 @@ enum DebugLaunch {
     static let openFirstTask = arguments.contains("-openFirstTask")
     static let heatYearView = arguments.contains("-heatYearView")
     static let openSheet: String? = value(after: "-openSheet")
+    static let editTask: String? = value(after: "-editTask")
+    static let editSlot: Int? = value(after: "-editSlot").flatMap { Int($0) }
     static let inMemoryStore = arguments.contains("-inMemoryStore")
     #else
     static let startTab: AppSection? = nil
     static let openFirstTask = false
     static let heatYearView = false
     static let openSheet: String? = nil
+    static let editTask: String? = nil
+    static let editSlot: Int? = nil
     static let inMemoryStore = false
     #endif
 }

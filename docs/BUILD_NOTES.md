@@ -11,8 +11,8 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 170 tests in 17 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 21 tests (16 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
+| Unit tests | 171 tests in 17 suites, all pass (2026-12-08, schema version 2) |
+| UI tests | 23 tests (18 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -21,6 +21,7 @@ Verified by the UI tests, which drive the app in the simulator:
 - A drag that starts on a card scrolls the page and logs nothing.
 - Task details: Undo last appears and disappears with today's count; the tracker card logs; Edit opens the sheet.
 - The form: Save needs a name; switching to Avoid changes the goal options; a new task appears on Tasks and Track; preferred times open and clear; Delete removes the task.
+- Preferred times: on a new 3-times-daily task, each row is tapped in turn and its time set on the wheel, and taps right beside the open wheel (the bottom edge of the row above it, the top edge of the row below) never change a time that is set; the three times are saved. With the 26.0.3 wheel in place this test fails. Preferred days: the weekday chips set only their own row's day.
 - Tasks: dragging a handle reorders and the order is kept.
 - Trends: the 30/90 switch, opening and closing the graph sheet.
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
@@ -40,7 +41,7 @@ xcodebuild test -scheme SolitusUITests -destination 'platform=iOS Simulator,name
 ship Solitus <version>
 ```
 
-- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 21 tests`, it can be stopped.
+- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 23 tests`, it can be stopped.
 - If a test run hangs at the start with "Simulator device failed to launch" on "Clone 1 of iPhone 17", stop it and add `-parallel-testing-enabled NO`.
 - The UI test target is Swift 5 without MainActor-by-default, because `XCTestCase` does not fit that mode. The app and the unit tests are Swift 6.
 
@@ -66,6 +67,7 @@ Launch arguments for looking at a screen without tapping (debug builds only; see
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -startTab trends
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openFirstTask -heatYearView
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet add
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Medication -editSlot 1
 xcrun simctl io booted screenshot shot.png
 ```
 
@@ -82,7 +84,7 @@ xcrun simctl io booted screenshot shot.png
 - **Look on a device.** Only simulators have been seen. Only the tab bar and the sheet blur what is behind them; the mockups blur behind every surface. The flat shadow is an approximation.
 - **Reminders.** The planner is unit tested and the scheduling is wired in, but no notification has been seen to arrive, and the permission prompt has not been answered in a test.
 - **CSV export.** The text is unit tested. The share sheet has not been opened in a test.
-- **The time wheel, weekday chips and day stepper** for preferred times were not driven by a test beyond opening and clearing a chip.
+- **Preferred times on a device.** In 26.0.3 taps on the preferred-time chips turned the open time wheel instead (reported from a phone). The cause was reproduced and measured in the simulator: SwiftUI's wheel `DatePicker` kept the system picker 216 points high inside its 130-point frame, and the hidden part covered the lower 31 points of the chips above and the button below. `SLTimeWheel` confines the wheel's touches to what it draws, and the UI tests above drive the wheel and the weekday chips. Not yet tried on a phone. The monthly day stepper is not driven by a test.
 - **Dynamic Type, Reduce Motion, Reduce Transparency, Increase Contrast, VoiceOver.** Implemented, not exercised.
 - **The App Group container** has only been used in the simulator and by 26.0.2's launch on a device.
 - **Schema migration on a device.** The store is at schema version 2 (`TasksSchemaV2`, the live classes). `TasksSchemaV1` holds frozen nested copies of the classes as they were at 26.0.3 (commit 46bee56), and version 1 to 2 is a lightweight stage. On the iPhone 17 simulator (2026-12-08), a Release build of 46bee56 wrote a store with the sample tasks to the App Group container; the version 2 Release build installed over it migrated that store in place. Core Data logged a lightweight migration and success, and the store kept 10 tasks, 647 entries, 3 slots and the settings row, with every version 1 column of every row unchanged and the new fields at their defaults. `TasksMigrationTests` does the same with `SolitusTests/Fixtures/SolitusV1-26.0.3.store`, a store written by that build, and checks the frozen version 1 hashes against it. Not yet seen on a device.

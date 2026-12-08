@@ -81,9 +81,9 @@ struct RootView: View {
             switch DebugLaunch.openSheet {
             case "add": router.sheet = .addTask
             case "edit":
-                var first = FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)])
-                first.fetchLimit = 1
-                if let task = try? context.fetch(first).first {
+                let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+                let named = DebugLaunch.editTask.flatMap { name in tasks.first { $0.name == name } }
+                if let task = named ?? tasks.first {
                     router.sheet = .editTask(task)
                 }
             case "trend": router.sheet = .trendGraph

@@ -87,7 +87,7 @@ Solitus/
     Motion/           SLMotionProvider.swift, StaticMotion.swift
     Components/       SLBackground, SLTabBar, SLScreen (page frame, title, empty state),
                       SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote),
-                      SLSheet, SLHoldGesture, SLHeatCell (and SLYearTile),
+                      SLSheet, SLHoldGesture, SLTimeWheel, SLHeatCell (and SLYearTile),
                       SLStatCard (and SLFillCard, SLButton, SLSwatch)
   Features/
     Tasks/
@@ -437,7 +437,7 @@ One form for both. Presented as a sheet (the mockup draws it as a full screen; b
 | **Type** | Segmented: **Do** or **Avoid**. A one-line explanation sits underneath. |
 | **Repeats** | Segmented: **Daily**, **Weekly**, **Monthly** |
 | **Goal** | Segmented. For Do: **Exactly**, **At least**, **No limit**. For Avoid: **At most**, **No limit**. Below it, a stepper labelled "Times per day" (or week, month; "Allowed per day" for Avoid). The stepper is hidden for No limit. |
-| **Preferred times / days** | One chip per repetition, up to 4. Daily tasks pick a time, weekly a weekday, monthly a day of the month. Tapping a chip opens the matching picker (not mocked). A note says these are suggestions. A **Remind me** switch. Hidden for Avoid tasks, for No limit, and for targets above 4. |
+| **Preferred times / days** | One row per repetition, up to 4, named in order ("First time", "Second time"). Daily tasks pick a time, weekly a weekday, monthly a day of the month. Tapping a row opens the matching picker directly beneath it (not mocked). A note says these are suggestions. A **Remind me** switch. Hidden for Avoid tasks, for No limit, and for targets above 4. |
 | **Avoid only** | A switch: **Move to the top once logged** |
 | **Scoring** | Stepper: **Streak allows a gap of** (None, 1 day, 2 days and so on, in the task's period unit). Stepper: **Average is full at** (50% to 100% in steps of 5, default 85%). |
 
@@ -716,7 +716,8 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 **Add / Edit**
 
 - The icon picker is a grid that opens inside the Name group, from a fixed list of 48 symbols (`SymbolCatalog`).
-- Each repetition's chip starts as "Add". Tapping it gives it a default and opens its picker under the chips: a time wheel for daily tasks, seven weekday chips for weekly, a day stepper for monthly. "Clear this one" empties it again. Changing how often a task repeats clears the chips.
+- Each repetition is a full-width row that starts as "Add a time" (or "Add a day"). Tapping it gives it a default and opens its picker directly beneath the row: a time wheel for daily tasks, seven weekday chips for weekly, a day stepper for monthly. The open row is raised and its chevron points up; the rows below move down, with clear space above the next one, and the sheet scrolls just enough to show the whole picker. Tapping the row again closes it. "Clear this one" empties it. Changing how often a task repeats clears the rows.
+- The time wheel is `SLTimeWheel`: the system wheel held inside a view of exactly its drawn size (150 points high), so it takes touches only where it is drawn. In 26.0.3 the form used SwiftUI's wheel `DatePicker`, which keeps the system picker 216 points high inside a smaller frame; the hidden part still took touches, so taps aimed at the chips above it turned the wheel (reported from a phone, reproduced in the simulator).
 - Targets run from 1 to 99 (0 to 99 for Avoid). The streak gap runs from none to 14.
 - "Move to the top once logged" sits in its own group, "When logged". Archive and Delete sit in a group called "Manage".
 - Save is disabled until the task has a name.

@@ -208,9 +208,4 @@ struct HeatCalendar: View {
         let names = symbols.weekdaySymbols
         return names.indices.contains(weekday - 1) ? names[weekday - 1] : ""
     }
-
-    static func shortWeekdayName(_ weekday: Int) -> String {
-        let names = symbols.shortWeekdaySymbols
-        return names.indices.contains(weekday - 1) ? names[weekday - 1] : ""
-    }
 }
