@@ -26,7 +26,7 @@ struct SLTheme: Equatable {
 
     /// The dark neutral theme with the default glass tint.
     // OPEN: 12.5 there is no light theme; dark is the only one.
-    static let dark = SLTheme(palette: .dark(tint: Color(slHex: 0xDCE6F5)))
+    static let dark = SLTheme(palette: .dark(tint: Color(SLPaletteLevels.defaultTint)))
 
     /// The dark theme with a user-chosen glass tint, given as a hex string
     /// such as `#DCE6F5`. An unreadable string falls back to the default.
@@ -35,7 +35,7 @@ struct SLTheme: Equatable {
         dynamicTypeSize: DynamicTypeSize = .large,
         increasedContrast: Bool = false
     ) -> SLTheme {
-        let tint = Color(slHexString: tintHex) ?? Color(slHex: 0xDCE6F5)
+        let tint = Color(SLRGB(hexString: tintHex) ?? SLPaletteLevels.defaultTint)
         return SLTheme(
             palette: .dark(tint: tint, increasedContrast: increasedContrast),
             dynamicTypeSize: dynamicTypeSize

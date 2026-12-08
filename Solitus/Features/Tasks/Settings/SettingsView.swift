@@ -44,14 +44,6 @@ private struct SettingsContent: View {
 
     @State private var permission: NotificationPermission = .notAsked
 
-    /// The glass tints offered. The first is the default.
-    private static let tints: [(hex: String, name: String)] = [
-        (SLPalette.defaultTintHex, "Cool"),
-        ("#EDEDED", "Neutral"),
-        ("#F5E6D6", "Warm"),
-        ("#DCF5E4", "Green"),
-        ("#E8DCF5", "Violet"),
-    ]
     private static let groupSizeRange = 1...10
     private static let repository = URL(string: "https://github.com/xbadc0ffe/solitus")
 
@@ -103,7 +95,7 @@ private struct SettingsContent: View {
                     .font(theme.font(.body))
                     .foregroundStyle(theme.palette.textPrimary)
                 HStack(spacing: 4) {
-                    ForEach(SettingsContent.tints, id: \.hex) { tint in
+                    ForEach(SLTintPreset.glassTints) { tint in
                         SLSwatch(hex: tint.hex, isSelected: settings.glassTintHex.uppercased() == tint.hex) {
                             settings.glassTintHex = tint.hex
                         }

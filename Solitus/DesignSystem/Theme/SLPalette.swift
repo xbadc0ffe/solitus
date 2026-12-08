@@ -75,41 +75,43 @@ struct SLPalette: Equatable {
 extension SLPalette {
     static let defaultTintHex = "#DCE6F5"
 
-    /// The dark neutral palette, built around a glass tint.
+    /// The dark neutral palette, built around a glass tint. The levels are
+    /// in `SLPaletteLevels`.
     ///
     /// `increasedContrast` follows the system's Increase Contrast setting
     /// (DESIGN.md 9.5): stronger borders, and secondary text becomes primary.
     static func dark(tint: Color, increasedContrast: Bool = false) -> SLPalette {
+        typealias Level = SLPaletteLevels
         let white = Color.white
         let black = Color.black
-        let alert = Color(red: 226 / 255, green: 92 / 255, blue: 72 / 255)
+        let alert = Color(Level.alert)
         let lightNumber = Color(slHex: 0xF2F3F5)
         let darkNumber = Color(slHex: 0x1A0E05)
 
         return SLPalette(
             tint: tint,
-            ground: Color(slHex: 0x08090B),
+            ground: Color(Level.ground),
             textPrimary: white,
-            textSecondary: increasedContrast ? white : white.opacity(0.74),
-            textFaint: increasedContrast ? white.opacity(0.80) : white.opacity(0.62),
-            iconGhost: white.opacity(0.09),
-            surfaceTop: tint.opacity(0.11),
-            surfaceBottom: tint.opacity(0.03),
+            textSecondary: increasedContrast ? white : white.opacity(Level.textSecondary),
+            textFaint: white.opacity(increasedContrast ? Level.textFaintIncreased : Level.textFaint),
+            iconGhost: white.opacity(Level.iconGhost),
+            surfaceTop: tint.opacity(Level.surfaceTop),
+            surfaceBottom: tint.opacity(Level.surfaceBottom),
             surfaceBorder: white.opacity(increasedContrast ? 0.30 : 0.12),
             surfaceHighlight: white.opacity(0.18),
             shadow: black.opacity(0.75),
             well: black.opacity(0.30),
-            raisedTop: tint.opacity(0.30),
-            raisedBottom: tint.opacity(0.14),
-            fillTop: tint.opacity(0.24),
-            fillBottom: tint.opacity(0.11),
+            raisedTop: tint.opacity(Level.raisedTop),
+            raisedBottom: tint.opacity(Level.raisedBottom),
+            fillTop: tint.opacity(Level.fillTop),
+            fillBottom: tint.opacity(Level.fillBottom),
             fillEdge: white.opacity(0.16),
-            faintFillTop: tint.opacity(0.10),
-            faintFillBottom: tint.opacity(0.04),
-            alertFillTop: alert.opacity(0.34),
-            alertFillBottom: alert.opacity(0.16),
-            alertEdge: Color(red: 240 / 255, green: 128 / 255, blue: 108 / 255).opacity(0.65),
-            alertText: Color(red: 244 / 255, green: 140 / 255, blue: 120 / 255),
+            faintFillTop: tint.opacity(Level.faintFillTop),
+            faintFillBottom: tint.opacity(Level.faintFillBottom),
+            alertFillTop: alert.opacity(Level.alertFillTop),
+            alertFillBottom: alert.opacity(Level.alertFillBottom),
+            alertEdge: Color(Level.alertEdgeColor).opacity(Level.alertEdge),
+            alertText: Color(Level.alertText),
             todayOutline: white,
             futureOutline: white.opacity(increasedContrast ? 0.30 : 0.10),
             seamDark: black.opacity(0.50),
@@ -126,10 +128,10 @@ extension SLPalette {
                 Color(red: 240 / 255, green: 225 / 255, blue: 130 / 255),
             ],
             gridLine: white.opacity(0.10),
-            backgroundFieldA: Color(red: 140 / 255, green: 158 / 255, blue: 190 / 255).opacity(0.30),
-            backgroundFieldB: Color(red: 150 / 255, green: 152 / 255, blue: 172 / 255).opacity(0.16),
-            backgroundFieldC: Color(red: 112 / 255, green: 132 / 255, blue: 162 / 255).opacity(0.20),
-            backgroundBand: white.opacity(0.07),
+            backgroundFieldA: Color(Level.backgroundFieldA).opacity(Level.backgroundFieldAOpacity),
+            backgroundFieldB: Color(Level.backgroundFieldB).opacity(Level.backgroundFieldBOpacity),
+            backgroundFieldC: Color(Level.backgroundFieldC).opacity(Level.backgroundFieldCOpacity),
+            backgroundBand: white.opacity(Level.backgroundBandOpacity),
             heatRamp: [
                 Color(red: 12 / 255, green: 12 / 255, blue: 14 / 255),
                 Color(red: 44 / 255, green: 22 / 255, blue: 6 / 255),
@@ -165,22 +167,20 @@ extension SLPalette {
 }
 
 extension Color {
+    /// The SwiftUI colour of an `SLRGB` (sRGB).
+    init(_ rgb: SLRGB) {
+        self.init(red: rgb.red, green: rgb.green, blue: rgb.blue)
+    }
+
     /// A colour from a 24-bit RGB value such as `0x08090B`.
     init(slHex hex: UInt32) {
-        let red = Double((hex >> 16) & 0xFF) / 255
-        let green = Double((hex >> 8) & 0xFF) / 255
-        let blue = Double(hex & 0xFF) / 255
-        self.init(red: red, green: green, blue: blue)
+        self.init(SLRGB(hex: hex))
     }
 
     /// A colour from a string such as `#DCE6F5` or `DCE6F5`. Returns nil if
     /// the string is not six hex digits.
     init?(slHexString string: String) {
-        var digits = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        if digits.hasPrefix("#") {
-            digits.removeFirst()
-        }
-        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
-        self.init(slHex: value)
+        guard let rgb = SLRGB(hexString: string) else { return nil }
+        self.init(rgb)
     }
 }

@@ -84,7 +84,9 @@ Solitus/
                       AppDay.swift (DayStart and AppDay: the app's day, 6.1),
                       Clock.swift (AppClock, and AppNow: today, the time and the day start)
   DesignSystem/
-    Theme/            SLTheme.swift, SLPalette.swift, SLTypography.swift, SLMetrics.swift
+    Theme/            SLTheme.swift, SLPalette.swift, SLTypography.swift, SLMetrics.swift,
+                      SLPaletteLevels (the palette's colours and opacities as plain values),
+                      SLColorMath (SLRGB: blending, luminance and contrast), SLTintPreset (named colours)
     Surface/          SLSurface.swift, SLSurfaceStyle.swift, FlatSurface.swift
     Fill/             SLFillEffect.swift, SweepFill.swift
     Motion/           SLMotionProvider.swift, StaticMotion.swift
