@@ -18,13 +18,22 @@ struct RootView: View {
     @State private var selection: AppSection = DebugLaunch.startTab ?? .track
     @State private var motion = SLMotionProvider(source: .still)
     @State private var router = AppRouter()
-    @State private var now = AppNow(clock: SystemClock())
-
-    private let clock: any AppClock = SystemClock()
+    @State private var now = AppNow(clock: DebugLaunch.clock(dayStart: .midnight))
 
     private let sections = AppSection.tasksSections
 
     private var settings: AppSettings? { settingsQuery.first }
+
+    /// The clock every screen and service is given: the device's time (or
+    /// `-fixedNow`'s), with the day start from the settings, so its `today`
+    /// is the app's day (DESIGN.md 6.1).
+    private var clock: any AppClock {
+        RootView.clock(for: settings)
+    }
+
+    private static func clock(for settings: AppSettings?) -> any AppClock {
+        DebugLaunch.clock(dayStart: DayStart(minutes: settings?.dayStartMinutes ?? 0))
+    }
 
     private var theme: SLTheme {
         SLTheme.darkTinted(
@@ -47,9 +56,9 @@ struct RootView: View {
         .slSheet(item: $router.sheet) { route in
             switch route {
             case .addTask:
-                TaskEditSheet(task: nil, calendar: clock.calendar)
+                TaskEditSheet(task: nil, appDay: clock.appDay)
             case .editTask(let task):
-                TaskEditSheet(task: task, calendar: clock.calendar)
+                TaskEditSheet(task: task, appDay: clock.appDay)
             case .trendGraph:
                 TrendSheet()
             case .eraseData:
@@ -64,21 +73,42 @@ struct RootView: View {
         .environment(router)
         .environment(\.appClock, clock)
         .environment(\.appNow, now)
-        // "Now" moves on every minute, on the system's day change, and when
-        // the app comes forward (DESIGN.md 8.4).
+        // "Now" moves on every minute, at the day start, when the clock or
+        // the time zone changes, and when the app comes forward
+        // (DESIGN.md 8.4). The system's day-changed notification comes at
+        // midnight, which is not the app's rollover unless the day starts
+        // at midnight, so the day start has its own timer.
         .background {
             TimelineView(.everyMinute) { timeline in
                 Color.clear.onChange(of: timeline.date, initial: true) { refreshNow() }
             }
         }
+        .task(id: [now.today.ordinal, now.dayStart.minutes]) {
+            await waitForRollover()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             refreshNow()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            refreshNow()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)) { _ in
+            refreshNow()
+        }
+        // A new day start moves "now" (and perhaps today) at once.
+        .onChange(of: settings?.dayStartMinutes) { refreshNow() }
         // OPEN: 12.5 there is no light theme yet, so the app is always dark.
         .preferredColorScheme(.dark)
         .task {
-            AppSettings.ensureExists(in: context)
-            SampleData.installIfRequested(context: context)
+            let settings = AppSettings.ensureExists(in: context)
+            if let minutes = DebugLaunch.dayStartMinutes {
+                settings.dayStartMinutes = minutes
+                try? context.save()
+            }
+            // The settings just read, not the query, which may not have
+            // caught up yet: sample data fills in the app's today.
+            SampleData.installIfRequested(context: context, clock: RootView.clock(for: settings))
+            refreshNow()
             rescheduleReminders()
             switch DebugLaunch.openSheet {
             case "add": router.sheet = .addTask
@@ -128,10 +158,28 @@ struct RootView: View {
         ReminderCoordinator.reschedule(context: context, clock: clock, weekStart: settings?.weekStart ?? 1)
     }
 
+    /// Reads the clock again. A new day (a rollover, or a new day start)
+    /// also rebuilds the reminders, whose plan starts from today.
     private func refreshNow() {
         let fresh = AppNow(clock: clock)
-        if fresh != now {
-            now = fresh
+        guard fresh != now else { return }
+        let newDay = fresh.today != now.today || fresh.dayStart != now.dayStart
+        now = fresh
+        if newDay {
+            rescheduleReminders()
+        }
+    }
+
+    /// Sleeps until the app's day ends, at the next day start, then rolls
+    /// over. Restarted (by its task id) for each new day and day start.
+    private func waitForRollover() async {
+        let clock = self.clock
+        let wait = clock.appDay.end(of: clock.today).timeIntervalSince(clock.now)
+        if wait > 0 {
+            try? await Task.sleep(for: .seconds(wait))
+        }
+        if !Task.isCancelled {
+            refreshNow()
         }
     }
 

@@ -23,9 +23,9 @@ struct TaskEditSheet: View {
     @State private var confirmsDelete = false
     @State private var permissionDenied = false
 
-    init(task: TaskItem?, calendar: Calendar) {
+    init(task: TaskItem?, appDay: AppDay) {
         self.task = task
-        let draft = task.map { TaskDraft(task: $0, calendar: calendar) } ?? TaskDraft()
+        let draft = task.map { TaskDraft(task: $0, appDay: appDay) } ?? TaskDraft()
         _draft = State(initialValue: draft)
         // Debug builds only: open a repetition's picker for a screenshot.
         let opened = DebugLaunch.editSlot.flatMap { index in

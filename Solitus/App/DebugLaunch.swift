@@ -12,6 +12,10 @@ import Foundation
 ///     -editSlot 1               the edit sheet opens with that repetition's picker
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
+///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the
+///                               device's clock (yyyy-MM-ddTHH:mm, local time)
+///     -dayStartMinutes 240      set the day start (minutes after midnight) at launch,
+///                               before `-seedSampleData` fills in today
 enum DebugLaunch {
     #if DEBUG
     private static let arguments = ProcessInfo.processInfo.arguments
@@ -29,6 +33,8 @@ enum DebugLaunch {
     static let editSlot: Int? = value(after: "-editSlot").flatMap { Int($0) }
     static let inMemoryStore = arguments.contains("-inMemoryStore")
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
+    static let fixedNow: Date? = value(after: "-fixedNow").flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
+    static let dayStartMinutes: Int? = value(after: "-dayStartMinutes").flatMap { Int($0) }
     #else
     static let startTab: AppSection? = nil
     static let openFirstTask = false
@@ -38,5 +44,27 @@ enum DebugLaunch {
     static let editSlot: Int? = nil
     static let inMemoryStore = false
     static let simulateStoreFailure = false
+    static let fixedNow: Date? = nil
+    static let dayStartMinutes: Int? = nil
     #endif
+
+    /// The app's clock: the device's, or frozen at `-fixedNow`.
+    static func clock(dayStart: DayStart) -> any AppClock {
+        let system = SystemClock(dayStart: dayStart)
+        guard let fixedNow else { return system }
+        return FixedClock(now: fixedNow, calendar: system.calendar, dayStart: dayStart)
+    }
+
+    /// Reads `yyyy-MM-ddTHH:mm` as that date and time on the clock of
+    /// `calendar`. Nil for anything else.
+    nonisolated static func moment(_ text: String, calendar: Calendar) -> Date? {
+        let parts = text.split(separator: "T", omittingEmptySubsequences: false)
+        guard parts.count == 2, let day = DayKey(string: String(parts[0])) else { return nil }
+        let time = parts[1].split(separator: ":", omittingEmptySubsequences: false)
+        guard time.count == 2,
+              let hour = Int(time[0]), (0...23).contains(hour),
+              let minute = Int(time[1]), (0...59).contains(minute)
+        else { return nil }
+        return day.date(in: calendar, hour: hour, minute: minute)
+    }
 }

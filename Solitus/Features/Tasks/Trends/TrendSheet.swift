@@ -33,7 +33,7 @@ struct TrendSheet: View {
         let settings = settingsQuery.first
         let calc = TaskCalc(weekStart: settings?.weekStart ?? 1)
         let data = TrendData(calc: calc, today: now.today)
-        let histories = tasks.map { $0.history(calendar: clock.calendar) }
+        let histories = tasks.map { $0.history(in: clock.appDay) }
         let scored = histories.filter { $0.rules.isScored }
         let state = self.state
 

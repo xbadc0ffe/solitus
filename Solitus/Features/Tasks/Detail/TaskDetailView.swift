@@ -45,7 +45,7 @@ struct TaskDetailView: View {
         let weekStart = settings?.weekStart ?? 1
         let emphasis = settings?.streakEmphasis ?? true
         let calc = TaskCalc(weekStart: weekStart)
-        let history = task.history(calendar: clock.calendar)
+        let history = task.history(in: clock.appDay)
         let snapshot = calc.snapshot(history, today: now.today)
 
         return SLScreen {

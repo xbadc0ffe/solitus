@@ -13,12 +13,15 @@ nonisolated enum LogResult: Hashable, Sendable {
 ///
 /// It keeps the rule from DESIGN.md 5.2: at most one entry per task and day.
 /// Incrementing finds or creates the row; decrementing to zero deletes it.
+///
+/// "Today" is the clock's, which is the app's day: with a 4 AM day start, a
+/// hold at 1:30 AM on Saturday logs to Friday (DESIGN.md 6.1).
 struct EntryStore {
     let context: ModelContext
     let clock: any AppClock
     let periods: PeriodCalculator
 
-    init(context: ModelContext, clock: any AppClock = SystemClock(), weekStart: Int = 1) {
+    init(context: ModelContext, clock: any AppClock, weekStart: Int = 1) {
         self.context = context
         self.clock = clock
         self.periods = PeriodCalculator(weekStart: weekStart)

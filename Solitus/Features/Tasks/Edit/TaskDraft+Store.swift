@@ -3,11 +3,11 @@ import SwiftData
 
 extension TaskDraft {
     /// A draft of an existing task.
-    init(task: TaskItem, calendar: Calendar) {
+    init(task: TaskItem, appDay: AppDay) {
         self.init(
             name: task.name,
             symbol: task.symbol,
-            rules: task.rules(calendar: calendar),
+            rules: task.rules(in: appDay),
             slots: task.slotRules,
             remindersEnabled: task.remindersEnabled,
             pinWhenLogged: task.pinWhenLogged

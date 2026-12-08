@@ -27,6 +27,7 @@ struct TrendGraph: View {
 
     var body: some View {
         let palette = theme.palette
+        // Each day is drawn at noon on its date, which is also its label.
         let end = today.date(in: calendar, hour: 12) ?? Date()
         let start = today.adding(-(window - 1)).date(in: calendar, hour: 12) ?? end
 

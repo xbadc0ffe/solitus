@@ -99,7 +99,7 @@ struct DataEraserTests {
 
         // The tasks start again from today.
         #expect(fixture.walk.createdAt == clock.now)
-        #expect(fixture.walk.rules(calendar: clock.calendar).createdDay == nov(20))
+        #expect(fixture.walk.rules(in: clock.appDay).createdDay == nov(20))
     }
 
     @Test func erasingEverythingKeepsOnlyTheSettings() throws {

@@ -18,7 +18,7 @@ struct TrendsView: View {
     var body: some View {
         let settings = settingsQuery.first
         let calc = TaskCalc(weekStart: settings?.weekStart ?? 1)
-        let histories = tasks.map { $0.history(calendar: clock.calendar) }
+        let histories = tasks.map { $0.history(in: clock.appDay) }
         let eligible = calc.trends.eligible(histories)
 
         NavigationStack(path: $path) {

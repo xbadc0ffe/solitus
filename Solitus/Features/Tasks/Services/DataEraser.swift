@@ -20,7 +20,7 @@ nonisolated struct EraseCounts: Hashable, Sendable {
     var entries = 0
     /// Everything logged: the entries' counts added up.
     var logs = 0
-    /// Calendar days on which anything was logged.
+    /// Days (entry day keys) on which anything was logged.
     var loggedDays = 0
     var logEvents = 0
 }
@@ -37,7 +37,7 @@ struct DataEraser {
     let context: ModelContext
     let clock: any AppClock
 
-    init(context: ModelContext, clock: any AppClock = SystemClock()) {
+    init(context: ModelContext, clock: any AppClock) {
         self.context = context
         self.clock = clock
     }

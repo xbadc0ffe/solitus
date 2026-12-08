@@ -29,20 +29,20 @@ enum ReminderCoordinator {
     /// no tasks, so applying it clears every pending reminder.
     static func plan(context: ModelContext, clock: any AppClock, weekStart: Int) -> [PlannedReminder] {
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
-        let calendar = clock.calendar
+        let appDay = clock.appDay
         let inputs = tasks
             .filter { $0.remindersEnabled && !$0.isArchived }
             .map { task in
                 ReminderInput(
                     id: task.id,
                     name: task.name,
-                    rules: task.rules(calendar: calendar),
+                    rules: task.rules(in: appDay),
                     slots: task.slotRules,
                     remindersEnabled: task.remindersEnabled,
                     counts: task.dayCounts
                 )
             }
         let planner = ReminderPlanner(periods: PeriodCalculator(weekStart: weekStart))
-        return planner.plan(inputs, today: clock.today, minutesNow: clock.minutesAfterMidnight)
+        return planner.plan(inputs, now: AppNow(clock: clock))
     }
 }

@@ -112,14 +112,16 @@ final class TaskItem {
 
     // MARK: Snapshots for the services
 
-    /// The task's rules as a value. `calendar` turns `createdAt` into a day.
-    func rules(calendar: Calendar) -> TaskRules {
+    /// The task's rules as a value. `appDay` turns `createdAt` into the
+    /// task's first day: a task added at 1:30 AM with a 4 AM day start
+    /// begins on the day before.
+    func rules(in appDay: AppDay) -> TaskRules {
         TaskRules(
             kind: kind,
             period: period,
             goalMode: goalMode,
             target: target,
-            createdDay: DayKey(date: createdAt, calendar: calendar),
+            createdDay: appDay.day(containing: createdAt),
             streakGap: streakGap,
             fullAt: fullAt,
             heatMax: heatMax,
@@ -140,8 +142,8 @@ final class TaskItem {
     }
 
     /// Rules and counts together.
-    func history(calendar: Calendar) -> TaskHistory {
-        TaskHistory(id: id, name: name, rules: rules(calendar: calendar), counts: dayCounts)
+    func history(in appDay: AppDay) -> TaskHistory {
+        TaskHistory(id: id, name: name, rules: rules(in: appDay), counts: dayCounts)
     }
 
     /// The preferred slots as values, in index order.

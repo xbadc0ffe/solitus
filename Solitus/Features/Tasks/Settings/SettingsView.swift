@@ -69,6 +69,9 @@ private struct SettingsContent: View {
             }
         }
         .onChange(of: settings.weekStart) { saveAndReschedule() }
+        // The root view moves "now" to the new day start and rebuilds the
+        // reminders (DESIGN.md 8.4).
+        .onChange(of: settings.dayStartMinutes) { save() }
         .onChange(of: settings.effectsEnabled) { save() }
         .onChange(of: settings.glassTintHex) { save() }
         .onChange(of: settings.streakEmphasis) { save() }
@@ -125,6 +128,18 @@ private struct SettingsContent: View {
                 }
             }
             SLNote("Changing this regroups the history of weekly tasks.")
+            SLStepper(
+                label: "Day starts at",
+                value: Binding(
+                    get: { DayStart(minutes: settings.dayStartMinutes).minutes },
+                    set: { settings.dayStartMinutes = DayStart(minutes: $0).minutes }
+                ),
+                range: 0...DayStart.latestMinutes,
+                step: DayStart.stepMinutes,
+                format: { DayStart(minutes: $0).title(calendar: clock.calendar) }
+            )
+            .accessibilityIdentifier("day-start")
+            SLNote("What you log before this time counts for the day before. Nothing already logged moves.")
         }
     }
 
@@ -165,7 +180,7 @@ private struct SettingsContent: View {
 
     private var data: some View {
         SLGroup("Data") {
-            let histories = tasks.map { $0.history(calendar: clock.calendar) }
+            let histories = tasks.map { $0.history(in: clock.appDay) }
             ShareLink(
                 item: CSVFile(text: CSVExporter.csv(for: histories)),
                 preview: SharePreview("Solitus export")

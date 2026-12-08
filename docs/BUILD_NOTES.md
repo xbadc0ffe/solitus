@@ -11,8 +11,8 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 186 tests in 19 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 27 tests (22 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
+| Unit tests | 213 tests in 22 suites, all pass (2026-12-08, schema version 2) |
+| UI tests | 28 tests (23 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -27,8 +27,11 @@ Verified by the UI tests, which drive the app in the simulator:
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
 - Erase data: erasing history shows the counts, ignores a tap and a 0.6-second press, erases on a full hold, and leaves the tasks with nothing logged; erasing everything leaves the empty states and keeps a changed setting; Back leaves without erasing.
 - A store that cannot be opened: with `-simulateStoreFailure` the app shows only the failure screen, with the version and Core Data's error.
+- The day start: launched at 1:30 AM on Saturday Nov 21 (`-fixedNow`) with a 4 AM day start, Track's header reads "Fri, Nov 20" and "1:30 AM", and a hold logs Walk. Moving "Day starts at" back to Midnight in Settings shows "Sat, Nov 21" with Walk at 0/1; moving it to 4:00 AM again shows Friday with Walk done.
 
-Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen's layout with the sample tasks, the year view of the heat calendar, the sheet, and the empty state.
+Verified by unit tests (`AppDayTests`, `DayStartTests`, `DayStartConsumerTests`): moments either side of midnight and of the day start; week, month and year boundaries; days in New York, London, Havana (midnight skipped and repeated) and Lord Howe Island (half-hour change) across each 2026 clock change, for day starts on and off the hour, with no day skipped, repeated or going back; logging, undo, a task's first day and erasing history after midnight; changing the setting with entries in place; card numbers, streaks, averages, heat and trend lines agreeing on the day; Track urgency and reminders for times before the day start.
+
+Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen's layout with the sample tasks, the year view of the heat calendar, the sheet, and the empty state. On the iPhone 17 only: Track at 1:30 AM with a 4 AM day start, Task details' heat calendar outlining Friday the 20th, and the "Day starts at" stepper in Settings.
 
 Verified on a device: 26.0.2 launches (26.0.1 crashed; see section 3).
 
@@ -43,7 +46,7 @@ xcodebuild test -scheme SolitusUITests -destination 'platform=iOS Simulator,name
 ship Solitus <version>
 ```
 
-- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 27 tests`, it can be stopped.
+- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 28 tests`, it can be stopped.
 - If a test run hangs at the start with "Simulator device failed to launch" on "Clone 1 of iPhone 17", stop it and add `-parallel-testing-enabled NO`.
 - The UI test target is Swift 5 without MainActor-by-default, because `XCTestCase` does not fit that mode. The app and the unit tests are Swift 6.
 
@@ -71,6 +74,7 @@ xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet add
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Medication -editSlot 1
 xcrun simctl launch booted com.badc0ffe.solitus -simulateStoreFailure
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -fixedNow 2026-11-21T01:30 -dayStartMinutes 240
 xcrun simctl io booted screenshot shot.png
 ```
 
@@ -93,6 +97,7 @@ xcrun simctl io booted screenshot shot.png
 - **The App Group container** has only been used in the simulator and by 26.0.2's launch on a device.
 - **Schema migration on a device.** The store is at schema version 2 (`TasksSchemaV2`, the live classes). `TasksSchemaV1` holds frozen nested copies of the classes as they were at 26.0.3 (commit 46bee56), and version 1 to 2 is a lightweight stage. On the iPhone 17 simulator (2026-12-08), a Release build of 46bee56 wrote a store with the sample tasks to the App Group container; the version 2 Release build installed over it migrated that store in place. Core Data logged a lightweight migration and success, and the store kept 10 tasks, 647 entries, 3 slots and the settings row, with every version 1 column of every row unchanged and the new fields at their defaults. `TasksMigrationTests` does the same with `SolitusTests/Fixtures/SolitusV1-26.0.3.store`, a store written by that build, and checks the frozen version 1 hashes against it. Not yet seen on a device.
 - **A store that cannot be opened.** Until 26.0.3, a store that failed to open was replaced without a word by a new, empty store in the app's own container (or in memory), so the app looked empty and new logs went to the other store. Now the error is logged (`log stream --predicate 'subsystem == "com.badc0ffe.solitus"'`) and the app shows only a screen saying the data could not be opened and nothing was deleted, with the error and version (DESIGN.md 14). Checked in the simulator with `-simulateStoreFailure`, and by `StoreOpeningTests` on a file that is not a database, which also checks the file is left byte for byte. Not seen on a device, and not tried with a real store from a newer schema. A store left in the app's own container by such a fallback in an earlier build is not read or merged.
+- **The day start on a device.** The rule and its users are unit tested, and the UI test drives the setting with a frozen clock. Not seen: the rollover happening by itself at the day start while the app is open (a frozen clock never gets there; the timer and the minute refresh are in place), a reminder for a time after midnight arriving on the next date, or a real clock change with the app open.
 - **Before a schema version 3.** Copy the version 2 classes into `TasksSchemaV2` as frozen nested types, add `TasksSchemaV3` and a stage, and add a fixture written by the last version 2 build.
 
 ## 5. Temporary things to remove before the public release
@@ -112,6 +117,9 @@ These are choices where DESIGN.md was silent or two readings were possible. They
 7. **The motion source `static` is spelled `.still` in code**, because `static` is a Swift keyword.
 8. **The sheet is drawn by the app, not the system**, so that it can leave the strip of screen visible and blur what is behind it.
 9. **The long press is a UIKit recogniser** (`SLHoldGesture`), so that it cannot stop a scroll view from scrolling.
+10. **The app's day lives in `AppDay` and comes from the clock.** `AppClock.today` is the app's day, `AppNow` carries today with the time on the clock and the day start, and Track order and reminders take an `AppNow`. The midnight-to-midnight date is `DayKey(calendarDayOf:in:)`, named so that using it by mistake shows.
+11. **Track's header shows the app's day**, since that is the day the cards track; the time beside it is the clock's.
+12. **A day start the clock skips begins the day as the clock jumps past it; one it repeats begins the day at the first.** `AppDay.start(of:)` works this out from the time zone's next transition rather than with `Calendar.nextDate`, which in testing jumped to the next day on Lord Howe Island's half-hour change and where midnight is skipped.
 
 ## 7. Open questions marked in code
 

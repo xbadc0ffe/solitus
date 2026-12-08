@@ -8,6 +8,11 @@ struct PriorityRankerTests {
     /// 11:17, the time in the Track mockup.
     private let now = 11 * 60 + 17
 
+    /// A time on the clock on a day that starts at midnight.
+    private func at(_ minutes: Int, on day: DayKey = today) -> AppNow {
+        AppNow(today: day, minutes: minutes, dayStart: .midnight)
+    }
+
     private func doRules(_ period: TaskPeriod = .daily, _ goalMode: GoalMode = .exactly, _ target: Int = 1) -> TaskRules {
         TaskRules(kind: .do, period: period, goalMode: goalMode, target: target, createdDay: nov(1))
     }
@@ -42,7 +47,7 @@ struct PriorityRankerTests {
 
     @Test func dailyTaskWithNoSlotsHasUrgencyOne() {
         let input = RankInput(rules: doRules())
-        #expect(isClose(ranker.urgency(for: input, today: today, minutesNow: now), 1))
+        #expect(isClose(ranker.urgency(for: input, now: at(now)), 1))
     }
 
     @Test func nextUnmetSlotIsTheOneAfterTheCount() {
@@ -50,31 +55,31 @@ struct PriorityRankerTests {
         // away, so "later today": 1 - (163 - 120) / 1320.
         let input = RankInput(rules: doRules(.daily, .exactly, 3), slots: medicationSlots, periodCount: 1)
         let expected = 1 - 43.0 / 1320.0
-        #expect(isClose(ranker.urgency(for: input, today: today, minutesNow: now), expected))
+        #expect(isClose(ranker.urgency(for: input, now: at(now)), expected))
     }
 
     @Test func slotWithinTwoHoursHasUrgencyTwo() {
         let input = RankInput(rules: doRules(.daily, .exactly, 3), slots: medicationSlots, periodCount: 1)
-        #expect(isClose(ranker.urgency(for: input, today: today, minutesNow: 12 * 60 + 30), 2))
-        #expect(isClose(ranker.urgency(for: input, today: today, minutesNow: 12 * 60), 2))
+        #expect(isClose(ranker.urgency(for: input, now: at(12 * 60 + 30)), 2))
+        #expect(isClose(ranker.urgency(for: input, now: at(12 * 60)), 2))
     }
 
     @Test func overdueSlotStartsAtThreeAndRises() {
         let input = RankInput(rules: doRules(.daily, .exactly, 3), slots: medicationSlots, periodCount: 1)
         // Exactly at the slot time counts as due.
-        #expect(isClose(ranker.urgency(for: input, today: today, minutesNow: 14 * 60), 3))
+        #expect(isClose(ranker.urgency(for: input, now: at(14 * 60)), 3))
         // One hour overdue: 3 + 60 / 1440.
-        #expect(isClose(ranker.urgency(for: input, today: today, minutesNow: 15 * 60), 3 + 60.0 / 1440.0))
+        #expect(isClose(ranker.urgency(for: input, now: at(15 * 60)), 3 + 60.0 / 1440.0))
 
         // Nothing done at 11:17: the 8:00 slot is 197 minutes overdue.
         let untouched = RankInput(rules: doRules(.daily, .exactly, 3), slots: medicationSlots, periodCount: 0)
-        #expect(isClose(ranker.urgency(for: untouched, today: today, minutesNow: now), 3 + 197.0 / 1440.0))
+        #expect(isClose(ranker.urgency(for: untouched, now: at(now)), 3 + 197.0 / 1440.0))
     }
 
     @Test func laterSlotRisesAsItApproaches() {
         let input = RankInput(rules: doRules(.daily, .exactly, 3), slots: medicationSlots, periodCount: 2)
-        let morning = ranker.urgency(for: input, today: today, minutesNow: 9 * 60)
-        let afternoon = ranker.urgency(for: input, today: today, minutesNow: 16 * 60)
+        let morning = ranker.urgency(for: input, now: at(9 * 60))
+        let afternoon = ranker.urgency(for: input, now: at(16 * 60))
         #expect(morning > 0)
         #expect(afternoon > morning)
         #expect(afternoon < 1)
@@ -85,10 +90,10 @@ struct PriorityRankerTests {
     @Test func weeklyTaskBehindOrDueToday() {
         // Friday: two days left in the week (Fri, Sat).
         let behind = RankInput(rules: doRules(.weekly, .exactly, 4), periodCount: 1)
-        #expect(isClose(ranker.urgency(for: behind, today: today, minutesNow: now), 4))
+        #expect(isClose(ranker.urgency(for: behind, now: at(now)), 4))
 
         let mustAct = RankInput(rules: doRules(.weekly, .exactly, 4), periodCount: 2)
-        #expect(isClose(ranker.urgency(for: mustAct, today: today, minutesNow: now), 3))
+        #expect(isClose(ranker.urgency(for: mustAct, now: at(now)), 3))
     }
 
     @Test func weeklyTaskOnAPreferredDay() {
@@ -96,24 +101,24 @@ struct PriorityRankerTests {
         let tuesday = [SlotRule(index: 0, weekday: 3)]
         let onDay = RankInput(rules: doRules(.weekly, .exactly, 4), slots: friday, periodCount: 3)
         let offDay = RankInput(rules: doRules(.weekly, .exactly, 4), slots: tuesday, periodCount: 3)
-        #expect(isClose(ranker.urgency(for: onDay, today: today, minutesNow: now), 2.5))
+        #expect(isClose(ranker.urgency(for: onDay, now: at(now)), 2.5))
         // Otherwise remaining / days left = 1 / 2.
-        #expect(isClose(ranker.urgency(for: offDay, today: today, minutesNow: now), 0.5))
+        #expect(isClose(ranker.urgency(for: offDay, now: at(now)), 0.5))
     }
 
     @Test func monthlyTaskUsesDaysLeftInTheMonth() {
         // Nov 20: eleven days left (20 to 30). One remaining: 1 / 11.
         let relaxed = RankInput(rules: doRules(.monthly, .exactly, 1), periodCount: 0)
-        #expect(isClose(ranker.urgency(for: relaxed, today: today, minutesNow: now), 1.0 / 11.0))
+        #expect(isClose(ranker.urgency(for: relaxed, now: at(now)), 1.0 / 11.0))
 
         // On the last day it must be done today.
-        #expect(isClose(ranker.urgency(for: relaxed, today: nov(30), minutesNow: now), 3))
+        #expect(isClose(ranker.urgency(for: relaxed, now: at(now, on: nov(30))), 3))
 
         // A preferred day of 31 is clamped to Nov 30.
         let clamped = RankInput(rules: doRules(.monthly, .exactly, 2), slots: [SlotRule(index: 0, dayOfMonth: 31)], periodCount: 1)
-        #expect(isClose(ranker.urgency(for: clamped, today: nov(29), minutesNow: now), 0.5))
+        #expect(isClose(ranker.urgency(for: clamped, now: at(now, on: nov(29))), 0.5))
         let twoLeft = RankInput(rules: doRules(.monthly, .exactly, 3), slots: [SlotRule(index: 0, dayOfMonth: 20)], periodCount: 1)
-        #expect(isClose(ranker.urgency(for: twoLeft, today: today, minutesNow: now), 2.5))
+        #expect(isClose(ranker.urgency(for: twoLeft, now: at(now)), 2.5))
     }
 
     // MARK: Streak boost
@@ -121,11 +126,11 @@ struct PriorityRankerTests {
     @Test func streakAtRiskAddsHalfAPoint() {
         let short = RankInput(rules: doRules(), currentStreak: 2)
         let long = RankInput(rules: doRules(), currentStreak: 3)
-        #expect(isClose(ranker.urgency(for: short, today: today, minutesNow: now), 1))
-        #expect(isClose(ranker.urgency(for: long, today: today, minutesNow: now), 1.5))
+        #expect(isClose(ranker.urgency(for: short, now: at(now)), 1))
+        #expect(isClose(ranker.urgency(for: long, now: at(now)), 1.5))
 
         let noBoost = PriorityRanker(streakPriorityBoost: false)
-        #expect(isClose(noBoost.urgency(for: long, today: today, minutesNow: now), 1))
+        #expect(isClose(noBoost.urgency(for: long, now: at(now)), 1))
     }
 
     // MARK: Whole order
@@ -144,8 +149,7 @@ struct PriorityRankerTests {
         // Shuffled input; the result must not depend on input order.
         let ranked = ranker.rank(
             [stretch, tobacco, notes, journalLogged, read, walk, gym, medication, drinks],
-            today: today,
-            minutesNow: now
+            now: at(now)
         )
 
         #expect(ranked.map { $0.id } == [
@@ -165,7 +169,7 @@ struct PriorityRankerTests {
     @Test func tiesFallBackToSortOrder() {
         let second = RankInput(rules: doRules(), sortOrder: 2)
         let first = RankInput(rules: doRules(), sortOrder: 1)
-        let ranked = ranker.rank([second, first], today: today, minutesNow: now)
+        let ranked = ranker.rank([second, first], now: at(now))
         #expect(ranked.map { $0.id } == [first.id, second.id])
     }
 }

@@ -175,7 +175,7 @@ struct TaskDraftStoreTests {
         let task = draft.insert(into: fixture.context, now: clock.now)
         try fixture.context.save()
 
-        var edited = TaskDraft(task: task, calendar: clock.calendar)
+        var edited = TaskDraft(task: task, appDay: clock.appDay)
         #expect(edited.slotRules.count == 2)
         edited.setKind(.avoid)
         edited.streakGap = 2
@@ -200,7 +200,7 @@ struct TaskDraftStoreTests {
         task.slots.append(slot)
         try fixture.context.save()
 
-        var edited = TaskDraft(task: task, calendar: clock.calendar)
+        var edited = TaskDraft(task: task, appDay: clock.appDay)
         edited.name = "Budget"
         edited.apply(to: task, context: fixture.context)
         try fixture.context.save()

@@ -8,6 +8,11 @@ struct ReminderPlannerTests {
     /// 11:17, the time in the Track mockup.
     private let now = 11 * 60 + 17
 
+    /// A time on the clock on a day that starts at midnight.
+    private func at(_ minutes: Int, on day: DayKey = today) -> AppNow {
+        AppNow(today: day, minutes: minutes, dayStart: .midnight)
+    }
+
     private func medication(count: Int = 1, enabled: Bool = true) -> ReminderInput {
         ReminderInput(
             name: "Medication",
@@ -25,7 +30,7 @@ struct ReminderPlannerTests {
     @Test func dailyTaskRemindsAtEachRemainingSlot() {
         // One of three done at 11:17. Today: 14:00 and 21:00. The next six
         // days: all three slots each.
-        let plan = planner.plan(for: medication(), today: today, minutesNow: now)
+        let plan = planner.plan(for: medication(), now: at(now))
         #expect(plan.count == 2 + 6 * 3)
 
         let todays = plan.filter { $0.day == today }
@@ -39,35 +44,35 @@ struct ReminderPlannerTests {
 
     @Test func finishedRepetitionsAndPastTimesAreSkipped() {
         // Nothing done, but 8:00 has already passed.
-        let untouched = planner.plan(for: medication(count: 0), today: today, minutesNow: now)
+        let untouched = planner.plan(for: medication(count: 0), now: at(now))
         #expect(untouched.filter { $0.day == today }.map { $0.slotIndex } == [1, 2])
 
         // All three done: nothing more today.
-        let done = planner.plan(for: medication(count: 3), today: today, minutesNow: now)
+        let done = planner.plan(for: medication(count: 3), now: at(now))
         #expect(done.filter { $0.day == today }.isEmpty)
         #expect(done.count == 6 * 3)
 
         // Two done before 14:00: only the 21:00 slot remains today.
-        let two = planner.plan(for: medication(count: 2), today: today, minutesNow: now)
+        let two = planner.plan(for: medication(count: 2), now: at(now))
         #expect(two.filter { $0.day == today }.map { $0.slotIndex } == [2])
     }
 
     @Test func nothingIsPlannedWhenRemindersAreOffOrNotAllowed() {
-        #expect(planner.plan(for: medication(enabled: false), today: today, minutesNow: now).isEmpty)
+        #expect(planner.plan(for: medication(enabled: false), now: at(now)).isEmpty)
 
         let avoid = ReminderInput(
             name: "Drinks",
             rules: TaskRules(kind: .avoid, goalMode: .atMost, target: 0, createdDay: nov(1)),
             slots: [SlotRule(index: 0, minutes: 600)]
         )
-        #expect(planner.plan(for: avoid, today: today, minutesNow: now).isEmpty)
+        #expect(planner.plan(for: avoid, now: at(now)).isEmpty)
 
         let noLimit = ReminderInput(
             name: "Journal",
             rules: TaskRules(goalMode: .noLimit, createdDay: nov(1)),
             slots: [SlotRule(index: 0, minutes: 600)]
         )
-        #expect(planner.plan(for: noLimit, today: today, minutesNow: now).isEmpty)
+        #expect(planner.plan(for: noLimit, now: at(now)).isEmpty)
 
         // Targets above four have no slots.
         let water = ReminderInput(
@@ -75,12 +80,12 @@ struct ReminderPlannerTests {
             rules: TaskRules(goalMode: .atLeast, target: 8, createdDay: nov(1)),
             slots: [SlotRule(index: 0, minutes: 600)]
         )
-        #expect(planner.plan(for: water, today: today, minutesNow: now).isEmpty)
+        #expect(planner.plan(for: water, now: at(now)).isEmpty)
 
         var archivedRules = TaskRules(goalMode: .exactly, target: 1, createdDay: nov(1))
         archivedRules.isArchived = true
         let archived = ReminderInput(name: "Old", rules: archivedRules, slots: [SlotRule(index: 0, minutes: 600)])
-        #expect(planner.plan(for: archived, today: today, minutesNow: now).isEmpty)
+        #expect(planner.plan(for: archived, now: at(now)).isEmpty)
     }
 
     @Test func weeklyTaskRemindsOnPreferredDaysAtNine() {
@@ -91,7 +96,7 @@ struct ReminderPlannerTests {
             rules: TaskRules(period: .weekly, goalMode: .exactly, target: 2, createdDay: nov(1)),
             slots: [SlotRule(index: 0, weekday: 2), SlotRule(index: 1, weekday: 5)]
         )
-        let plan = planner.plan(for: gym, today: today, minutesNow: now)
+        let plan = planner.plan(for: gym, now: at(now))
         #expect(plan.map { $0.day } == [nov(23), nov(26), nov(30), day(2026, 12, 3)])
         #expect(plan.allSatisfy { $0.minutes == 9 * 60 })
     }
@@ -103,18 +108,18 @@ struct ReminderPlannerTests {
 
         // Monday 08:00, nothing done: today's 9:00 reminder is planned.
         let fresh = ReminderInput(name: "Gym", rules: rules, slots: slots)
-        let early = planner.plan(for: fresh, today: monday, minutesNow: 8 * 60)
+        let early = planner.plan(for: fresh, now: at(8 * 60, on: monday))
         #expect(early.first?.day == monday)
         #expect(early.first?.slotIndex == 0)
 
         // Monday 10:00: 9:00 has passed, so the first is Thursday.
-        let late = planner.plan(for: fresh, today: monday, minutesNow: 10 * 60)
+        let late = planner.plan(for: fresh, now: at(10 * 60, on: monday))
         #expect(late.first?.day == nov(19))
 
         // One already done this week (on Sunday): the first repetition is
         // finished, so Monday is skipped but Thursday stays.
         let oneDone = ReminderInput(name: "Gym", rules: rules, slots: slots, counts: [nov(15): 1])
-        let partial = planner.plan(for: oneDone, today: monday, minutesNow: 8 * 60)
+        let partial = planner.plan(for: oneDone, now: at(8 * 60, on: monday))
         #expect(partial.first?.day == nov(19))
         #expect(partial.first?.slotIndex == 1)
         // Next week starts fresh.
@@ -128,14 +133,14 @@ struct ReminderPlannerTests {
             slots: [SlotRule(index: 0, dayOfMonth: 31)]
         )
         // Planned 35 days ahead: Nov 30 (clamped). Dec 31 is out of range.
-        let plan = planner.plan(for: budget, today: today, minutesNow: now)
+        let plan = planner.plan(for: budget, now: at(now))
         #expect(plan.map { $0.day } == [nov(30)])
         #expect(plan.first?.minutes == 9 * 60)
 
         // Already done this month: nothing until next month.
         var done = budget
         done.counts = [nov(3): 1]
-        #expect(planner.plan(for: done, today: today, minutesNow: now).isEmpty)
+        #expect(planner.plan(for: done, now: at(now)).isEmpty)
     }
 
     @Test func combinedPlanIsSortedAndCapped() {
@@ -143,7 +148,7 @@ struct ReminderPlannerTests {
         for _ in 0..<30 {
             inputs.append(medication(count: 0))
         }
-        let plan = planner.plan(inputs, today: today, minutesNow: now)
+        let plan = planner.plan(inputs, now: at(now))
         #expect(plan.count == ReminderPlanner.maxPending)
         // Soonest first.
         #expect(plan.first?.day == today)
@@ -157,8 +162,8 @@ struct ReminderPlannerTests {
 
     @Test func identifiersAreStableAndUnique() {
         let input = medication()
-        let first = planner.plan(for: input, today: today, minutesNow: now)
-        let second = planner.plan(for: input, today: today, minutesNow: now)
+        let first = planner.plan(for: input, now: at(now))
+        let second = planner.plan(for: input, now: at(now))
         #expect(first.map { $0.identifier } == second.map { $0.identifier })
         #expect(Set(first.map { $0.identifier }).count == first.count)
     }

@@ -34,8 +34,12 @@ nonisolated struct PlannedReminder: Hashable, Sendable {
     let identifier: String
     let taskID: UUID
     let taskName: String
+    /// The app's day the repetition belongs to.
     let day: DayKey
-    /// Minutes after local midnight.
+    /// The date on the clock when it fires: `day`, or the next date for a
+    /// time before the day start (1:00 AM in Friday's day fires on Saturday).
+    let calendarDay: DayKey
+    /// The time on the clock, in minutes after midnight.
     let minutes: Int
     let slotIndex: Int
 }
@@ -51,7 +55,13 @@ nonisolated struct PlannedReminder: Hashable, Sendable {
 ///
 /// A repetition is "done" when the period's count is above the slot's index.
 /// Future periods are planned as if nothing is logged; the plan is rebuilt
-/// whenever a task is saved, an entry changes or the app comes forward.
+/// whenever a task is saved, an entry changes, the day rolls over or the app
+/// comes forward.
+///
+/// Days are the app's days (DESIGN.md 6.1). A daily time between midnight
+/// and the day start belongs to the end of the day: with a 4 AM start, a
+/// 1:00 AM slot of Friday fires at 1:00 AM on Saturday's date, and only if
+/// Friday's repetition is not yet done.
 nonisolated struct ReminderPlanner: Sendable {
     // OPEN: 12.8 weekly and monthly reminders fire at 9:00 AM.
     static let longPeriodReminderMinutes = 9 * 60
@@ -70,20 +80,21 @@ nonisolated struct ReminderPlanner: Sendable {
 
     /// Every reminder that should be pending, soonest first, capped at
     /// `maxPending`.
-    func plan(_ inputs: [ReminderInput], today: DayKey, minutesNow: Int) -> [PlannedReminder] {
+    func plan(_ inputs: [ReminderInput], now: AppNow) -> [PlannedReminder] {
         var all: [PlannedReminder] = []
         for input in inputs {
-            all.append(contentsOf: plan(for: input, today: today, minutesNow: minutesNow))
+            all.append(contentsOf: plan(for: input, now: now))
         }
         let sorted = all.sorted { a, b in
-            if a.day != b.day { return a.day < b.day }
+            if a.calendarDay != b.calendarDay { return a.calendarDay < b.calendarDay }
             if a.minutes != b.minutes { return a.minutes < b.minutes }
             return a.identifier < b.identifier
         }
         return Array(sorted.prefix(ReminderPlanner.maxPending))
     }
 
-    func plan(for input: ReminderInput, today: DayKey, minutesNow: Int) -> [PlannedReminder] {
+    func plan(for input: ReminderInput, now: AppNow) -> [PlannedReminder] {
+        let today = now.today
         let rules = input.rules
         guard input.remindersEnabled, !rules.isArchived, rules.allowedSlotCount > 0 else { return [] }
 
@@ -115,13 +126,15 @@ nonisolated struct ReminderPlanner: Sendable {
                 } else {
                     minutes = ReminderPlanner.longPeriodReminderMinutes
                 }
-                // Skip times that have already passed today.
-                if offset == 0 && minutes <= minutesNow { continue }
+                // Skip times that have already passed today, measured from
+                // the day start.
+                if offset == 0 && now.dayStart.minutesIntoDay(minutes) <= now.minutesIntoDay { continue }
                 planned.append(PlannedReminder(
                     identifier: "\(input.id.uuidString)|\(day.string)|\(slot.index)",
                     taskID: input.id,
                     taskName: input.name,
                     day: day,
+                    calendarDay: now.dayStart.calendarDay(ofClockMinutes: minutes, in: day),
                     minutes: minutes,
                     slotIndex: slot.index
                 ))
@@ -155,10 +168,12 @@ struct ReminderScheduler {
             content.body = "Still to do."
             content.sound = .default
 
+            // The date on the clock, which for a time before the day start
+            // is the date after the reminder's own day.
             var components = DateComponents()
-            components.year = reminder.day.year
-            components.month = reminder.day.month
-            components.day = reminder.day.day
+            components.year = reminder.calendarDay.year
+            components.month = reminder.calendarDay.month
+            components.day = reminder.calendarDay.day
             components.hour = reminder.minutes / 60
             components.minute = reminder.minutes % 60
 

@@ -64,7 +64,7 @@ struct ModelTests {
         task.fullAt = 0.7
         task.heatMax = 6
 
-        let rules = task.rules(calendar: clock.calendar)
+        let rules = task.rules(in: clock.appDay)
         #expect(rules.kind == .do)
         #expect(rules.period == .weekly)
         #expect(rules.goalMode == .atLeast)
@@ -147,7 +147,7 @@ struct ModelTests {
     @Test func snapshotsCarryTheVersion2Fields() throws {
         let fixture = try StoreFixture()
         let task = try fixture.makeTask(period: .monthly)
-        let rulesBefore = task.rules(calendar: clock.calendar)
+        let rulesBefore = task.rules(in: clock.appDay)
         #expect(!rulesBefore.isPriority)
         #expect(!rulesBefore.tracksValue)
 
@@ -157,7 +157,7 @@ struct ModelTests {
         fixture.context.insert(slot)
         task.slots.append(slot)
 
-        let rules = task.rules(calendar: clock.calendar)
+        let rules = task.rules(in: clock.appDay)
         #expect(rules.isPriority)
         #expect(rules.tracksValue)
         #expect(task.slotRules == [SlotRule(index: 0, weekday: 6, ordinal: -1)])
@@ -336,7 +336,7 @@ struct ModelTests {
 
         // History starts 120 days back and never has two rows for one day.
         for task in tasks {
-            #expect(task.rules(calendar: clock.calendar).createdDay == today.adding(-SampleData.historyDays))
+            #expect(task.rules(in: clock.appDay).createdDay == today.adding(-SampleData.historyDays))
             #expect(Set(task.entries.map { $0.dayKey }).count == task.entries.count)
         }
     }

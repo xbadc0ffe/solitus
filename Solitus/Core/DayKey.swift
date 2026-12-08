@@ -8,9 +8,11 @@ import Foundation
 /// 1970-01-01, which makes adding days, comparing and finding the weekday
 /// plain integer maths with no `Calendar` and nothing that can fail.
 ///
-/// A `Calendar` is only needed at the two edges: turning "now" into a
-/// `DayKey` (`init(date:calendar:)`) and turning a `DayKey` back into a
-/// `Date` for a notification or a label (`date(in:hour:minute:)`).
+/// A `Calendar` is only needed at the two edges: turning a moment into a
+/// `DayKey` and turning a `DayKey` back into a `Date` for a label
+/// (`date(in:hour:minute:)`). Which day a moment belongs to is decided by
+/// `AppDay` (`AppDay.day(containing:)`, or `AppClock.today`), because the
+/// app's day starts at the day start, not at midnight.
 nonisolated struct DayKey: Hashable, Comparable, Sendable, CustomStringConvertible {
     /// Days since 1970-01-01. Negative for earlier days.
     let ordinal: Int
@@ -39,9 +41,13 @@ nonisolated struct DayKey: Hashable, Comparable, Sendable, CustomStringConvertib
         self.init(year: year, month: month, day: day)
     }
 
-    /// The local day that `date` falls on in `calendar`'s time zone. Pass a
-    /// Gregorian calendar (the app's clocks always do).
-    init(date: Date, calendar: Calendar) {
+    /// The date on the clock at `date`, midnight to midnight, in `calendar`'s
+    /// time zone. Pass a Gregorian calendar (the app's clocks always do).
+    ///
+    /// This is not the app's day. With a 4 AM day start, 1:30 AM on Saturday
+    /// is dated Saturday here but belongs to Friday. To file a moment under
+    /// a day, use `AppDay.day(containing:)` or `AppClock.today`.
+    init(calendarDayOf date: Date, in calendar: Calendar) {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         self.init(year: parts.year ?? 1970, month: parts.month ?? 1, day: parts.day ?? 1)
     }
@@ -82,8 +88,9 @@ nonisolated struct DayKey: Hashable, Comparable, Sendable, CustomStringConvertib
         lhs.ordinal < rhs.ordinal
     }
 
-    /// A `Date` on this day at the given local time, or nil if the calendar
-    /// cannot produce one.
+    /// A `Date` on this date at the given time on the clock, or nil if the
+    /// calendar cannot produce one. For labels and clock times; the moment a
+    /// day begins is `AppDay.start(of:)`.
     func date(in calendar: Calendar, hour: Int = 12, minute: Int = 0) -> Date? {
         let parts = DayKey.civil(fromOrdinal: ordinal)
         var components = DateComponents()

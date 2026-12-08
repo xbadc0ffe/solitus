@@ -460,6 +460,57 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.staticTexts["No tasks yet"].waitForExistence(timeout: 5))
     }
 
+    // MARK: The day start
+
+    /// Moves the "Day starts at" stepper in Settings by whole hours.
+    private func moveDayStart(_ button: String, times: Int, to value: String) {
+        openTab("Settings")
+        let stepper = app.descendants(matching: .any).matching(identifier: "day-start").firstMatch
+        XCTAssertTrue(stepper.waitForExistence(timeout: 5), "no Day starts at")
+        let control = stepper.buttons[button]
+        for _ in 0..<6 where !control.isHittable {
+            app.swipeUp()
+        }
+        for _ in 0..<times {
+            control.tap()
+        }
+        let predicate = NSPredicate(format: "value CONTAINS %@", value)
+        let shown = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: stepper)], timeout: 5)
+        XCTAssertEqual(shown, .completed, "Day starts at shows \(String(describing: stepper.value))")
+    }
+
+    /// At 1:30 AM on Saturday Nov 21 with a 4 AM day start it is still
+    /// Friday Nov 20: Track says so, and a hold logs to Friday. With the day
+    /// start moved to midnight it is Saturday, with nothing logged; moved
+    /// back to 4 AM, the hold is still on Friday. The setting moves no entry.
+    func testAfterMidnightTrackStaysOnThePreviousDayUntilTheDayStart() {
+        app.terminate()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-fixedNow", "2026-11-21T01:30", "-dayStartMinutes", "240"]
+        app.launch()
+
+        let date = app.staticTexts["track-date"]
+        XCTAssertTrue(date.waitForExistence(timeout: 10), "no date on Track")
+        XCTAssertTrue(waitForLabel(date, containing: "Fri, Nov 20"), date.label)
+        let time = app.staticTexts["track-time"]
+        XCTAssertTrue(time.label.contains("1:30") && time.label.contains("AM"), time.label)
+
+        let walk = card("Walk")
+        XCTAssertTrue(walk.waitForExistence(timeout: 5))
+        XCTAssertTrue(walk.label.contains("0/1"), walk.label)
+        walk.press(forDuration: 1.0)
+        XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
+
+        moveDayStart("Less", times: 4, to: "Midnight")
+        openTab("Track")
+        XCTAssertTrue(waitForLabel(date, containing: "Sat, Nov 21"), date.label)
+        XCTAssertTrue(waitForLabel(card("Walk"), containing: "0/1"), card("Walk").label)
+
+        moveDayStart("More", times: 4, to: "4:00")
+        openTab("Track")
+        XCTAssertTrue(waitForLabel(date, containing: "Fri, Nov 20"), date.label)
+        XCTAssertTrue(waitForLabel(card("Walk"), containing: "Done"), card("Walk").label)
+    }
+
     func testSettingsShowsItsGroupsAndTheSwitchesTurn() {
         openTab("Settings")
         let toggle = app.buttons["Emphasise streaks"].firstMatch

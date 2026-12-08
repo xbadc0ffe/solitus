@@ -56,7 +56,7 @@ enum SampleData {
 
     /// Installs the sample tasks if the launch argument is present and no
     /// task exists yet.
-    static func installIfRequested(context: ModelContext, clock: any AppClock = SystemClock()) {
+    static func installIfRequested(context: ModelContext, clock: any AppClock) {
         guard ProcessInfo.processInfo.arguments.contains(launchArgument) else { return }
         let existing = (try? context.fetchCount(FetchDescriptor<TaskItem>())) ?? 0
         guard existing == 0 else { return }
@@ -67,7 +67,7 @@ enum SampleData {
     static func install(context: ModelContext, clock: any AppClock) {
         let today = clock.today
         let firstDay = today.adding(-historyDays)
-        let createdAt = firstDay.date(in: clock.calendar) ?? clock.now
+        let createdAt = clock.appDay.start(of: firstDay)
         var generator = Generator(state: 20_261_120)
 
         for (order, seed) in seeds.enumerated() {

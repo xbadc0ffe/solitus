@@ -73,12 +73,17 @@ struct TrackView: View {
     }
 
     /// The date at top left and the live time at top right. No title.
+    ///
+    /// The date is the app's day, the day the cards track: with a 4 AM day
+    /// start, at 1:30 AM on Saturday it still says Friday, beside "1:30 AM".
     private var header: some View {
-        TimelineView(.everyMinute) { timeline in
+        TimelineView(.everyMinute) { _ in
             HStack {
-                Text(timeline.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                Text(TrackView.dateText(now.today, calendar: clock.calendar))
+                    .accessibilityIdentifier("track-date")
                 Spacer()
-                Text(timeline.date.formatted(date: .omitted, time: .shortened))
+                Text(clock.now.formatted(date: .omitted, time: .shortened))
+                    .accessibilityIdentifier("track-time")
             }
             .font(theme.font(.header))
             .foregroundStyle(theme.palette.textPrimary)
@@ -87,16 +92,22 @@ struct TrackView: View {
         }
     }
 
+    /// "Fri, Nov 20".
+    private static func dateText(_ day: DayKey, calendar: Calendar) -> String {
+        guard let date = day.date(in: calendar, hour: 12) else { return day.string }
+        return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
     /// The cards in Track order (DESIGN.md 6.9).
     private func orderedItems(settings: AppSettings?) -> [Item] {
         let calc = TaskCalc(weekStart: settings?.weekStart ?? 1)
         let ranker = PriorityRanker(scores: calc.scores, streakPriorityBoost: settings?.streakPriorityBoost ?? true)
-        let calendar = clock.calendar
+        let appDay = clock.appDay
 
         var byID: [UUID: Item] = [:]
         var inputs: [RankInput] = []
         for task in tasks {
-            let history = task.history(calendar: calendar)
+            let history = task.history(in: appDay)
             let snapshot = calc.snapshot(history, today: now.today)
             byID[task.id] = Item(task: task, rules: history.rules, snapshot: snapshot)
             inputs.append(RankInput(
@@ -110,7 +121,7 @@ struct TrackView: View {
             ))
         }
         return ranker
-            .rank(inputs, today: now.today, minutesNow: now.minutes)
+            .rank(inputs, now: now)
             .compactMap { byID[$0.id] }
     }
 }

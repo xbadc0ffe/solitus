@@ -78,9 +78,11 @@ Services are plain types with no SwiftUI imports, so every rule in section 6 can
 Solitus/
   App/                SolitusApp, RootView, AppSection, ModelContainerFactory,
                       StoreFailureView (shown instead of the app when the store cannot be opened), AppVersion,
-                      AppNow (today and the minute, in the environment), AppRouter (the open sheet),
+                      AppNow (the clock and "now" in the environment), AppRouter (the open sheet),
                       DebugLaunch (launch arguments for checking screens; debug builds only)
-  Core/               DayKey.swift, PeriodCalculator.swift, AppSettings.swift, Clock.swift (AppClock)
+  Core/               DayKey.swift, PeriodCalculator.swift, AppSettings.swift,
+                      AppDay.swift (DayStart and AppDay: the app's day, 6.1),
+                      Clock.swift (AppClock, and AppNow: today, the time and the day start)
   DesignSystem/
     Theme/            SLTheme.swift, SLPalette.swift, SLTypography.swift, SLMetrics.swift
     Surface/          SLSurface.swift, SLSurfaceStyle.swift, FlatSurface.swift
@@ -182,13 +184,13 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 
 ### 5.2 `Entry`
 
-One row per task per calendar day on which something was logged.
+One row per task per day on which something was logged.
 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | UUID | |
 | `task` | TaskItem | |
-| `dayKey` | String | `yyyy-MM-dd` in the device's local calendar at the time of logging. A string, not a `Date`, so that time zone changes never move an entry to another day. |
+| `dayKey` | String | `yyyy-MM-dd`: the app's day (6.1) at the time of logging, in the device's local time. With a 4 AM day start, a hold at 1:30 AM on Saturday is keyed to Friday. A string, not a `Date`, so that time zone changes and changes to the day start never move an entry to another day. |
 | `count` | Int | Running total for that day |
 | `updatedAt` | Date | |
 | `value` | Double? | *v2.* Value tasks: the value recorded for that day. The latest one wins. |
@@ -204,7 +206,7 @@ A preferred time or day for one of a task's repetitions. A suggestion used for o
 | `id` | UUID | |
 | `task` | TaskItem | |
 | `index` | Int | 0-based position |
-| `minutes` | Int? | Daily tasks: minutes after midnight |
+| `minutes` | Int? | Daily tasks: the time on the clock, in minutes after midnight. A time before the day start belongs to the end of the day (6.1): with a 4 AM start, 1:00 AM is late at night. |
 | `weekday` | Int? | Weekly tasks: 1 (Sunday) to 7. Also used by a monthly slot with an `ordinal`. |
 | `dayOfMonth` | Int? | Monthly tasks: 1 to 31, clamped to the month's length |
 | `ordinal` | Int? | *v2.* Monthly tasks, with `weekday`: 1 to 4, or -1 for the last ("the first Friday", "the last Thursday") |
@@ -228,7 +230,7 @@ A single stored record.
 | `streakPriorityBoost` | true |
 | `trendGroupSize` | 5 |
 | `notificationsRequested` | false |
-| `dayStartMinutes` (*v2*; when a new day begins, in minutes after midnight) | 0, midnight |
+| `dayStartMinutes` (*v2*; when a new day begins, in minutes after midnight; 6.1) | 0, midnight. Settings offers whole hours from midnight to 6 AM (7.8); `DayStart` clamps anything else into that range. |
 
 ### 5.5 `LogEvent` (v2)
 
@@ -238,8 +240,8 @@ One row per log action: a single hold, tap or direct entry. `Entry` keeps the da
 |---|---|---|
 | `id` | UUID | |
 | `task` | TaskItem? | |
-| `dayKey` | String | `yyyy-MM-dd`, the same day key as the entry it counts towards |
-| `timestamp` | Date | When the action happened |
+| `dayKey` | String | `yyyy-MM-dd`, the same day key (the app's day, 6.1) as the entry it counts towards |
+| `timestamp` | Date | When the action happened, in real time. At 1:30 AM with a 4 AM day start, the timestamp is Saturday 1:30 and the day key Friday. |
 | `amount` | Int | How much it added to the day's count. Default 1. |
 | `value` | Double? | Value tasks: the number recorded with the action |
 
@@ -258,15 +260,25 @@ A user-made group of tasks. Named `TaskCategory` because the Objective-C runtime
 
 ## 6. Rules and calculations
 
-Each rule below is a service with unit tests. "Today" always comes from an injectable clock (`AppClock` in `Core/Clock.swift`; the name avoids Swift's own `Clock` protocol), never from `Date()` directly.
+Each rule below is a service with unit tests. "Today" always comes from an injectable clock (`AppClock` in `Core/Clock.swift`; the name avoids Swift's own `Clock` protocol), never from `Date()` directly. The clock's `today` is the app's day (6.1), not the calendar date.
 
-The calculation services do not read the SwiftData models. They work on plain values (`TaskRules`, `SlotRule`, `TaskHistory`, and a `[DayKey: Int]` of counts) that `TaskItem` produces on request, so every rule can be tested without a model container.
+The calculation services do not read the SwiftData models. They work on plain values (`TaskRules`, `SlotRule`, `TaskHistory`, and a `[DayKey: Int]` of counts) that `TaskItem` produces on request, so every rule can be tested without a model container. The rules that need the time of day as well as the day (Track order, reminders) take an `AppNow`: today, the time on the clock and the day start, read from the clock together.
 
 ### 6.1 Periods
 
-- **Daily**: one local calendar day.
-- **Weekly**: seven days beginning on `weekStart`. Any weekday is allowed; the default is Sunday. Changing it regroups history, which is fine because entries are stored per day.
-- **Monthly**: one calendar month.
+**The app's day.** A day begins at the **day start** (`dayStartMinutes`, midnight by default; 5.4) and runs to the next date's day start. It is named by the date it begins on. A moment belongs to the day whose span contains it: with a 4 AM day start, 1:30 AM on Saturday belongs to Friday, Friday's daily tasks stay open until 4:00, and the app rolls over to Saturday at 4:00 (8.4).
+
+- `AppDay` (`Core/AppDay.swift`) is the one place that turns a moment into a day: `day(containing:)`, and `start(of:)` and `end(of:)` for when a day begins and ends in real time. The clock carries an `AppDay` and hands out `today` from it; a task's first day (`createdAt`) comes from it too. `DayKey(calendarDayOf:in:)` is the plain midnight-to-midnight date and is used only inside `AppDay`.
+- A time on the clock between midnight and the day start belongs to the end of the previous day. `DayStart.minutesIntoDay` measures clock times from the day start, so 1:00 AM comes after 11:00 PM (6.9, 10).
+- Clock changes: a day begins at the first moment its date's clock reads the day start or later. If the clock skips the day start (spring forward), the day begins as the clock jumps past it; if it repeats it (fall back), at the first of the two. Days follow each other with no gap, a moment's day never goes back, and a day can be 23 or 25 hours long, as a calendar day can.
+- Changing the day start never rewrites entries or logs. Day keys and timestamps stay as they were; only the day that later moments belong to changes.
+- With a midnight day start the app's day is the local calendar day, exactly as before the setting existed.
+
+Periods are made of the app's days:
+
+- **Daily**: one app day.
+- **Weekly**: seven days beginning on `weekStart`. Any weekday is allowed; the default is Sunday. Changing it regroups history, which is fine because entries are stored per day. With a 4 AM start, 1:00 AM on the first day of a week still belongs to the last day of the week before.
+- **Monthly**: the days dated in one calendar month. 1:00 AM on the 1st, with a 4 AM start, still belongs to the last day of the month before.
 
 A period's **count** is the sum of its entries' counts.
 
@@ -372,6 +384,8 @@ Urgency within group 2 is the sum of:
 | Weekly or monthly, otherwise | remaining divided by days left |
 | Streak at risk: current streak of 3 or more and the period unmet | +0.5, only if `streakPriorityBoost` is on |
 
+Times are measured from the day start (6.1), so a preferred time between midnight and the day start is late in the day: with a 4 AM start, at 8 PM a 1:00 AM slot is five hours ahead, and at 1:30 AM an 8:00 AM slot is 17.5 hours overdue, not 6.5 hours ahead. "Days left" and "today is a preferred day" count the app's days.
+
 Ties fall back to `sortOrder`. The order is recomputed when an entry changes, when the app comes to the foreground, and on a one-minute timer while Track is visible.
 
 ## 7. Screens
@@ -388,7 +402,7 @@ Mockups are in `design/mockups/` (reference only; see that folder's README). Siz
 
 The main screen. It answers one question: what is done, and what is left?
 
-- **Header**: the date at top left ("Fri, Nov 20") and the live time at top right. No title.
+- **Header**: the date at top left ("Fri, Nov 20") and the live time at top right. No title. The date is the app's day (6.1), the day the cards are tracking: with a 4 AM day start, at 1:30 AM on Saturday it reads "Fri, Nov 20" beside "1:30 AM".
 - **Grid**: two columns of cards, each 108 high, filling the column width. Column gap 12, row gap 16. Ordered by 6.9.
 - **Card contents**:
   - Title, top left, one line. 17 semibold, shrinking to a minimum of 12 to fit. Never wraps.
@@ -493,7 +507,7 @@ The management list.
 | Group | Controls |
 |---|---|
 | **Appearance** | Style (Flat now; 3D glass later). **Motion and effects** switch. Glass tint. Appearance (system, dark, light) once a light theme exists. |
-| **Tracking** | Week starts on (any weekday). |
+| **Tracking** | Week starts on (any weekday). **Day starts at**: a stepper in whole hours from Midnight to 6:00 AM, default Midnight (6.1), with the line "What you log before this time counts for the day before. Nothing already logged moves." |
 | **Streaks** | Emphasise streaks. Let streaks raise priority on Track. |
 | **Trends** | Tasks in the best and worst groups (default 5). |
 | **Notifications** | Status of the system permission, with a link to system Settings if denied. |
@@ -530,7 +544,14 @@ Undo is on Task details (7.3). Entering an arbitrary number in one go is not des
 
 ### 8.4 Day rollover
 
-When the local day changes while the app is open (or on returning to the foreground), every screen recomputes "today". Listen for the system's day-changed notification and scene-phase changes.
+When the app's day changes while the app is open (or on returning to the foreground), every screen recomputes "today". The app's day changes at the day start (6.1), which is midnight only by default, so the system's midnight day-changed notification is not enough on its own. The root view rolls over:
+
+- at the day start, by a timer set for the end of the current day (`AppDay.end(of:)`), restarted for each new day and day start;
+- on the minute timer that also moves the Track order and the header time;
+- when the app comes to the foreground, when the system's clock or time zone changes, and on the system's day-changed notification;
+- when the day start setting changes, at once.
+
+A new day also rebuilds the pending reminders.
 
 ## 9. Visual design
 
@@ -643,7 +664,8 @@ Text contrast must stay at 4.5:1 or better against whatever is behind it, includ
 
 - Daily task with timed slots: a notification at each slot's time, only if that repetition is not yet done.
 - Weekly and monthly tasks: a notification on the preferred day (the time of day is open question 12.8; default 9:00 AM), only if still needed.
-- Reminders are rescheduled whenever a task is saved, an entry changes, or the app comes to the foreground.
+- Days are the app's days (6.1). A slot between midnight and the day start belongs to the end of its day: with a 4 AM start, Friday's 1:00 AM slot fires at 1:00 AM on Saturday's date, and only if Friday's repetition is not yet done. A planned reminder carries both its day (`day`, for "still needed" and its identifier) and the date it fires on (`calendarDay`).
+- Reminders are rescheduled whenever a task is saved, an entry changes, the day rolls over or the day start changes, or the app comes to the foreground.
 
 **CSV export.** One row per entry: `task_name, kind, period, goal_mode, target, date, count`. Shared through the system share sheet.
 
@@ -743,6 +765,14 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - **Erase data** opens a sheet. Its first page suggests exporting a CSV (with the export button) and offers **Erase history** and **Erase everything**, each with a line saying how much it would delete; a choice with nothing to delete is disabled. Each opens a confirmation page: "This deletes" lists every kind of thing lost with its count ("10 tasks (2 archived)", "1555 logs over 121 days", "3 preferred times and days", categories and timed log records when there are any), "This keeps" lists what stays, and a line says it cannot be undone. Only holding **Hold to erase …** until its red fill crosses it erases (`SLHoldButton`, 1.5 seconds after the hold's 0.12-second rest, **v1 proposal**); a tap or an early lift does nothing but say "Keep holding until the button fills". VoiceOver activates it directly. A last page says what was erased.
 - Erase history deletes every `Entry` and `LogEvent` and keeps tasks, slots, categories and settings. It also sets each task's `createdAt` to the moment of erasing, so the tasks start again as if newly added; otherwise every erased day would count as missed in averages, streaks and heat. Erase everything deletes every `TaskItem`, `Slot`, `TaskCategory`, `Entry` and `LogEvent` and keeps `AppSettings`. The deleting is `DataEraser`; afterwards the pending reminders are rebuilt from what is left (none after erasing everything).
 - **Temporary:** while there are no tasks, a "Testing" group offers "Load sample tasks", which installs the ten mockup tasks with four months of invented history. It exists so TestFlight builds can be tried with data. Remove it before the public release.
+
+**The day start (6.1)**
+
+- "Day starts at" is an `SLStepper` under the week chips in Tracking: Midnight, then 1:00 AM to 6:00 AM in whole hours (`DayStart.latestMinutes` and `DayStart.stepMinutes`, named constants). The value is written in the device's time format; midnight reads "Midnight". The range stops at 6 AM so that the morning (the 8:00 default preferred time, the 9:00 weekly and monthly reminders) always falls early in the day it is dated; finer steps add nothing a whole hour does not.
+- `RootView` builds the clock from the setting (`SystemClock(dayStart:)`) and passes it, and `AppNow` from it, to every screen. `EntryStore`, `DataEraser` and `SampleData` take the clock with no default, so none of them can fall back to a midnight day without saying so.
+- A task's first day is the app's day of `createdAt`, so a task added at 1:30 AM with a 4 AM start begins on the day before and its first log counts. Erasing history at that hour starts the tasks again from the day before too. The sample tasks start at the day start 120 days back.
+- Task details' heat calendar outlines the app's day, and the 30/90-day cards, streaks, Trends and its graph end on it.
+- Debug builds take `-fixedNow 2026-11-21T01:30` (freeze the clock at that time on the device's clock) and `-dayStartMinutes 240` (set the day start at launch, before `-seedSampleData` fills in today).
 
 **System settings (9.5)**
 

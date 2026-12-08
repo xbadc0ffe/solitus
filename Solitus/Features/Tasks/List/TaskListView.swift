@@ -80,7 +80,7 @@ struct TaskListView: View {
                             .font(theme.font(.body))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
-                        Text(CardStatusFormatter.summary(rules: task.rules(calendar: clock.calendar)))
+                        Text(CardStatusFormatter.summary(rules: task.rules(in: clock.appDay)))
                             .font(theme.font(.secondary))
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(1)

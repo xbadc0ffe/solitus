@@ -83,11 +83,12 @@ nonisolated struct PriorityRanker: Sendable {
         self.streakPriorityBoost = streakPriorityBoost
     }
 
-    /// Sorts tasks for Track. `minutesNow` is minutes after local midnight.
-    func rank(_ inputs: [RankInput], today: DayKey, minutesNow: Int) -> [RankedTask] {
+    /// Sorts tasks for Track at `now`: the app's day and the time on the
+    /// clock.
+    func rank(_ inputs: [RankInput], now: AppNow) -> [RankedTask] {
         let keyed = inputs.map { input -> (task: RankedTask, sortOrder: Int, touched: Bool) in
             let group = self.group(for: input)
-            let urgency = group == .unmet ? self.urgency(for: input, today: today, minutesNow: minutesNow) : 0
+            let urgency = group == .unmet ? self.urgency(for: input, now: now) : 0
             return (RankedTask(id: input.id, group: group, urgency: urgency), input.sortOrder, input.periodCount > 0)
         }
         let sorted = keyed.sorted { a, b in
@@ -125,13 +126,13 @@ nonisolated struct PriorityRanker: Sendable {
 
     /// Urgency of an unmet Do task with a target: the sum of the components
     /// in the table in DESIGN.md 6.9.
-    func urgency(for input: RankInput, today: DayKey, minutesNow: Int) -> Double {
+    func urgency(for input: RankInput, now: AppNow) -> Double {
         var value: Double
         switch input.rules.period {
         case .daily:
-            value = dailyUrgency(for: input, minutesNow: minutesNow)
+            value = dailyUrgency(for: input, now: now)
         case .weekly, .monthly:
-            value = longPeriodUrgency(for: input, today: today)
+            value = longPeriodUrgency(for: input, today: now.today)
         }
         if streakPriorityBoost && input.currentStreak >= PriorityRanker.streakBoostMinimum {
             // Streak at risk: a streak of 3 or more and the period unmet.
@@ -140,7 +141,7 @@ nonisolated struct PriorityRanker: Sendable {
         return value
     }
 
-    private func dailyUrgency(for input: RankInput, minutesNow: Int) -> Double {
+    private func dailyUrgency(for input: RankInput, now: AppNow) -> Double {
         // The next unmet slot is the one whose index equals the count so far.
         let timed = input.slots
             .filter { $0.minutes != nil }
@@ -151,7 +152,10 @@ nonisolated struct PriorityRanker: Sendable {
             return PriorityRanker.noSlotUrgency
         }
 
-        let untilSlot = slotMinutes - minutesNow
+        // Both times are measured from the day start, so a preferred time
+        // between midnight and the day start comes at the end of the day:
+        // with a 4 AM start, 1:00 AM is late tonight, not early this morning.
+        let untilSlot = now.dayStart.minutesIntoDay(slotMinutes) - now.minutesIntoDay
         if untilSlot <= 0 {
             // Overdue: 3, plus up to 1 as the time overdue approaches 24 hours.
             let overdue = Double(-untilSlot) / Double(PriorityRanker.overdueFullAfterMinutes)

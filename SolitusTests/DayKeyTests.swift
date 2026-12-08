@@ -102,7 +102,7 @@ struct DayKeyTests {
 
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = try #require(TimeZone(identifier: "UTC"))
-        #expect(DayKey(date: clock.now, calendar: utc) == day(2026, 11, 21))
+        #expect(DayKey(calendarDayOf: clock.now, in: utc) == day(2026, 11, 21))
     }
 
     @Test func convertsBackToADate() throws {
