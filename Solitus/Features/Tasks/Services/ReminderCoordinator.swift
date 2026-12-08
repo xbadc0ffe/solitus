@@ -39,7 +39,8 @@ enum ReminderCoordinator {
                     rules: task.rules(in: appDay),
                     slots: task.slotRules,
                     remindersEnabled: task.remindersEnabled,
-                    counts: task.dayCounts
+                    counts: task.dayCounts,
+                    reminderMinutes: task.reminderMinutes
                 )
             }
         let planner = ReminderPlanner(periods: PeriodCalculator(weekStart: weekStart))

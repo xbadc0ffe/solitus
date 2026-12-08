@@ -16,7 +16,9 @@ import Foundation
 ///     -editPicker colour        the add or edit sheet opens with the colour choices open,
 ///                               scrolled to them; `category` opens the category choices,
 ///                               or on the Categories sheet the first category's editor;
-///                               `track` scrolls to the On Track group; `icon` opens the icon picker
+///                               `track` scrolls to the On Track group; `icon` opens the icon picker;
+///                               `reminder` turns Remind me on and opens its time
+///     -reminderMinutes 60       the reminder time `-editPicker reminder` shows
 ///     -iconSearch run           the icon picker starts with this search typed
 ///     -setIcon Walk:🚶          give a task an icon (a symbol name or an emoji) after seeding
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
@@ -43,6 +45,7 @@ enum DebugLaunch {
     static let slotRule: String? = value(after: "-slotRule")
     static let editPicker: String? = value(after: "-editPicker")
     static let iconSearch: String? = value(after: "-iconSearch")
+    static let reminderMinutes: Int? = value(after: "-reminderMinutes").flatMap { Int($0) }
     static let setIcon: String? = value(after: "-setIcon")
     static let inMemoryStore = arguments.contains("-inMemoryStore")
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
@@ -58,6 +61,7 @@ enum DebugLaunch {
     static let slotRule: String? = nil
     static let editPicker: String? = nil
     static let iconSearch: String? = nil
+    static let reminderMinutes: Int? = nil
     static let setIcon: String? = nil
     static let inMemoryStore = false
     static let simulateStoreFailure = false
@@ -78,6 +82,13 @@ enum DebugLaunch {
     /// as `-slotRule` gives it, else its default if it is empty. Debug
     /// builds only; returns the draft unchanged without the arguments.
     static func openingSlot(in draft: TaskDraft) -> TaskDraft {
+        var draft = draft
+        if editPicker == "reminder" {
+            draft.remindersEnabled = draft.allowedSlotCount > 0
+            if let reminderMinutes {
+                draft.reminderMinutes = reminderMinutes
+            }
+        }
         guard let index = editSlot, draft.slots.indices.contains(index) else { return draft }
         var changed = draft
         if let slotRule {

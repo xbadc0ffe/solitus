@@ -10,6 +10,7 @@ extension TaskDraft {
             rules: task.rules(in: appDay),
             slots: task.slotRules,
             remindersEnabled: task.remindersEnabled,
+            reminderMinutes: task.reminderMinutes,
             pinWhenLogged: task.pinWhenLogged,
             colorHex: task.colorHex,
             categoryID: task.category?.id
@@ -26,6 +27,7 @@ extension TaskDraft {
         task.goalMode = goalMode
         task.target = target
         task.remindersEnabled = remindersEnabled
+        task.reminderMinutes = reminderMinutes
         task.pinWhenLogged = pinWhenLogged
         task.isPriority = isPriority
         task.streakGap = streakGap

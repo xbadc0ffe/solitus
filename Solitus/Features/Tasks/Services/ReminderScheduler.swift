@@ -9,6 +9,9 @@ nonisolated struct ReminderInput: Sendable {
     var slots: [SlotRule]
     var remindersEnabled: Bool
     var counts: DayCounts
+    /// Weekly and monthly tasks: the time on the clock the reminder comes
+    /// on a preferred day, in minutes after midnight (`TaskItem.reminderMinutes`).
+    var reminderMinutes: Int
 
     init(
         id: UUID = UUID(),
@@ -16,7 +19,8 @@ nonisolated struct ReminderInput: Sendable {
         rules: TaskRules,
         slots: [SlotRule],
         remindersEnabled: Bool = true,
-        counts: DayCounts = [:]
+        counts: DayCounts = [:],
+        reminderMinutes: Int = ReminderPlanner.defaultReminderMinutes
     ) {
         self.id = id
         self.name = name
@@ -24,6 +28,7 @@ nonisolated struct ReminderInput: Sendable {
         self.slots = slots
         self.remindersEnabled = remindersEnabled
         self.counts = counts
+        self.reminderMinutes = reminderMinutes
     }
 }
 
@@ -50,21 +55,24 @@ nonisolated struct PlannedReminder: Hashable, Sendable {
 ///
 /// - Daily task with timed slots: a notification at each slot's time, only
 ///   if that repetition is not yet done.
-/// - Weekly and monthly tasks: a notification on the preferred day, only if
-///   still needed.
+/// - Weekly and monthly tasks: a notification on the preferred day at the
+///   task's reminder time (9:00 unless changed), only if still needed.
 ///
 /// A repetition is "done" when the period's count is above the slot's index.
 /// Future periods are planned as if nothing is logged; the plan is rebuilt
 /// whenever a task is saved, an entry changes, the day rolls over or the app
 /// comes forward.
 ///
-/// Days are the app's days (DESIGN.md 6.1). A daily time between midnight
-/// and the day start belongs to the end of the day: with a 4 AM start, a
+/// Days are the app's days (DESIGN.md 6.1). A time between midnight and
+/// the day start belongs to the end of the day: with a 4 AM start, a
 /// 1:00 AM slot of Friday fires at 1:00 AM on Saturday's date, and only if
-/// Friday's repetition is not yet done.
+/// Friday's repetition is not yet done. A weekly or monthly reminder time
+/// before the day start does the same, in the night after the preferred day.
 nonisolated struct ReminderPlanner: Sendable {
-    // OPEN: 12.8 weekly and monthly reminders fire at 9:00 AM.
-    static let longPeriodReminderMinutes = 9 * 60
+    /// The reminder time of a weekly or monthly task until one is chosen:
+    /// 9:00 AM (DESIGN.md 12.8, decided in 26.0.4: one time per task, set
+    /// in the form).
+    static let defaultReminderMinutes = 9 * 60
     /// How many days ahead to plan, counting today.
     static let dailyHorizonDays = 7
     static let weeklyHorizonDays = 14
@@ -121,10 +129,10 @@ nonisolated struct ReminderPlanner: Sendable {
                 // Skip repetitions that are already done.
                 guard slot.index >= doneInPeriod else { continue }
                 let minutes: Int
-                if rules.period == .daily {
-                    minutes = slot.minutes ?? ReminderPlanner.longPeriodReminderMinutes
+                if rules.period == .daily, let slotMinutes = slot.minutes {
+                    minutes = slotMinutes
                 } else {
-                    minutes = ReminderPlanner.longPeriodReminderMinutes
+                    minutes = min(max(input.reminderMinutes, 0), 24 * 60 - 1)
                 }
                 // Skip times that have already passed today, measured from
                 // the day start.

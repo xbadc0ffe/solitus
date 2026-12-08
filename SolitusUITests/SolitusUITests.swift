@@ -333,6 +333,65 @@ final class SolitusUITests: SolitusUITestCase {
         }
     }
 
+    /// Turns on Remind me in the open form, allowing notifications if the
+    /// system asks.
+    private func turnOnReminders() {
+        let toggle = app.buttons["Remind me"].firstMatch
+        reveal(toggle)
+        toggle.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) {
+            allow.tap()
+        }
+        XCTAssertTrue(waitForValue(toggle, "On"), "Remind me did not turn on")
+    }
+
+    private func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 5) -> Bool {
+        let predicate = NSPredicate(format: "value == %@", value)
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout) == .completed
+    }
+
+    /// A weekly task's reminder time is set under Remind me and kept.
+    /// Without a preferred day the form says no reminder will come.
+    func testAWeeklyTasksReminderTimeIsKept() {
+        editTask("Gym")
+        turnOnReminders()
+        let noDay = app.staticTexts["No reminder comes until you choose a day above."]
+        XCTAssertTrue(noDay.waitForExistence(timeout: 5), "the form does not say no reminder will come")
+
+        // Choosing a day: the note goes.
+        let fourth = slotRow(3)
+        reveal(fourth)
+        fourth.tap()
+        XCTAssertTrue(waitForLabel(fourth, containing: "Sunday"), fourth.label)
+        XCTAssertTrue(noDay.waitForNonExistence(timeout: 5), "the note stayed after choosing a day")
+
+        let time = app.buttons["reminder-time"]
+        XCTAssertTrue(time.waitForExistence(timeout: 5), "no reminder time row")
+        // The clock writes a narrow space before AM.
+        XCTAssertTrue(time.label.hasPrefix("Remind at: 9:00"), time.label)
+        reveal(time)
+        // Opening the time closes the day's chips.
+        time.tap()
+        XCTAssertTrue(app.buttons["Saturday"].waitForNonExistence(timeout: 5), "the day's chips stayed open")
+        setWheel(hour: "7", minute: "45")
+        XCTAssertTrue(waitForLabel(time, containing: "7:45"), time.label)
+
+        // Saved straight away: a swipe that starts on the open wheel turns it.
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+        app.staticTexts["Gym"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
+        let kept = app.buttons["reminder-time"]
+        reveal(kept)
+        XCTAssertTrue(kept.label.hasPrefix("Remind at: 7:45") && kept.label.hasSuffix("AM"), kept.label)
+        XCTAssertEqual(app.buttons["Remind me"].firstMatch.value as? String, "On")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Gym's reminder time"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Opens Budget review's first preferred day (monthly, once, none set),
     /// which starts on the 1st.
     private func openBudgetReviewsDay() -> XCUIElement {

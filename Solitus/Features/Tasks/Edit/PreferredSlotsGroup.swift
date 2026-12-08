@@ -5,7 +5,8 @@ import UIKit
 /// The form's "Preferred times" or "Preferred days" group (DESIGN.md 7.4):
 /// one row per repetition, each opening its picker directly beneath it, so
 /// it is plain which repetition is being changed, and the rows below move
-/// down out of the picker's way. Then the note and the Remind me switch.
+/// down out of the picker's way. Then the note and the Remind me switch,
+/// and for a weekly or monthly task with reminders on, the time they come.
 struct PreferredSlotsGroup: View {
     @Binding var draft: TaskDraft
     /// The repetition whose picker is open. The form closes it when the
@@ -24,6 +25,9 @@ struct PreferredSlotsGroup: View {
     /// A day of the month as it is being typed.
     @State private var typedDay = ""
     @FocusState private var typingDay: Bool
+    /// Whether the reminder time's wheel is open. Opening it closes any
+    /// open slot picker, and opening a slot picker closes it.
+    @State private var editsReminderTime = DebugLaunch.editPicker == "reminder"
 
     var body: some View {
         SLGroup(draft.period == .daily ? "Preferred times" : "Preferred days") {
@@ -43,6 +47,9 @@ struct PreferredSlotsGroup: View {
                 note: reminderNote,
                 isOn: Binding(get: { draft.remindersEnabled }, set: setReminders)
             )
+            if draft.showsReminderTime {
+                reminderTime
+            }
             if permissionDenied {
                 SLButton(title: "Open Settings", symbol: "arrow.up.right") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -54,7 +61,13 @@ struct PreferredSlotsGroup: View {
         .onChange(of: editingSlot) { _, index in
             typedDay = ""
             guard index != nil else { return }
+            editsReminderTime = false
             reveal(PreferredSlotsGroup.editorID)
+        }
+        .onChange(of: draft.showsReminderTime) { _, shows in
+            if !shows {
+                editsReminderTime = false
+            }
         }
     }
 
@@ -307,10 +320,38 @@ struct PreferredSlotsGroup: View {
         if permissionDenied {
             return "Notifications are turned off for Solitus. Turn them on in Settings to be reminded."
         }
-        if draft.remindersEnabled && draft.slotRules.isEmpty {
-            return draft.period == .daily ? "Choose at least one time above." : "Choose at least one day above."
+        return draft.reminderWithoutSlotsNote
+    }
+
+    static let reminderTimeID = "reminder-time-editor"
+
+    /// "Remind at", opening a time wheel beneath it, and a line saying when
+    /// the reminder comes.
+    private var reminderTime: some View {
+        let dayStart = clock.appDay.dayStart
+        return VStack(alignment: .leading, spacing: PreferredSlotsGroup.rowSpacing) {
+            SLChoiceRow(
+                title: "Remind at",
+                value: timeText(draft.reminderMinutes),
+                isOpen: editsReminderTime
+            ) {
+                withAnimation(.snappy(duration: 0.2)) {
+                    editingSlot = nil
+                    editsReminderTime.toggle()
+                }
+                if editsReminderTime {
+                    reveal(PreferredSlotsGroup.reminderTimeID)
+                }
+            }
+            .accessibilityIdentifier("reminder-time")
+            if editsReminderTime {
+                SLTimeWheel(minutes: $draft.reminderMinutes, calendar: clock.calendar)
+                    .frame(maxWidth: .infinity)
+                    .background(SLSurface(role: .well))
+                    .id(PreferredSlotsGroup.reminderTimeID)
+            }
+            SLNote(draft.reminderTimeNote(dayStart: dayStart, dayStartText: timeText(dayStart.minutes)))
         }
-        return nil
     }
 
     /// Permission is asked for the first time the switch is turned on, never
@@ -323,8 +364,10 @@ struct PreferredSlotsGroup: View {
         Task {
             let granted = await ReminderScheduler().requestAuthorization()
             settingsQuery.first?.notificationsRequested = true
-            permissionDenied = !granted
-            draft.remindersEnabled = granted
+            withAnimation(.snappy(duration: 0.2)) {
+                permissionDenied = !granted
+                draft.remindersEnabled = granted
+            }
         }
     }
 }

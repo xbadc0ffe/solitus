@@ -23,6 +23,9 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     /// One place per repetition, nil where no time or day is chosen.
     private(set) var slots: [SlotRule?] = [nil]
     var remindersEnabled = false
+    /// Weekly and monthly tasks: when the reminder comes on a preferred
+    /// day, in minutes after midnight (DESIGN.md 10).
+    var reminderMinutes = ReminderPlanner.defaultReminderMinutes
     var pinWhenLogged = true
     /// Comes first on Track until complete (DESIGN.md 6.9).
     var isPriority = false
@@ -117,6 +120,39 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     }
 
     var fullAt: Double { Double(fullAtPercent) / 100 }
+
+    // MARK: Reminders
+
+    /// A weekly or monthly task with reminders on has one time for them,
+    /// chosen under Remind me. A daily task's reminders come at its
+    /// preferred times.
+    var showsReminderTime: Bool {
+        remindersEnabled && period != .daily && allowedSlotCount > 0
+    }
+
+    /// The line under Remind me while it is on but no time or day is
+    /// chosen, so nothing would come.
+    var reminderWithoutSlotsNote: String? {
+        guard remindersEnabled, slotRules.isEmpty, allowedSlotCount > 0 else { return nil }
+        return period == .daily
+            ? "No reminder comes until you choose a time above."
+            : "No reminder comes until you choose a day above."
+    }
+
+    /// Whether the reminder time is before the day start, so it comes in
+    /// the night after the preferred day (DESIGN.md 6.1).
+    func reminderComesTheNightAfter(dayStart: DayStart) -> Bool {
+        dayStart.minutes > 0 && reminderMinutes < dayStart.minutes
+    }
+
+    /// The line under the reminder time. `dayStartText` is the day start as
+    /// the clock writes it ("4:00 AM").
+    func reminderTimeNote(dayStart: DayStart, dayStartText: String) -> String {
+        if reminderComesTheNightAfter(dayStart: dayStart) {
+            return "Your day starts at \(dayStartText), so this comes in the night after each preferred day."
+        }
+        return "On each preferred day, while it is still to do."
+    }
 
     /// The colour to store: `#RRGGBB`, or nil for None or anything that is
     /// not a colour.
@@ -255,11 +291,13 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         rules: TaskRules,
         slots stored: [SlotRule],
         remindersEnabled: Bool,
+        reminderMinutes: Int = ReminderPlanner.defaultReminderMinutes,
         pinWhenLogged: Bool,
         colorHex: String? = nil,
         categoryID: UUID? = nil
     ) {
         self.name = name
+        self.reminderMinutes = min(max(reminderMinutes, 0), 24 * 60 - 1)
         self.symbol = symbol
         self.colorHex = TaskTint.normalised(colorHex)
         self.category = categoryID.map { .existing($0) } ?? .none

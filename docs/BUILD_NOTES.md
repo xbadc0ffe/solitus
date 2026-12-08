@@ -11,8 +11,8 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 317 tests in 33 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 38 tests (33 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
+| Unit tests | 328 tests in 35 suites, all pass (2026-12-08, schema version 2) |
+| UI tests | 39 tests (34 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -27,6 +27,7 @@ Verified by the UI tests, which drive the app in the simulator:
 - Colour: a colour chosen in the form shows on its row, and is still chosen when the task is opened again.
 - Priority: with the clock at 11:17, Read made priority in the form moves to the first place on Track, above Medication (priority, less urgent) and the logged Drinks card, and VoiceOver reads "priority"; held until done, it drops below Walk.
 - Categories: a category typed into the form is created on Save, shows on the task's Tasks row, is still chosen when the task is opened again, and is listed on the Categories page with its one task; cancelling the form creates none; deleting a category says how many tasks lose it and leaves them without one.
+- Reminder time: on Gym (weekly, no preferred day), turning on Remind me (allowing notifications when the system asks) shows "No reminder comes until you choose a day above." and a Remind at row at 9:00 AM; choosing a day removes the line; opening the time closes the day's chips; 7:45 AM set on the wheel is kept after Save, with Remind me still on.
 - Icons: searching for "cash" finds the banknote and narrows the symbols; choosing it returns to the form and is kept after Save, and the picker opens at it, marked. Searching for "pill" finds the pill symbol and 💊, and tapping 💊 chooses it. In the emoji field, letters are dropped and a typed 🦷 becomes the icon, shown on the Tasks row and in the field when the task is opened again; the test attaches a picture of the card.
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
 - Erase data: erasing history shows the counts, ignores a tap and a 0.6-second press, erases on a full hold, and leaves the tasks with nothing logged; erasing everything leaves the empty states and keeps a changed setting; Back leaves without erasing.
@@ -35,11 +36,11 @@ Verified by the UI tests, which drive the app in the simulator:
 
 Verified by calculation (`TintContrastTests`): card text keeps 4.5:1 on every glass tint and task colour in every card state (DESIGN.md 9.5), with a symbol or an emoji as the faint icon. `TaskTintTests` check which colour a card takes and that the presets can be told apart.
 
-Verified by unit tests (`MonthlySlotTests`): every weekday's first to fourth and last in every month of 2024 to 2027 against counting the days; the 2026 months that start on each weekday; fourth and last in months with four and five of a weekday, and in February 2024 and 2026; clamping of days 29 to 31; Track and the reminders on a weekday's place; at 1:00 AM on December 1 with a 4 AM day start, the last Monday of November. Every slot form (a time, a weekday, a day of the month, the last day, a weekday's place) saves and loads unchanged.
+Verified by unit tests (`MonthlySlotTests`): every weekday's first to fourth and last in every month of 2024 to 2027 against counting the days; the 2026 months that start on each weekday; fourth and last in months with four and five of a weekday, and in February 2024 and 2026; clamping of days 29 to 31; Track and the reminders on a weekday's place; at 1:00 AM on December 1 with a 4 AM day start, the last Monday of November. Every slot form (a time, a weekday, a day of the month, the last day, a weekday's place) saves and loads unchanged. `ReminderTimeTests`: weekly and monthly reminders at the task's time, today's skipped once past; with a 4 AM day start a Tuesday task at 1:00 AM is reminded at 1:00 AM on Wednesday's date, still ahead at 11 PM on Tuesday and past at 1:30 AM; daily tasks keep their slot times; the coordinator passes the stored time; the form saves and loads it.
 
 Verified by unit tests (`AppDayTests`, `DayStartTests`, `DayStartConsumerTests`): moments either side of midnight and of the day start; week, month and year boundaries; days in New York, London, Havana (midnight skipped and repeated) and Lord Howe Island (half-hour change) across each 2026 clock change, for day starts on and off the hour, with no day skipped, repeated or going back; logging, undo, a task's first day and erasing history after midnight; changing the setting with entries in place; card numbers, streaks, averages, heat and trend lines agreeing on the day; Track urgency and reminders for times before the day start.
 
-Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen's layout with the sample tasks, the year view of the heat calendar, the sheet, and the empty state. On the iPhone 17 only: Track at 1:30 AM with a 4 AM day start, Task details' heat calendar outlining Friday the 20th, and the "Day starts at" stepper in Settings. In 26.0.4, on the iPhone 17: Track with tinted cards in every state (not started, partly filled, done, Avoid clear, Avoid logged) and the priority flag, the form's On Track and Category and colour groups with each list open, Tasks rows with category labels, the Categories page with an editor open, and the tracker card with its category; on the iPad Pro 13-inch: Track, Tasks, the Categories page and the form. Also in 26.0.4: the monthly picker in both kinds and the weekly chips, on the iPhone 17 and the iPhone 13 mini; the icon picker browsing, searching ("run", "money") and opened at the chosen symbol's section; the emoji keyboard the emoji field brings up; emoji on the Tasks rows, the form and on cards (faint in the card's colour, on a tinted and a full card). Card backgrounds measured from a screenshot agree with the contrast model in DESIGN.md 9.5 (the brightest point behind a card, rgb(47, 53, 64)).
+Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen's layout with the sample tasks, the year view of the heat calendar, the sheet, and the empty state. On the iPhone 17 only: Track at 1:30 AM with a 4 AM day start, Task details' heat calendar outlining Friday the 20th, and the "Day starts at" stepper in Settings. In 26.0.4, on the iPhone 17: Track with tinted cards in every state (not started, partly filled, done, Avoid clear, Avoid logged) and the priority flag, the form's On Track and Category and colour groups with each list open, Tasks rows with category labels, the Categories page with an editor open, and the tracker card with its category; on the iPad Pro 13-inch: Track, Tasks, the Categories page and the form. Also in 26.0.4: the Remind at row and its wheel, with and without a preferred day, and with a 1:00 AM time and a 4 AM day start; the monthly picker in both kinds and the weekly chips, on the iPhone 17 and the iPhone 13 mini; the icon picker browsing, searching ("run", "money") and opened at the chosen symbol's section; the emoji keyboard the emoji field brings up; emoji on the Tasks rows, the form and on cards (faint in the card's colour, on a tinted and a full card). On the iPad Pro 13-inch: the icon picker browsing and searching, the monthly picker, Remind at with its wheel, and Track with an emoji on a card. Card backgrounds measured from a screenshot agree with the contrast model in DESIGN.md 9.5 (the brightest point behind a card, rgb(47, 53, 64)).
 
 Verified on a device: 26.0.2 launches (26.0.1 crashed; see section 3).
 
@@ -84,6 +85,7 @@ xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask "Budget review" -editSlot 0 -slotRule weekday=5,ordinal=-1
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Walk -editPicker icon -iconSearch run
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -setIcon Walk:🦷
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Gym -editPicker reminder -reminderMinutes 60 -dayStartMinutes 240
 xcrun simctl launch booted com.badc0ffe.solitus -simulateStoreFailure
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -fixedNow 2026-11-21T01:30 -dayStartMinutes 240
 xcrun simctl io booted screenshot shot.png
@@ -100,7 +102,7 @@ xcrun simctl io booted screenshot shot.png
 
 - **Feel on a device.** The hold's timing (0.12 s rest, 0.6 s in all), the pop, the haptics, and the delay a double tap adds to a single tap (open question 12.7) can only be judged in the hand.
 - **Look on a device.** Only simulators have been seen. Only the tab bar and the sheet blur what is behind them; the mockups blur behind every surface. The flat shadow is an approximation.
-- **Reminders.** The planner is unit tested and the scheduling is wired in, but no notification has been seen to arrive, and the permission prompt has not been answered in a test.
+- **Reminders.** The planner is unit tested and the scheduling is wired in, but no notification has been seen to arrive. Since 26.0.4 a UI test answers the permission prompt with Allow when the simulator shows it (it is shown once per simulator); the Denied path and its "Open Settings" button are not driven by a test.
 - **CSV export.** The text is unit tested. The share sheet has not been opened in a test.
 - **Erase data on a device.** `DataEraser` and the reminder plan afterwards are unit tested and the sheet is driven by UI tests, but the hold's length (1.5 s) and its haptic have not been felt, and no pending notification has been seen to disappear after erasing everything.
 - **Preferred times on a device.** In 26.0.3 taps on the preferred-time chips turned the open time wheel instead (reported from a phone). The cause was reproduced and measured in the simulator: SwiftUI's wheel `DatePicker` kept the system picker 216 points high inside its 130-point frame, and the hidden part covered the lower 31 points of the chips above and the button below. `SLTimeWheel` confines the wheel's touches to what it draws, and the UI tests above drive the wheel, the weekday chips and the monthly picker (which replaced the monthly day stepper in 26.0.4). Not yet tried on a phone.
@@ -146,7 +148,6 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 | 12.5 Light theme | `AppSettings`, `SLTheme`, `RootView`, `SettingsView` |
 | 12.6 Holding past an "exactly" target | `EntryStore.logOne` |
 | 12.7 Tap versus double tap | `TaskCard` |
-| 12.8 Reminder time for weekly and monthly tasks | `ReminderPlanner` |
 | 12.11 Empty and first-run states | `SLEmptyState` |
 | 12.12 iPad layout | `TrackView` |
 | 12.13 Tunable proposals | `ScoreCalculator.dailyValue`, and the constants in `HeatCalculator` and `PriorityRanker` |

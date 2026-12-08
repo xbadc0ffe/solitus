@@ -104,6 +104,10 @@ struct TaskEditSheet: View {
                 }
                 guard let picker = DebugLaunch.editPicker, picker != "icon" else { return }
                 try? await Task.sleep(for: .milliseconds(400))
+                if picker == "reminder" {
+                    proxy.scrollTo(PreferredSlotsGroup.reminderTimeID, anchor: .center)
+                    return
+                }
                 proxy.scrollTo(picker == "track" ? TaskEditSheet.onTrackID : CategoryColourGroup.scrollID, anchor: .top)
             }
         }
