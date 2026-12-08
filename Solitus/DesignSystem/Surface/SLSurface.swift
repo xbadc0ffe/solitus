@@ -14,6 +14,10 @@ struct SLSurface: View {
     let cornerRadius: CGFloat?
     let shape: SLCardShape
     let border: SLSurfaceBorder
+    /// How far the surface is lifted off the page, 0 to 1: a card
+    /// travelling over others. A lifted surface blurs what passes beneath
+    /// it rather than showing it plainly.
+    let lift: Double
 
     @Environment(\.slTheme) private var theme
     @Environment(\.slSurfaceStyle) private var style
@@ -23,19 +27,21 @@ struct SLSurface: View {
         role: SLSurfaceRole,
         cornerRadius: CGFloat? = nil,
         shape: SLCardShape = .rectangle,
-        border: SLSurfaceBorder = .standard
+        border: SLSurfaceBorder = .standard,
+        lift: Double = 0
     ) {
         self.role = role
         self.cornerRadius = cornerRadius
         self.shape = shape
         self.border = border
+        self.lift = lift
     }
 
     var body: some View {
         let radius = cornerRadius ?? theme.metrics.cornerRadius(for: role)
         switch style {
         case .flat:
-            FlatSurface(role: role, cornerRadius: radius, shape: shape, border: border, theme: theme, tilt: tilt)
+            FlatSurface(role: role, cornerRadius: radius, shape: shape, border: border, lift: lift, theme: theme, tilt: tilt)
         }
     }
 }

@@ -1,0 +1,318 @@
+import SwiftUI
+
+/// Moves Track's cards to a new order as one choreographed move
+/// (DESIGN.md 7.2). `TrackView` gives it the order it should show; this
+/// decides when and how the cards get there. The plan of each move is
+/// `TrackReorder`'s; the timings are `TrackMotion`'s.
+///
+/// How: the grid keeps laying the cards out in the order on screen
+/// (`shown`) while each moving card animates an offset from its place to
+/// its new one, on an interruptible spring with its own delay. When they
+/// have all settled, the new order is laid out and the offsets cleared in
+/// one transaction without animation, which changes nothing on screen. A
+/// change that comes in mid-move turns the cards toward the newest order
+/// from wherever they are.
+///
+/// When: never while a finger holds a card (a card must not move out from
+/// under it), not until `completionBeat` after a landing, and not until
+/// `liftDelay` after the finger lifts.
+@MainActor
+@Observable
+final class TrackChoreographer {
+    /// The order the grid lays the cards out in.
+    private(set) var shown: [UUID] = []
+    /// Each card's group when `shown` was laid out.
+    private(set) var shownGroups: [UUID: TrackGroup] = [:]
+    /// Moving cards: the distance from their place in `shown` to where they
+    /// are going.
+    private(set) var offsets: [UUID: CGSize] = [:]
+    private(set) var delays: [UUID: TimeInterval] = [:]
+    private(set) var travellers: Set<UUID> = []
+    /// Bumped to make a travelling card rise as it leaves.
+    private(set) var lifts: [UUID: Int] = [:]
+    /// Travelling cards that are off the page: their surfaces blur what
+    /// they pass over, until they arrive.
+    private(set) var lifted: Set<UUID> = []
+    /// Completed cards whose dim may now arrive.
+    private(set) var dimReleased: Set<UUID> = []
+    /// Cards faded out for a move without travel.
+    private(set) var hidden: Set<UUID> = []
+    /// Cards leaving for a place off screen: they fade as they go.
+    private(set) var exiting: Set<UUID> = []
+    private(set) var style: TrackMoveStyle = .choreographed
+
+    @ObservationIgnored private var target: [TrackSlot] = []
+    @ObservationIgnored private var touching: Set<UUID> = []
+    @ObservationIgnored private var earliestMove = ContinuousClock.now
+    @ObservationIgnored private var gridSize: CGSize = .zero
+    @ObservationIgnored private var visibleRect: CGRect?
+    @ObservationIgnored private var inFlight: [TrackSlot]?
+    @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var timers: [Task<Void, Never>] = []
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private let metrics: SLMetrics
+
+    init(metrics: SLMetrics = .standard) {
+        self.metrics = metrics
+    }
+
+    // MARK: What the view reads
+
+    /// The order to lay out: the order on screen, or the new one at once
+    /// when tasks were added or removed.
+    func order(for target: [TrackSlot]) -> [UUID] {
+        let ids = target.map(\.id)
+        return ids.count == shown.count && Set(ids) == Set(shown) ? shown : ids
+    }
+
+    /// A card completed since the order on screen was laid out keeps its
+    /// full strength until it settles in its new place.
+    func holdsDim(_ id: UUID, group: TrackGroup) -> Bool {
+        guard group == .met, let before = shownGroups[id], before != .met else { return false }
+        return !dimReleased.contains(id)
+    }
+
+    func animation(for id: UUID) -> Animation {
+        let delay = delays[id] ?? 0
+        switch style {
+        case .plain, .fade:
+            return Animation.spring(response: TrackMotion.plainResponse, dampingFraction: TrackMotion.plainDamping).delay(delay)
+        case .choreographed:
+            if exiting.contains(id) {
+                return Animation.easeIn(duration: TrackMotion.exitDuration).delay(delay)
+            }
+            if travellers.contains(id) {
+                return Animation.spring(response: TrackMotion.travelResponse, dampingFraction: TrackMotion.travelDamping).delay(delay)
+            }
+            return Animation.spring(response: TrackMotion.shiftResponse, dampingFraction: TrackMotion.shiftDamping).delay(delay)
+        }
+    }
+
+    // MARK: What the view tells it
+
+    /// The order the cards should be in, and whether Track can be seen.
+    func update(target: [TrackSlot], visible: Bool, style: TrackMoveStyle) {
+        self.target = target
+        let ids = target.map(\.id)
+        let sameCards = !shown.isEmpty && ids.count == shown.count && Set(ids) == Set(shown)
+        guard visible, sameCards, geometry(count: ids.count) != nil else {
+            // Tasks added or removed, Track covered by Task details, or no
+            // size yet: straight to the new order.
+            commit()
+            return
+        }
+        self.style = style
+        if needsMove {
+            schedule()
+        } else {
+            pending?.cancel()
+        }
+    }
+
+    /// A hold began or ended on a card.
+    func holdChanged(_ id: UUID, holding: Bool) {
+        if holding {
+            touching.insert(id)
+            pending?.cancel()
+        } else {
+            touching.remove(id)
+            earliestMove = max(earliestMove, .now + .seconds(TrackMotion.liftDelay))
+            if needsMove { schedule() }
+        }
+    }
+
+    /// A hold landed: let it register before anything moves.
+    func landed() {
+        earliestMove = max(earliestMove, .now + .seconds(TrackMotion.completionBeat))
+    }
+
+    func gridSizeChanged(_ size: CGSize) {
+        guard size != gridSize else { return }
+        let resized = gridSize != .zero && size.width != gridSize.width
+        gridSize = size
+        if resized && !offsets.isEmpty {
+            // The places moved under the cards (a rotation, new text size).
+            commit()
+        }
+    }
+
+    /// The part of the grid on screen, in the grid's coordinates.
+    func visibleRectChanged(_ rect: CGRect?) {
+        visibleRect = rect
+    }
+
+    /// Track went away: stop every timer.
+    func stop() {
+        pending?.cancel()
+        timers.forEach { $0.cancel() }
+        timers = []
+        touching = []
+    }
+
+    // MARK: Moving
+
+    private var needsMove: Bool {
+        if let inFlight { return inFlight != target }
+        return target.map(\.id) != shown || target.contains { shownGroups[$0.id] != $0.group }
+    }
+
+    private func geometry(count: Int) -> TrackGridGeometry? {
+        guard gridSize.width > 0, gridSize.height > 0, count > 0 else { return nil }
+        var geometry = TrackGridGeometry(
+            width: gridSize.width,
+            rowHeight: 0,
+            minCellWidth: metrics.cardMinWidth,
+            columnGap: metrics.gridColumnGap,
+            rowGap: metrics.gridRowGap
+        )
+        let rows = (count + geometry.columns - 1) / geometry.columns
+        geometry.rowHeight = (gridSize.height - CGFloat(rows - 1) * metrics.gridRowGap) / CGFloat(rows)
+        return geometry.rowHeight > 0 ? geometry : nil
+    }
+
+    private func schedule() {
+        pending?.cancel()
+        guard touching.isEmpty else { return }
+        let wait = earliestMove - .now
+        pending = Task { [weak self] in
+            if wait > .zero {
+                try? await Task.sleep(for: wait)
+            }
+            guard !Task.isCancelled else { return }
+            self?.play()
+        }
+    }
+
+    private func play() {
+        guard touching.isEmpty, needsMove, let geometry = geometry(count: shown.count) else { return }
+        let move = TrackReorder.plan(
+            from: shown,
+            to: target,
+            previousGroups: shownGroups,
+            geometry: geometry,
+            moving: Set(offsets.keys),
+            visible: visibleRect,
+            style: style
+        )
+        generation += 1
+        let moveGeneration = generation
+        timers.forEach { $0.cancel() }
+        timers = []
+        inFlight = target
+        if move.style == .fade {
+            fade(move, generation: moveGeneration)
+        } else {
+            travel(move, generation: moveGeneration)
+        }
+    }
+
+    private func travel(_ move: TrackMove, generation moveGeneration: Int) {
+        style = move.style
+        delays = move.delays
+        travellers = move.travellers
+        exiting = move.exits
+        offsets = move.offsets
+        for id in move.lifted {
+            lifts[id, default: 0] += 1
+        }
+        lifted.formUnion(move.lifted)
+        let arrival = TrackMotion.liftRise + TrackMotion.travelResponse * 0.4
+        after(arrival) { choreographer in
+            choreographer.lifted.subtract(move.lifted)
+        }
+        for id in move.completed {
+            after(move.dimStart(of: id)) { $0.dimReleased.insert(id) }
+        }
+        let settle = max(
+            Spring(response: TrackMotion.travelResponse, dampingRatio: TrackMotion.travelDamping).settlingDuration,
+            Spring(response: TrackMotion.shiftResponse, dampingRatio: TrackMotion.shiftDamping).settlingDuration
+        )
+        after(move.latestStart + settle) { choreographer in
+            if choreographer.generation == moveGeneration { choreographer.commit() }
+        }
+    }
+
+    private func fade(_ move: TrackMove, generation moveGeneration: Int) {
+        style = .fade
+        hidden = Set(move.offsets.keys)
+        after(TrackMotion.fadeOut) { choreographer in
+            guard choreographer.generation == moveGeneration else { return }
+            let faded = choreographer.hidden
+            choreographer.commit()
+            // Still hidden in the new places; they fade in from there.
+            choreographer.hidden = faded
+            choreographer.after(TrackMotion.frameGap) { $0.hidden = [] }
+        }
+    }
+
+    /// Lays the cards out in the new order and clears the offsets in one
+    /// transaction without animation: where they are on screen stays.
+    private func commit() {
+        generation += 1
+        pending?.cancel()
+        timers.forEach { $0.cancel() }
+        timers = []
+        inFlight = nil
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            shown = target.map(\.id)
+            shownGroups = Dictionary(target.map { ($0.id, $0.group) }, uniquingKeysWith: { first, _ in first })
+            offsets = [:]
+            delays = [:]
+            travellers = []
+            lifted = []
+            exiting = []
+            hidden = []
+            dimReleased = []
+        }
+    }
+
+    private func after(_ seconds: TimeInterval, _ action: @escaping (TrackChoreographer) -> Void) {
+        timers.append(Task { [weak self] in
+            if seconds > 0 {
+                try? await Task.sleep(for: .seconds(seconds))
+            }
+            guard !Task.isCancelled, let self else { return }
+            action(self)
+        })
+    }
+}
+
+/// One card's place in the Track grid: its offset while it travels, its
+/// lift, and its place above the others.
+struct TrackSlotView: View {
+    let id: UUID
+    let group: TrackGroup
+    let choreographer: TrackChoreographer
+    let card: (_ holdsDim: Bool, _ isLifted: Bool) -> TaskCard
+
+    var body: some View {
+        let offset = choreographer.offsets[id] ?? .zero
+        let isExiting = choreographer.exiting.contains(id)
+        let isHidden = choreographer.hidden.contains(id)
+        card(choreographer.holdsDim(id, group: group), choreographer.lifted.contains(id))
+            .keyframeAnimator(initialValue: 1.0, trigger: choreographer.lifts[id] ?? 0) { view, scale in
+                view.scaleEffect(scale)
+            } keyframes: { _ in
+                // Rises as it leaves, settles back as it arrives.
+                KeyframeTrack {
+                    CubicKeyframe(TrackMotion.liftScale, duration: TrackMotion.liftRise)
+                    LinearKeyframe(TrackMotion.liftScale, duration: TrackMotion.travelResponse * 0.4)
+                    SpringKeyframe(1.0, duration: TrackMotion.liftSettle)
+                }
+            }
+            .offset(offset)
+            .animation(choreographer.animation(for: id), value: offset)
+            // Leaving for a place off screen: fades over the second half.
+            .opacity(isExiting ? 0 : 1)
+            .animation(
+                .easeIn(duration: TrackMotion.exitDuration / 2).delay(TrackMotion.exitDuration / 2),
+                value: isExiting
+            )
+            // A move without travel: out, and back in in the new place.
+            .opacity(isHidden ? 0 : 1)
+            .animation(.easeInOut(duration: isHidden ? TrackMotion.fadeOut : TrackMotion.fadeIn), value: isHidden)
+            .zIndex(choreographer.travellers.contains(id) ? 1 : 0)
+    }
+}

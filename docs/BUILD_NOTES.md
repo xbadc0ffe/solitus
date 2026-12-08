@@ -11,14 +11,15 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 328 tests in 35 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 39 tests (34 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
+| Unit tests | 357 tests in 37 suites, all pass (2026-12-08, schema version 2) |
+| UI tests | 46 tests (41 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
 - Holding a card logs one (single-count, multi-count and Avoid cards). A short press does not. Lifting after a hold is not also a tap.
 - The continued hold: one 3.3-second hold on Medication from 0/3 (set with `-setTask`) completes all three, and Undo then leaves 2/3, so exactly three were saved; the same on the tracker card of Task details after Undo. A 1.0-second hold on Medication at 1/3 logs one and it stays 2/3 (the regression that matters most), and a 1.4-second hold, lifted during the second fill, logs one. A 3-second hold logs one on Tobacco (Avoid) and one past Water's "at least 8" (9, not 10).
 - A clear Avoid card reads "None today" (Tobacco, as VoiceOver reads it) and sits below the unfinished Do cards and above the done ones; Drinks reads "2 today".
+- Completing a task moves its card: Walk, held until done, ends below Read, Gym, Journal and Tobacco and first of the done cards. On a list of 40 cards (`-extraTasks 30`), Extra 13, completed in mid-screen, leaves the screen while the date header and the cards above it stay where they were, so the page does not scroll.
 - Tapping a card cycles its quick stat. A double tap opens Task details, and Back returns to Track. Every tab opens its page.
 - A drag that starts on a card scrolls the page and logs nothing.
 - Task details: Undo last appears and disappears with today's count; the tracker card logs; Edit opens the sheet.
@@ -35,6 +36,13 @@ Verified by the UI tests, which drive the app in the simulator:
 - Erase data: erasing history shows the counts, ignores a tap and a 0.6-second press, erases on a full hold, and leaves the tasks with nothing logged; erasing everything leaves the empty states and keeps a changed setting; Back leaves without erasing.
 - A store that cannot be opened: with `-simulateStoreFailure` the app shows only the failure screen, with the version and Core Data's error.
 - The day start: launched at 1:30 AM on Saturday Nov 21 (`-fixedNow`) with a 4 AM day start, Track's header reads "Fri, Nov 20" and "1:30 AM", and a hold logs Walk. Moving "Day starts at" back to Midnight in Settings shows "Sat, Nov 21" with Walk at 0/1; moving it to 4:00 AM again shows Friday with Walk done.
+
+Verified by recording the simulator (`xcrun simctl io booted recordVideo` while a UI test runs, frames taken every 0.05 or 0.1 s), 26.0.4, iPhone 17. Track's move:
+- Medication, completed by a long hold, stays in place reading "Done" at full strength while the finger is down, leaves just after the lift, travels over the cards it passes (they show blurred beneath it), and settles about 0.5 s later among the done cards, dimming as it arrives; the cards it left close up one after another.
+- Tobacco, logged, rises to the top over Walk, Read and Journal, which make room in turn.
+- On 40 cards the completed card accelerates past the bottom edge and fades out while the others close up, with no scroll.
+- With Reduce Motion on (`defaults write com.apple.Accessibility ReduceMotionEnabled` in the simulator), the cards that change places fade out and in at their new places with no travel, and a hold's sections cross-fade in.
+- Every recorded move ran at a steady 60 frames a second in the simulator (worst gap between frames 20 ms, 40 cards included).
 
 Verified by calculation (`TintContrastTests`): card text keeps 4.5:1 on every glass tint and task colour in every card state (DESIGN.md 9.5), with a symbol or an emoji as the faint icon. `TaskTintTests` check which colour a card takes and that the presets can be told apart.
 
@@ -57,7 +65,7 @@ xcodebuild test -scheme SolitusUITests -destination 'platform=iOS Simulator,name
 ship Solitus <version>
 ```
 
-- The UI tests take about eight minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 33 tests`, it can be stopped.
+- The UI tests take about twelve minutes (712 s for 46 on 2026-12-08). After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 46 tests`, it can be stopped.
 - If a test run hangs at the start with "Simulator device failed to launch" on "Clone 1 of iPhone 17", stop it and add `-parallel-testing-enabled NO`.
 - The UI test target is Swift 5 without MainActor-by-default, because `XCTestCase` does not fit that mode. The app and the unit tests are Swift 6.
 
@@ -104,14 +112,15 @@ xcrun simctl io booted screenshot shot.png
 
 ## 4. Still unverified
 
-- **Feel on a device.** The hold's timing (0.12 s rest, 0.6 s in all), the pop, the haptics, and the delay a double tap adds to a single tap (open question 12.7) can only be judged in the hand. Since 26.0.4 also the continued hold (`SLHoldTiming`): whether the 0.5 s pause and 0.48 s fill per further repetition feel deliberate rather than slow, and whether someone who meant one ever gets two; whether the rising impact (intensity 0.7, 0.85, 1) reads as distinct landings and the success haptic as the end; the pops (1.035, and 1.05 for the completing landing). The simulator plays no haptics; the rhythm was checked frame by frame in recordings (with and without Reduce Motion).
+- **Feel on a device.** The hold's timing (0.12 s rest, 0.6 s in all), the pop, the haptics, and the delay a double tap adds to a single tap (open question 12.7) can only be judged in the hand. Since 26.0.4 also the continued hold (`SLHoldTiming`): whether the 0.5 s pause and 0.48 s fill per further repetition feel deliberate rather than slow, and whether someone who meant one ever gets two; whether the rising impact (intensity 0.7, 0.85, 1) reads as distinct landings and the success haptic as the end; the pops (1.035, and 1.05 for the completing landing). The simulator plays no haptics; the rhythm was checked frame by frame in recordings (with and without Reduce Motion). Also Track's move when a task is completed (`TrackMotion`): whether the 0.45 s beat after the landing reads as "done" before the card leaves, without feeling slow; the travel spring (0.55, damping 0.82) and the stagger (0.03 s) at 120 Hz; the rise (1.03) and the blur under the travelling card; the dim's timing (from 0.3 s after it leaves, over 0.35 s); the exit past the screen's edge on a long list; and Low Power Mode's plain spring, which the simulator cannot switch on. The simulator ran the moves at 60 frames a second; a phone runs at up to 120 and is slower to draw blur.
 - **Look on a device.** Only simulators have been seen. Only the tab bar and the sheet blur what is behind them; the mockups blur behind every surface. The flat shadow is an approximation.
 - **Reminders.** The planner is unit tested and the scheduling is wired in, but no notification has been seen to arrive. Since 26.0.4 a UI test answers the permission prompt with Allow when the simulator shows it (it is shown once per simulator); the Denied path and its "Open Settings" button are not driven by a test.
 - **CSV export.** The text is unit tested. The share sheet has not been opened in a test.
 - **Erase data on a device.** `DataEraser` and the reminder plan afterwards are unit tested and the sheet is driven by UI tests, but the hold's length (1.5 s) and its haptic have not been felt, and no pending notification has been seen to disappear after erasing everything.
 - **Preferred times on a device.** In 26.0.3 taps on the preferred-time chips turned the open time wheel instead (reported from a phone). The cause was reproduced and measured in the simulator: SwiftUI's wheel `DatePicker` kept the system picker 216 points high inside its 130-point frame, and the hidden part covered the lower 31 points of the chips above and the button below. `SLTimeWheel` confines the wheel's touches to what it draws, and the UI tests above drive the wheel, the weekday chips and the monthly picker (which replaced the monthly day stepper in 26.0.4). Not yet tried on a phone.
 - **The emoji field on a device.** It asks for the emoji keyboard; in the simulator that keyboard opens. On a phone where the user has removed the emoji keyboard, the ordinary keyboard opens and only the search results can be tapped. Not yet tried on a phone.
-- **Dynamic Type, Reduce Motion, Reduce Transparency, Increase Contrast, VoiceOver.** Implemented, not exercised.
+- **Dynamic Type, Reduce Motion, Reduce Transparency, Increase Contrast, VoiceOver.** Implemented, not exercised, except Reduce Motion for the hold and Track's move, recorded in the simulator (section 1).
+- **Track's move on an iPad, and on rotating mid-move.** The grid's geometry is unit tested for one to five columns, and a change of width mid-move ends the move at once; neither has been seen.
 - **The App Group container** has only been used in the simulator and by 26.0.2's launch on a device.
 - **Schema migration on a device.** The store is at schema version 2 (`TasksSchemaV2`, the live classes). `TasksSchemaV1` holds frozen nested copies of the classes as they were at 26.0.3 (commit 46bee56), and version 1 to 2 is a lightweight stage. On the iPhone 17 simulator (2026-12-08), a Release build of 46bee56 wrote a store with the sample tasks to the App Group container; the version 2 Release build installed over it migrated that store in place. Core Data logged a lightweight migration and success, and the store kept 10 tasks, 647 entries, 3 slots and the settings row, with every version 1 column of every row unchanged and the new fields at their defaults. `TasksMigrationTests` does the same with `SolitusTests/Fixtures/SolitusV1-26.0.3.store`, a store written by that build, and checks the frozen version 1 hashes against it. Not yet seen on a device.
 - **A store that cannot be opened.** Until 26.0.3, a store that failed to open was replaced without a word by a new, empty store in the app's own container (or in memory), so the app looked empty and new logs went to the other store. Now the error is logged (`log stream --predicate 'subsystem == "com.badc0ffe.solitus"'`) and the app shows only a screen saying the data could not be opened and nothing was deleted, with the error and version (DESIGN.md 14). Checked in the simulator with `-simulateStoreFailure`, and by `StoreOpeningTests` on a file that is not a database, which also checks the file is left byte for byte. Not seen on a device, and not tried with a real store from a newer schema. A store left in the app's own container by such a fallback in an earlier build is not read or merged.

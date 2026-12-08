@@ -13,6 +13,7 @@ struct FlatSurface: View {
     let cornerRadius: CGFloat
     let shape: SLCardShape
     let border: SLSurfaceBorder
+    let lift: Double
     let theme: SLTheme
     let tilt: SLTilt
 
@@ -37,6 +38,10 @@ struct FlatSurface: View {
             } else if role == .sheet || role == .bar {
                 // Content scrolls under the tab bar and sits behind a sheet.
                 outline.fill(.ultraThinMaterial)
+            } else if lift > 0 {
+                // A lifted card blurs the cards it passes over, as glass
+                // would, instead of showing their text through it.
+                outline.fill(.ultraThinMaterial).opacity(lift)
             }
             outline.fill(fill(palette))
             switch border {

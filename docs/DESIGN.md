@@ -113,7 +113,9 @@ Solitus/
                       TaskTint (which colour tints a card),
                       CategoryRules (names, colours and order of categories, and their words),
                       MonthlySlotResolver (the day a monthly preferred day falls on), SampleData
-      Track/          TrackView, TaskCard, HoldSequence (the hold as a state machine)
+      Track/          TrackView, TaskCard, HoldSequence (the hold as a state machine),
+                      TrackGrid (the grid's layout), TrackReorder (the plan of a move when cards
+                      change places, and its timings, TrackMotion), TrackChoreographer (plays it)
       Detail/         TaskDetailView, HeatCalendar, YearHeatView
       Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value),
                       IconPickerPage, SymbolCatalog (the symbols, in sections, with keywords),
@@ -138,7 +140,7 @@ These four seams exist from the first build, even though each has one implementa
 | Seam | Purpose | First implementation | Planned |
 |---|---|---|---|
 | `SLTheme` | Colour tokens, radii, type sizes, glass tint. A value passed through the SwiftUI environment. | Dark neutral theme (section 9.1), with the user's glass tint, and per-task colours through `.slTint` | Light theme |
-| `SLSurfaceStyle` | Draws a surface for a given role: `card`, `panel`, `statCard`, `row`, `well`, `bar`, `sheet`, `heatCell`, `raised`. Receives the role, corner radius, border (`SLSurfaceBorder`: `standard`, or `tint` for a line in the tint) and the current motion tilt. | `flat` | `glass3D`, then `wood`, `leaves` and others |
+| `SLSurfaceStyle` | Draws a surface for a given role: `card`, `panel`, `statCard`, `row`, `well`, `bar`, `sheet`, `heatCell`, `raised`. Receives the role, corner radius, border (`SLSurfaceBorder`: `standard`, or `tint` for a line in the tint), lift (0 to 1: a card travelling over others, which blurs what it passes over) and the current motion tilt. | `flat` | `glass3D`, then `wood`, `leaves` and others |
 | `SLFillEffect` | Draws progress inside a surface, given a fraction from 0 to 1, the number of sections, and an animation phase. | `sweep` (section 8.2) | `water`, `fire`, `crumble`, driven by physics and device tilt |
 | `SLMotionProvider` | Publishes a tilt vector with x and y between -1 and 1. | `static` (always zero) | `device` (Core Motion) |
 
@@ -412,7 +414,7 @@ Urgency within groups 0 and 2 is the sum of:
 
 Times are measured from the day start (6.1), so a preferred time between midnight and the day start is late in the day: with a 4 AM start, at 8 PM a 1:00 AM slot is five hours ahead, and at 1:30 AM an 8:00 AM slot is 17.5 hours overdue, not 6.5 hours ahead. "Days left" and "today is a preferred day" count the app's days: at 1:00 AM on Tuesday December 1 with a 4 AM start it is still Monday November 30, the last Monday of November, not the first Tuesday of December. A monthly preferred day is a day of the month or a weekday's place in it ("the last Thursday"), resolved as in 5.3.
 
-Ties fall back to `sortOrder`. The order is recomputed when an entry changes, when the app comes to the foreground, and on a one-minute timer while Track is visible.
+Ties fall back to `sortOrder`. The order is recomputed when an entry changes, when the app comes to the foreground, and on a one-minute timer while Track is visible. How the cards get to a new order is in 7.2.
 
 ## 7. Screens
 
@@ -455,6 +457,23 @@ The main screen. It answers one question: what is done, and what is left?
 
 Only Done cards dim; the dimming is `SLCardEmphasis`. Until 26.0.4 the whole Done card, text included, dimmed to 55%, which left its text under 4.5:1 on a full fill (9.5); and a clear Avoid card had a faint full fill, read "0 clear today" and was dimmed to 80%, so it blended into the done cards. The outline is the surface's own border (`SLSurfaceBorder.tint`), not a line drawn by the card. The words, the dimming, the border and the fill layers of every state are `CardStatusFormatter`'s, with unit tests.
 
+- **Changing places** (26.0.4). When the order changes (6.9), the cards move to their new places rather than jump.
+  - A card completed by a hold finishes where it is: the fill lands and pops, the haptic plays, and it reads "Done" at full strength. It holds a beat, then rises a little and travels over the other cards to its place among the done ones, blurring the cards it passes over as glass would. The cards it leaves close up behind it, one after another, nearest first. Its dim begins as it nears its place and is complete as it settles.
+  - Nothing moves while a finger is down on any card, so a card never moves out from under a touch: a continued hold (8.2), or a hold on another card, keeps the order until the finger lifts. Changes that arrive meanwhile (another landing, the minute timer) are gathered into one move to the newest order. A change that arrives mid-move turns the cards toward it from wherever they are.
+  - A card whose new place is off screen does not fly the whole way: it accelerates past the edge of the screen and fades out, and the page does not scroll. A card moving up (a logged Avoid task pinned to the top) travels the same way and does not dim. A reorder within a group (the minute timer) moves the same way, without the lift.
+  - When more than three cards change group at once (a new day), all move together on one plain spring.
+  - With Reduce Motion on, or Motion and effects off, nothing travels: the cards that change places fade out and fade back in at their new places. In Low Power Mode there is one plain spring for every card, with no lift, stagger or blur.
+  - Timings **(v1 proposal)**, all in `TrackMotion`:
+    - Beat after the landing: 0.45 s.
+    - After the finger lifts: 0.12 s.
+    - Travelling card: spring with response 0.55 and damping 0.82. It rises to 1.03 in 0.18 s.
+    - Others: response 0.45, damping 0.86. They follow 0.05 s after it, then 0.03 s apart, at most 8 steps.
+    - Dim: starts 0.3 s after it leaves and takes 0.35 s.
+    - Off screen: 0.42 s to 24 points past the edge.
+    - Fade: 0.15 s out, 0.25 s in.
+
+    The beat is set against the pop (0.4 s), so the completion is seen before the card leaves.
+  - How: the grid is a plain, non-lazy `Layout` (`TrackGrid`), so every card's place is known. Every row is as high as the tallest card, so with large text all cards grow together. A moving card keeps its old place and animates an offset to its new one, on its own spring and delay. When all have settled, the new order is laid out and the offsets cleared in one transaction without animation, which changes nothing on screen. Offsets animate as transforms with no layout per frame, so a list of 40 cards moves as smoothly as ten. A `LazyVGrid` with `withAnimation` was used until 26.0.4. It knows no places off screen and moves every card at once, and it cannot hold a move back under a finger. Where the cards go, which travel and their delays is `TrackReorder`'s, with unit tests; `TrackChoreographer` decides when and plays it.
 - **Gestures** (section 8): tap cycles the quick stat, double tap opens details, long press completes or adds one.
 - **Filters** are not on this screen yet (open question 12.3).
 
@@ -582,6 +601,7 @@ The long press is the app's signature moment.
 - Timings **(v1 proposal)**, all in `SLHoldTiming`: the finger rests 0.12 s, the first section lands at 0.6 s, then each further one takes a 0.5 s pause and a 0.48 s fill. A task done three times a day, held from none, lands at 0.6, 1.58 and 2.56 s. The pause is set against the 0.6 s hold: someone who meant one lifts on the first pop, and gets a second only by keeping the finger down 0.98 s after it, over four times a reaction to a haptic (about 0.2 s); nothing new moves on the card until 1.1 s, so a hold of a second, the length of an ordinary deliberate hold, logs one (a UI test holds for 1.0 s, another for 1.4 s, and checks that one is saved). The 0.5 s also lets the pop (0.4 s) finish, so each landing reads as an ending before the next begins.
 - With Reduce Motion on, or Motion and effects off, nothing travels and nothing pops: the same rhythm, with each section cross-fading in as it lands, and its haptic.
 - The tracker card on Task details is the same card and holds the same way.
+- On Track a card completed by the hold stays where it is while the finger is down, and moves to its place among the done cards after the lift (7.2).
 - The sequence is `HoldSequence`, a state machine with no SwiftUI and with unit tests; the card only performs the effects it returns (fill, log, settle, feel, pause, drain). Timer callbacks carry a token, so one that fires after a lift does nothing.
 
 This behaviour is the `sweep` fill effect. It must sit behind `SLFillEffect` so later effects (water pouring in, fire, cracking and crumbling, all reacting to how the phone is held) can replace it per the user's choice.
@@ -716,11 +736,11 @@ This is the target look shown in the mockups with effects on. Do not build it in
 
 | Setting | Behaviour |
 |---|---|
-| Reduce Motion | No tilt, no moving reflections, no fill travel: a hold's sections cross-fade in as they land, in the same rhythm (8.2). Effects that depend on motion fall back to their still form. The flat style is used if the chosen style cannot be still. |
+| Reduce Motion | No tilt, no moving reflections, no fill travel: a hold's sections cross-fade in as they land, in the same rhythm (8.2). Track's cards fade to new places instead of travelling (7.2). Effects that depend on motion fall back to their still form. The flat style is used if the chosen style cannot be still. |
 | Reduce Transparency | Surfaces and sheets become opaque dark panels; no background blur. |
 | Increase Contrast | Stronger borders (white at 30%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
 | Dynamic Type | Text scales, except one-line card titles. Cards grow taller rather than truncate status text. |
-| Low Power Mode | Motion updates pause. |
+| Low Power Mode | Motion updates pause. Track's cards change places on one plain spring, with no lift, stagger or blur (7.2). |
 | VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". Heat cells read their date and level. Graph lines have text summaries. |
 
 The app's own **Motion and effects** switch turns the same things off regardless of system settings.
@@ -802,7 +822,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - The hold: the finger rests for 0.12 seconds, then the fill travels for the rest of the 0.6 seconds and the entry is saved when it arrives. Kept down, it continues as in 8.2 (until 26.0.4 nothing more happened until the finger lifted). Moving the finger more than 18 points turns the hold into a scroll and ends it like a lift. Lifting after a hold is not also a tap. A card that leaves the screen mid-hold (another finger on a tab) drops the hold at once and logs nothing more. VoiceOver's "Log one" logs one, with the landing's haptic.
 - For an Avoid card with none allowed the hold sweeps the red across the empty card. With an allowance it fills the next section in the card's colour until the allowance is used up; the hold after that sweeps the red across the whole card, and the allowance's fill is dropped as the red lands. For a no-limit card (Do or Avoid) the fill sweeps across and lands empty with the count one higher.
 - Avoid cards (26.0.4): "None" with the caption for the period ("today", "this week", "this month"), and for no limit "today, no limit". The outline is a parameter of the surface, `SLSurface(role: .card, border: .tint)`, drawn by the style (`FlatSurface`) in the palette's `surfaceBorderTint`; a style added later draws its own. `CardStatusFormatter` decides the words, `emphasis`, `border` and `fillLayers` (each layer's tone, fraction, sections, and whether the hold travels in it). The faint fill tone and the "quiet" emphasis are gone. The order on Track is unchanged (6.9).
-- Track reorders with an animation when an entry changes and when the minute changes.
+- Track's cards move to a new order as in 7.2 (26.0.4): a completed card finishes in place, waits for the finger to lift, then travels to the done cards while the others close up. Until 26.0.4 the whole grid moved at once, as soon as the entry was saved, under the finger.
 
 **Task details**
 
@@ -877,10 +897,10 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 
 **System settings (9.5)**
 
-- Reduce Motion or the app's own Motion and effects switch: no fill travel and no pop; the sheet fades instead of sliding.
+- Reduce Motion or the app's own Motion and effects switch: no fill travel and no pop; the sheet fades instead of sliding; Track's cards fade to new places (7.2).
 - Reduce Transparency: every surface gets an opaque dark base and nothing is blurred.
 - Increase Contrast: borders at white 30%, secondary text becomes primary.
-- Only the tab bar and the sheet blur what is behind them. The other surfaces do not, pending a look on a device.
+- Only the tab bar, the sheet, and a card while it travels over others (7.2) blur what is behind them. The other surfaces do not, pending a look on a device. A surface's blur is a parameter of `SLSurface` (`lift`), drawn by the style.
 
 **Empty and first-run states (12.11) and iPad (12.12)**
 

@@ -21,7 +21,16 @@ struct TaskCard: View {
     let snapshot: TaskSnapshot
     var style: Style = .track
     var settings: TrackSettings = TrackSettings()
+    /// Keeps a card that has just been completed at full strength until
+    /// Track has moved it to its place (DESIGN.md 7.2).
+    var holdsDim = false
+    /// Lifted off the page while Track moves it over other cards.
+    var isLifted = false
     var onOpen: () -> Void = {}
+    /// A hold began (true) or ended (false) on this card.
+    var onHoldChange: (Bool) -> Void = { _ in }
+    /// A hold landed one.
+    var onLanded: () -> Void = {}
 
     @Environment(\.slTheme) private var theme
     @Environment(\.modelContext) private var context
@@ -60,9 +69,10 @@ struct TaskCard: View {
     }
 
     /// A met card recedes; nothing else dims. The background and the text
-    /// dim by different amounts (`SLCardEmphasis`).
+    /// dim by different amounts (`SLCardEmphasis`). On Track the dim waits
+    /// until a completed card has settled in its new place.
     private var emphasis: SLCardEmphasis {
-        CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot)
+        holdsDim ? .normal : CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot)
     }
 
     /// An Avoid card within its limit is outlined in its colour.
@@ -119,7 +129,8 @@ struct TaskCard: View {
         )
         .background {
             ZStack(alignment: .bottomTrailing) {
-                SLSurface(role: .card, border: border)
+                SLSurface(role: .card, border: border, lift: isLifted ? 1 : 0)
+                    .animation(.easeInOut(duration: TrackMotion.liftRise), value: isLifted)
                 fill
                     // With motion off nothing travels: each new count's
                     // fill cross-fades in, a step at a time (DESIGN.md 8.2).
@@ -162,6 +173,7 @@ struct TaskCard: View {
         // screen (another finger on a tab, say).
         .onDisappear(perform: abandonHold)
         .animation(.easeInOut(duration: 0.2), value: status)
+        .animation(.easeInOut(duration: TrackMotion.dimDuration), value: emphasis)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CardStatusFormatter.accessibilityLabel(
             name: task.name,
@@ -224,6 +236,7 @@ struct TaskCard: View {
         var sequence = HoldSequence(rules: rules, count: count)
         let effects = sequence.begin()
         hold = sequence
+        onHoldChange(true)
         perform(effects)
     }
 
@@ -236,6 +249,7 @@ struct TaskCard: View {
             let effects = sequence.lift()
             hold = nil
             perform(effects)
+            onHoldChange(false)
         }
         if justHeld {
             // Lifting the finger after a hold is not a tap.
@@ -249,7 +263,10 @@ struct TaskCard: View {
     private func abandonHold() {
         holdTimer?.cancel()
         holdTimer = nil
-        hold = nil
+        if hold != nil {
+            hold = nil
+            onHoldChange(false)
+        }
         phase = 0
     }
 
@@ -314,6 +331,7 @@ struct TaskCard: View {
         let store = EntryStore(context: context, clock: clock, weekStart: settings.weekStart)
         switch try? store.logOne(for: task) {
         case .logged(let periodCount):
+            onLanded()
             router.dataChanged()
             return .logged(periodCount: periodCount)
         case .atTarget:

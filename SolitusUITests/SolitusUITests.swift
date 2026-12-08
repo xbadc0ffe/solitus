@@ -173,6 +173,50 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
     }
 
+    // MARK: Completing a task
+
+    /// Completed, a card leaves for its place among the done cards: below
+    /// every unfinished one, first of the done ones by its order.
+    func testCompletingATaskMovesItBelowTheUnfinishedOnes() {
+        let walk = card("Walk")
+        XCTAssertTrue(walk.waitForExistence(timeout: 10))
+        XCTAssertTrue(isBefore(walk, card("Read")), "Walk starts above Read")
+        walk.press(forDuration: 1.0)
+        XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
+        let moved = expectation(for: NSPredicate { _, _ in
+            ["Read", "Gym", "Journal", "Tobacco"].allSatisfy { self.isBefore(self.card($0), walk) }
+        }, evaluatedWith: nil)
+        wait(for: [moved], timeout: 6)
+        XCTAssertTrue(isBefore(walk, card("Budget review")), "Walk is not first of the done cards")
+        XCTAssertTrue(isBefore(walk, card("Water")), "Walk is below Water")
+    }
+
+    /// On a long list, a card completed in the middle leaves for a place
+    /// off screen, and the page does not scroll: the header and the cards
+    /// that did not move stay where they were.
+    func testCompletingACardOnALongListKeepsTheScrollPosition() {
+        app.terminate()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-extraTasks", "30"]
+        app.launch()
+        XCTAssertTrue(card("Walk").waitForExistence(timeout: 10))
+        let extra = card("Extra 13")
+        for _ in 0..<6 where !(extra.exists && extra.isHittable) {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(extra.isHittable, "Extra 13 is not on screen")
+        XCTAssertTrue(extra.label.contains("0/1"), extra.label)
+        let date = app.staticTexts["track-date"]
+        let before = date.frame.minY
+        let stays = card("Medication").frame.minY
+
+        extra.press(forDuration: 1.0)
+        XCTAssertTrue(waitForLabel(extra, containing: "Done"), extra.label)
+        let left = expectation(for: NSPredicate { _, _ in !extra.isHittable }, evaluatedWith: nil)
+        wait(for: [left], timeout: 6)
+        XCTAssertEqual(date.frame.minY, before, accuracy: 1, "the page scrolled")
+        XCTAssertEqual(card("Medication").frame.minY, stays, accuracy: 1, "a card above it moved")
+    }
+
     // MARK: Tasks and the form
 
     func testAddingATaskShowsItOnTasksAndTrack() {
