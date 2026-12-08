@@ -11,8 +11,8 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 171 tests in 17 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 24 tests (19 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
+| Unit tests | 181 tests in 18 suites, all pass (2026-12-08, schema version 2) |
+| UI tests | 26 tests (21 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -25,6 +25,7 @@ Verified by the UI tests, which drive the app in the simulator:
 - Tasks: dragging a handle reorders and the order is kept. The Add button stays in place and works from the bottom of a 14-task list.
 - Trends: the 30/90 switch, opening and closing the graph sheet.
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
+- Erase data: erasing history shows the counts, ignores a tap and a 0.6-second press, erases on a full hold, and leaves the tasks with nothing logged; erasing everything leaves the empty states and keeps a changed setting; Back leaves without erasing.
 
 Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen's layout with the sample tasks, the year view of the heat calendar, the sheet, and the empty state.
 
@@ -41,7 +42,7 @@ xcodebuild test -scheme SolitusUITests -destination 'platform=iOS Simulator,name
 ship Solitus <version>
 ```
 
-- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 24 tests`, it can be stopped.
+- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 26 tests`, it can be stopped.
 - If a test run hangs at the start with "Simulator device failed to launch" on "Clone 1 of iPhone 17", stop it and add `-parallel-testing-enabled NO`.
 - The UI test target is Swift 5 without MainActor-by-default, because `XCTestCase` does not fit that mode. The app and the unit tests are Swift 6.
 
@@ -84,6 +85,7 @@ xcrun simctl io booted screenshot shot.png
 - **Look on a device.** Only simulators have been seen. Only the tab bar and the sheet blur what is behind them; the mockups blur behind every surface. The flat shadow is an approximation.
 - **Reminders.** The planner is unit tested and the scheduling is wired in, but no notification has been seen to arrive, and the permission prompt has not been answered in a test.
 - **CSV export.** The text is unit tested. The share sheet has not been opened in a test.
+- **Erase data on a device.** `DataEraser` and the reminder plan afterwards are unit tested and the sheet is driven by UI tests, but the hold's length (1.5 s) and its haptic have not been felt, and no pending notification has been seen to disappear after erasing everything.
 - **Preferred times on a device.** In 26.0.3 taps on the preferred-time chips turned the open time wheel instead (reported from a phone). The cause was reproduced and measured in the simulator: SwiftUI's wheel `DatePicker` kept the system picker 216 points high inside its 130-point frame, and the hidden part covered the lower 31 points of the chips above and the button below. `SLTimeWheel` confines the wheel's touches to what it draws, and the UI tests above drive the wheel and the weekday chips. Not yet tried on a phone. The monthly day stepper is not driven by a test.
 - **Dynamic Type, Reduce Motion, Reduce Transparency, Increase Contrast, VoiceOver.** Implemented, not exercised.
 - **The App Group container** has only been used in the simulator and by 26.0.2's launch on a device.

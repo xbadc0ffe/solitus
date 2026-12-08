@@ -7,7 +7,7 @@ import Foundation
 ///     -startTab trends          open on a tab (track, trends, tasks, settings)
 ///     -openFirstTask            push the first Track card's details
 ///     -heatYearView             heat calendars start in the year view
-///     -openSheet add            present a sheet (add, edit, trend)
+///     -openSheet add            present a sheet (add, edit, trend, erase)
 ///     -editTask Medication      the task `-openSheet edit` opens (default: the first)
 ///     -editSlot 1               the edit sheet opens with that repetition's picker
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)

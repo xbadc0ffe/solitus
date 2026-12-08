@@ -22,6 +22,12 @@ nonisolated enum NotificationPermission: Sendable {
 /// app comes forward.
 enum ReminderCoordinator {
     static func reschedule(context: ModelContext, clock: any AppClock, weekStart: Int) {
+        ReminderScheduler().apply(plan(context: context, clock: clock, weekStart: weekStart))
+    }
+
+    /// Every reminder the stored tasks call for now. Empty when there are
+    /// no tasks, so applying it clears every pending reminder.
+    static func plan(context: ModelContext, clock: any AppClock, weekStart: Int) -> [PlannedReminder] {
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
         let calendar = clock.calendar
         let inputs = tasks
@@ -37,7 +43,6 @@ enum ReminderCoordinator {
                 )
             }
         let planner = ReminderPlanner(periods: PeriodCalculator(weekStart: weekStart))
-        let plan = planner.plan(inputs, today: clock.today, minutesNow: clock.minutesAfterMidnight)
-        ReminderScheduler().apply(plan)
+        return planner.plan(inputs, today: clock.today, minutesNow: clock.minutesAfterMidnight)
     }
 }

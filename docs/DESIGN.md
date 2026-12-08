@@ -87,7 +87,7 @@ Solitus/
     Motion/           SLMotionProvider.swift, StaticMotion.swift
     Components/       SLBackground, SLTabBar, SLScreen (page frame, pinned header, title, empty state),
                       SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote),
-                      SLSheet, SLHoldGesture, SLTimeWheel, SLHeatCell (and SLYearTile),
+                      SLSheet, SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile),
                       SLStatCard (and SLFillCard, SLButton, SLSwatch)
   Features/
     Tasks/
@@ -97,6 +97,7 @@ Solitus/
                       TaskEnums.swift, TaskRules.swift (value snapshots for the services)
       Services/       EntryStore, ScoreCalculator, RunningAverage, StreakCalculator, HeatCalculator,
                       PriorityRanker, TrendAggregator, ReminderScheduler, ReminderCoordinator, CSVExporter,
+                      DataEraser (erasing history or everything, and the words for it),
                       TaskCalc (the calculators built together, and a task's snapshot),
                       CardStatus (the words and numbers on a card), SampleData
       Track/          TrackView, TaskCard
@@ -104,7 +105,7 @@ Solitus/
       Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value), SymbolCatalog
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
       List/           TaskListView
-      Settings/       SettingsView
+      Settings/       SettingsView, EraseDataSheet
   Resources/          Assets.xcassets
 SolitusTests/         unit tests; Fixtures/ holds a store written by 26.0.3, for the migration test
 SolitusUITests/       UI tests
@@ -380,7 +381,7 @@ Mockups are in `design/mockups/` (reference only; see that folder's README). Siz
 
 - A floating pill tab bar at the bottom: **Track**, **Trends**, **Tasks**, **Settings** (gear icon). Content scrolls underneath it.
 - Track to Task details is a push, inside a `NavigationStack` (Trends has its own, for its task rows). The details page uses the system navigation bar with no background: the system back button on the left and Edit on the right. The tab bar stays visible.
-- Anything that pops up over a screen is a **sheet** (section 7.6): Add/Edit task and the trend graph detail.
+- Anything that pops up over a screen is a **sheet** (section 7.6): Add/Edit task, the trend graph detail, and Erase data.
 
 ### 7.2 Track
 
@@ -495,7 +496,7 @@ The management list.
 | **Streaks** | Emphasise streaks. Let streaks raise priority on Track. |
 | **Trends** | Tasks in the best and worst groups (default 5). |
 | **Notifications** | Status of the system permission, with a link to system Settings if denied. |
-| **Data** | Export CSV. |
+| **Data** | Export CSV. **Erase data**: erase history (keep tasks) or erase everything (keep settings). Each choice is confirmed on a second page that names what will be lost and how much, and acts only on a hold. |
 | **About** | Version and build, GitHub link, MIT licence. |
 
 ## 8. Interaction
@@ -738,6 +739,8 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 
 - Style is a one-option control (Flat) until the 3D glass style exists. The glass tint is chosen from five presets.
 - The Appearance choice (system, dark, light) is left out until a light theme exists (12.5).
+- **Erase data** opens a sheet. Its first page suggests exporting a CSV (with the export button) and offers **Erase history** and **Erase everything**, each with a line saying how much it would delete; a choice with nothing to delete is disabled. Each opens a confirmation page: "This deletes" lists every kind of thing lost with its count ("10 tasks (2 archived)", "1555 logs over 121 days", "3 preferred times and days", categories and timed log records when there are any), "This keeps" lists what stays, and a line says it cannot be undone. Only holding **Hold to erase …** until its red fill crosses it erases (`SLHoldButton`, 1.5 seconds after the hold's 0.12-second rest, **v1 proposal**); a tap or an early lift does nothing but say "Keep holding until the button fills". VoiceOver activates it directly. A last page says what was erased.
+- Erase history deletes every `Entry` and `LogEvent` and keeps tasks, slots, categories and settings. It also sets each task's `createdAt` to the moment of erasing, so the tasks start again as if newly added; otherwise every erased day would count as missed in averages, streaks and heat. Erase everything deletes every `TaskItem`, `Slot`, `TaskCategory`, `Entry` and `LogEvent` and keeps `AppSettings`. The deleting is `DataEraser`; afterwards the pending reminders are rebuilt from what is left (none after erasing everything).
 - **Temporary:** while there are no tasks, a "Testing" group offers "Load sample tasks", which installs the ten mockup tasks with four months of invented history. It exists so TestFlight builds can be tried with data. Remove it before the public release.
 
 **System settings (9.5)**

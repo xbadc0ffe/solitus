@@ -174,6 +174,10 @@ private struct SettingsContent: View {
             }
             .buttonStyle(.plain)
             SLNote("One row for each day something was logged, for every task.")
+            SLButton(title: "Erase data…", symbol: "trash", tone: .destructive, fillsWidth: true) {
+                router.sheet = .eraseData
+            }
+            SLNote("Erase what was logged and keep your tasks, or erase everything. Each asks again first.")
         }
     }
 

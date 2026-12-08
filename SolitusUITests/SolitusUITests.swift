@@ -367,6 +367,79 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.staticTexts["Running average"].waitForNonExistence(timeout: 5))
     }
 
+    // MARK: Erasing data
+
+    private func openEraseData() {
+        openTab("Settings")
+        let erase = app.buttons["Erase data…"]
+        XCTAssertTrue(erase.waitForExistence(timeout: 5))
+        for _ in 0..<8 where !erase.isHittable {
+            app.swipeUp()
+        }
+        erase.tap()
+        XCTAssertTrue(app.staticTexts["Erase data"].waitForExistence(timeout: 5), "the sheet did not open")
+    }
+
+    /// Erasing history asks again with counts, needs a hold (a tap or a
+    /// short press does nothing), and keeps the tasks.
+    func testErasingHistoryNeedsAHoldAndKeepsTheTasks() {
+        XCTAssertTrue(waitForLabel(card("Medication"), containing: "1/3"), card("Medication").label)
+        openEraseData()
+        app.buttons["Erase history…"].tap()
+        XCTAssertTrue(app.staticTexts["Erase history?"].waitForExistence(timeout: 5))
+        let logged = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ logs over [0-9]+ days'")).firstMatch
+        XCTAssertTrue(logged.exists, "the confirmation does not say how much is logged")
+        XCTAssertTrue(app.staticTexts["Your 10 tasks, with their goals and preferred times"].exists)
+
+        let hold = app.buttons["Hold to erase history"]
+        hold.tap()
+        XCTAssertTrue(app.staticTexts["Keep holding until the button fills."].waitForExistence(timeout: 3))
+        hold.press(forDuration: 0.6)
+        XCTAssertFalse(app.staticTexts["History erased"].waitForExistence(timeout: 2), "a short press erased")
+        XCTAssertTrue(app.staticTexts["Erase history?"].exists)
+
+        hold.press(forDuration: 2.5)
+        XCTAssertTrue(app.staticTexts["History erased"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Erase data"].waitForNonExistence(timeout: 5))
+
+        openTab("Track")
+        XCTAssertTrue(waitForLabel(card("Medication"), containing: "0/3"), card("Medication").label)
+        XCTAssertTrue(waitForLabel(card("Water"), containing: "0/8"), card("Water").label)
+        openTab("Tasks")
+        XCTAssertTrue(app.staticTexts["Walk"].waitForExistence(timeout: 5))
+    }
+
+    /// Erasing everything deletes the tasks and keeps the settings; Back
+    /// leaves without erasing.
+    func testErasingEverythingLeavesOnlyTheSettings() {
+        openTab("Settings")
+        let streaks = app.buttons["Emphasise streaks"].firstMatch
+        XCTAssertTrue(streaks.waitForExistence(timeout: 5))
+        streaks.tap()
+        XCTAssertEqual(streaks.value as? String, "Off")
+
+        openEraseData()
+        app.buttons["Erase everything…"].tap()
+        XCTAssertTrue(app.staticTexts["Erase everything?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["10 tasks"].exists)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Erase everything…"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Everything erased"].exists)
+
+        app.buttons["Erase everything…"].tap()
+        app.buttons["Hold to erase everything"].press(forDuration: 2.5)
+        XCTAssertTrue(app.staticTexts["Everything erased"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Erase data"].waitForNonExistence(timeout: 5))
+
+        XCTAssertEqual(app.buttons["Emphasise streaks"].firstMatch.value as? String, "Off")
+        openTab("Track")
+        XCTAssertTrue(app.staticTexts["Nothing to track yet"].waitForExistence(timeout: 5))
+        openTab("Tasks")
+        XCTAssertTrue(app.staticTexts["No tasks yet"].waitForExistence(timeout: 5))
+    }
+
     func testSettingsShowsItsGroupsAndTheSwitchesTurn() {
         openTab("Settings")
         let toggle = app.buttons["Emphasise streaks"].firstMatch

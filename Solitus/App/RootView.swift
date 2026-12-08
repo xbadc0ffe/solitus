@@ -52,6 +52,8 @@ struct RootView: View {
                 TaskEditSheet(task: task, calendar: clock.calendar)
             case .trendGraph:
                 TrendSheet()
+            case .eraseData:
+                EraseDataSheet()
             }
         }
         .slDesign(
@@ -87,6 +89,7 @@ struct RootView: View {
                     router.sheet = .editTask(task)
                 }
             case "trend": router.sheet = .trendGraph
+            case "erase": router.sheet = .eraseData
             default: break
             }
         }
