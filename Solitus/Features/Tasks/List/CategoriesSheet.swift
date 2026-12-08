@@ -66,6 +66,9 @@ struct CategoriesSheet: View {
                 open(first)
             }
         }
+        // Closing by the strip above the sheet or the grabber keeps a typed
+        // name too.
+        .onDisappear { commitRename() }
     }
 
     // MARK: Adding

@@ -122,6 +122,9 @@ nonisolated struct ReminderPlanner: Sendable {
         let currentCount = periods.count(in: currentSpan, counts: input.counts)
 
         var planned: [PlannedReminder] = []
+        // Two preferred days can fall on one date ("Fourth Friday" and "Last
+        // Friday"); the task then gets one reminder at that moment, not two.
+        var plannedMoments: Set<String> = []
         for offset in 0..<horizon {
             let day = today.adding(offset)
             let doneInPeriod = currentSpan.contains(day) ? currentCount : 0
@@ -137,6 +140,7 @@ nonisolated struct ReminderPlanner: Sendable {
                 // Skip times that have already passed today, measured from
                 // the day start.
                 if offset == 0 && now.dayStart.minutesIntoDay(minutes) <= now.minutesIntoDay { continue }
+                guard plannedMoments.insert("\(day.string)|\(minutes)").inserted else { continue }
                 planned.append(PlannedReminder(
                     identifier: "\(input.id.uuidString)|\(day.string)|\(slot.index)",
                     taskID: input.id,
