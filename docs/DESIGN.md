@@ -773,6 +773,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 - A customisable Track screen with saved filters and sorts.
 - A day view with Calendar events and Reminders (the Schedule area).
 - Widgets: a today list, a single-task card, a heat map, a trend.
+- A guided new-task mode. Creating a task first asks "Guided or manual". Manual is the current form. Guided is a question-and-answer walk-through that builds the task for you, explaining what each option means as it goes and letting you pick the styles. (Requested 2026-12-08; not designed.)
 - Tip jar, added after release as in Pull State.
 - Finances area.
 
