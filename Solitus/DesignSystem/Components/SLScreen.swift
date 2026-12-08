@@ -3,33 +3,91 @@ import SwiftUI
 /// The frame every scrolling page shares: the background, the screen
 /// margins, room for the floating tab bar, and a width limit so pages do
 /// not stretch across a wide screen.
-struct SLScreen<Content: View>: View {
+///
+/// A page may pin a header (its title and an action) to the top: the
+/// header stays put while the content scrolls below it, fading out at the
+/// header's lower edge.
+struct SLScreen<Header: View, Content: View>: View {
     /// Nil lets the content use the full width (the Track grid does).
     let maxWidth: CGFloat?
+    let header: Header?
     let content: Content
 
     @Environment(\.slTheme) private var theme
 
-    init(maxWidth: CGFloat? = SLMetrics.standard.pageMaxWidth, @ViewBuilder content: () -> Content) {
+    /// Space above the first thing on the page.
+    private static var topPadding: CGFloat { 20 }
+
+    init(
+        maxWidth: CGFloat? = SLMetrics.standard.pageMaxWidth,
+        @ViewBuilder pinnedHeader: () -> Header,
+        @ViewBuilder content: () -> Content
+    ) {
         self.maxWidth = maxWidth
+        self.header = pinnedHeader()
         self.content = content()
     }
 
     var body: some View {
         let metrics = theme.metrics
-        ScrollView {
-            VStack(alignment: .leading, spacing: metrics.panelSpacing) {
-                content
+        if let header {
+            VStack(spacing: 0) {
+                column(header)
+                    .padding(.top, SLScreen.topPadding)
+                // The content scrolls up to the header's lower edge and
+                // fades out there, so it never runs behind the title.
+                scrollView(topPadding: metrics.panelSpacing)
+                    .mask { topFade(height: metrics.panelSpacing) }
             }
-            .frame(maxWidth: maxWidth ?? .infinity, alignment: .leading)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, metrics.screenMargin)
-            .padding(.top, 20)
+            .background(SLBackground())
+        } else {
+            scrollView(topPadding: SLScreen.topPadding)
+                .background(SLBackground())
+        }
+    }
+
+    /// Opaque everywhere except a short fade in from the top edge. Only the
+    /// mask's opacity matters, not its colour.
+    private func topFade(height: CGFloat) -> some View {
+        let solid = theme.palette.ground
+        return VStack(spacing: 0) {
+            LinearGradient(colors: [solid.opacity(0), solid], startPoint: .top, endPoint: .bottom)
+                .frame(height: height)
+            solid
+        }
+        // The content also scrolls under the tab bar and the home indicator.
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    private func scrollView(topPadding: CGFloat) -> some View {
+        let metrics = theme.metrics
+        return ScrollView {
+            column(
+                VStack(alignment: .leading, spacing: metrics.panelSpacing) {
+                    content
+                }
+            )
+            .padding(.top, topPadding)
             // Leave room for the floating tab bar.
             .padding(.bottom, metrics.tabBarHeight + metrics.tabBarBottomInset + metrics.panelSpacing)
         }
         .scrollIndicators(.hidden)
-        .background(SLBackground())
+    }
+
+    /// The page's column: its width limit, centred, inside the margins.
+    private func column(_ view: some View) -> some View {
+        view
+            .frame(maxWidth: maxWidth ?? .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, theme.metrics.screenMargin)
+    }
+}
+
+extension SLScreen where Header == EmptyView {
+    init(maxWidth: CGFloat? = SLMetrics.standard.pageMaxWidth, @ViewBuilder content: () -> Content) {
+        self.maxWidth = maxWidth
+        self.header = nil
+        self.content = content()
     }
 }
 

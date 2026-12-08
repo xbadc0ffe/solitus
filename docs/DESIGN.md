@@ -85,7 +85,7 @@ Solitus/
     Surface/          SLSurface.swift, SLSurfaceStyle.swift, FlatSurface.swift
     Fill/             SLFillEffect.swift, SweepFill.swift
     Motion/           SLMotionProvider.swift, StaticMotion.swift
-    Components/       SLBackground, SLTabBar, SLScreen (page frame, title, empty state),
+    Components/       SLBackground, SLTabBar, SLScreen (page frame, pinned header, title, empty state),
                       SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote),
                       SLSheet, SLHoldGesture, SLTimeWheel, SLHeatCell (and SLYearTile),
                       SLStatCard (and SLFillCard, SLButton, SLSwatch)
@@ -483,7 +483,7 @@ The management list.
 
 - Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times"), in `sortOrder`.
 - Drag to reorder.
-- An add button opens the Add sheet. Tapping a row opens the Edit sheet.
+- An add button beside the title opens the Add sheet. The title and the button stay at the top while the rows scroll beneath them. Tapping a row opens the Edit sheet.
 - An Archived section at the bottom, collapsed by default. Archived tasks keep their history and can be restored.
 
 ### 7.8 Settings **(not mocked)**
@@ -725,6 +725,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 **Tasks**
 
 - Each row has a handle on the right; dragging the handle reorders. VoiceOver has "Move up" and "Move down" on the handle.
+- The title and the Add button are a header pinned above the scrolling list (`SLScreen`'s pinned header). The rows scroll up to the header's lower edge and fade out over the last 15 points; at the bottom they still scroll under the tab bar. On a wide screen the header keeps to the page's 720-point column. (The system's soft scroll edge under a bar was tried first; over this background it left the rows readable behind the title.)
 - Archived rows have Restore and an edit button.
 
 **Trends**

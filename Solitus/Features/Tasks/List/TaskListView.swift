@@ -26,6 +26,9 @@ struct TaskListView: View {
         let archived = allTasks.filter { $0.isArchived }
         let ordered = orderedTasks(active)
 
+        // The title and the add button stay at the top while the rows
+        // scroll beneath them, so a task can be added from anywhere in a
+        // long list.
         SLScreen {
             HStack {
                 SLScreenTitle("Tasks")
@@ -35,7 +38,7 @@ struct TaskListView: View {
                 }
                 .accessibilityLabel("Add a task")
             }
-
+        } content: {
             if active.isEmpty {
                 SLEmptyState(
                     symbol: "square.grid.2x2",

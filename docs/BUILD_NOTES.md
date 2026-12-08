@@ -12,7 +12,7 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
 | Unit tests | 171 tests in 17 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 23 tests (18 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
+| UI tests | 24 tests (19 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -22,7 +22,7 @@ Verified by the UI tests, which drive the app in the simulator:
 - Task details: Undo last appears and disappears with today's count; the tracker card logs; Edit opens the sheet.
 - The form: Save needs a name; switching to Avoid changes the goal options; a new task appears on Tasks and Track; preferred times open and clear; Delete removes the task.
 - Preferred times: on a new 3-times-daily task, each row is tapped in turn and its time set on the wheel, and taps right beside the open wheel (the bottom edge of the row above it, the top edge of the row below) never change a time that is set; the three times are saved. With the 26.0.3 wheel in place this test fails. Preferred days: the weekday chips set only their own row's day.
-- Tasks: dragging a handle reorders and the order is kept.
+- Tasks: dragging a handle reorders and the order is kept. The Add button stays in place and works from the bottom of a 14-task list.
 - Trends: the 30/90 switch, opening and closing the graph sheet.
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
 
@@ -41,7 +41,7 @@ xcodebuild test -scheme SolitusUITests -destination 'platform=iOS Simulator,name
 ship Solitus <version>
 ```
 
-- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 23 tests`, it can be stopped.
+- The UI tests take about four minutes. After a test fails, `xcodebuild` runs `simctl diagnose` for minutes (up to 10) before it exits; `-collect-test-diagnostics never` skips that. If it still does not exit once the log shows `Executed 24 tests`, it can be stopped.
 - If a test run hangs at the start with "Simulator device failed to launch" on "Clone 1 of iPhone 17", stop it and add `-parallel-testing-enabled NO`.
 - The UI test target is Swift 5 without MainActor-by-default, because `XCTestCase` does not fit that mode. The app and the unit tests are Swift 6.
 

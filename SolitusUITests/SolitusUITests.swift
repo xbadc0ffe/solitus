@@ -118,6 +118,37 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(card("Floss").waitForExistence(timeout: 5))
     }
 
+    /// The add button stays at the top of Tasks while the list scrolls, so
+    /// a task can be added from the bottom of a long list.
+    func testAddButtonStaysReachableOnALongList() {
+        openTab("Tasks")
+        let add = app.buttons["Add a task"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        let pinned = add.frame
+        for name in ["Floss", "Vitamins", "Plants", "Laundry"] {
+            app.swipeUp()
+            app.swipeUp()
+            XCTAssertTrue(add.isHittable, "Add is out of reach before adding \(name)")
+            XCTAssertEqual(add.frame, pinned, "Add moved with the list")
+            add.tap()
+            XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
+            let field = app.textFields["Task name"]
+            field.tap()
+            field.typeText(name + "\n")
+            app.buttons["Save"].tap()
+            XCTAssertTrue(app.staticTexts["New task"].waitForNonExistence(timeout: 5))
+        }
+        // Fourteen rows: at the bottom of the list the first rows have
+        // scrolled away, and Add is where it was.
+        app.swipeUp()
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["Laundry"].isHittable)
+        XCTAssertFalse(app.staticTexts["Drinks"].isHittable, "the list did not scroll")
+        XCTAssertEqual(add.frame, pinned)
+        add.tap()
+        XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
+    }
+
     func testSaveIsDisabledWithoutAName() {
         openTab("Tasks")
         app.buttons["Add a task"].tap()
