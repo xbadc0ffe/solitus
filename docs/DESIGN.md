@@ -113,6 +113,7 @@ Solitus/
       Track/          TrackView, TaskCard
       Detail/         TaskDetailView, HeatCalendar, YearHeatView
       Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value), SymbolCatalog,
+                      PreferredSlotsGroup (the form's preferred times or days and Remind me),
                       CategoryColourGroup (the form's category and colour choices)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
       List/           TaskListView, CategoriesSheet
