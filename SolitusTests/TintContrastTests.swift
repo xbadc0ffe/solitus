@@ -26,6 +26,11 @@ import Testing
 ///   `cardTextSecondary`.
 /// - One-point lines (seams, the edge of a partial fill, the border) are
 ///   left out.
+/// - The faint icon is the tint at the ghost level. An emoji in its place
+///   (`SLIconView`) is drawn in grey, multiplied by the tint and laid at
+///   the same level: each pixel is the tint scaled by its grey, from black
+///   to white. White gives exactly the symbol's colour, and every darker
+///   grey is checked too (`emojiGhostKeepsTheContrast`).
 struct TintContrastTests {
     typealias Level = SLPaletteLevels
 
@@ -86,8 +91,10 @@ struct TintContrastTests {
         top + (bottom - top) * position
     }
 
-    /// The colour behind a band of text on a card.
-    static func backdrop(tint: SLRGB, state: CardState, position: Double, overIcon: Bool) -> SLRGB {
+    /// The colour behind a band of text on a card. `iconGrey` is the grey
+    /// of the faint icon's pixel there: 1 for a symbol (drawn in the tint
+    /// itself) and for an emoji's white, less for darker parts of an emoji.
+    static func backdrop(tint: SLRGB, state: CardState, position: Double, overIcon: Bool, iconGrey: Double = 1) -> SLRGB {
         let dim = emphasis(state).backgroundOpacity
         var color = tint.drawn(over: brightestBackdrop, opacity: Level.surfaceTop * dim)
         switch state {
@@ -103,20 +110,21 @@ struct TintContrastTests {
             }
         }
         if overIcon {
-            color = tint.drawn(over: color, opacity: Level.iconGhost * dim)
+            let icon = SLRGB(red: tint.red * iconGrey, green: tint.green * iconGrey, blue: tint.blue * iconGrey)
+            color = icon.drawn(over: color, opacity: Level.iconGhost * dim)
         }
         return color
     }
 
     /// Every check that falls short, as readable lines.
-    static func failures(cardHeight: CGFloat) -> (failures: [String], lowest: Double) {
+    static func failures(cardHeight: CGFloat, iconGrey: Double = 1) -> (failures: [String], lowest: Double) {
         var failures: [String] = []
         var lowest = Double.infinity
         for tint in tints {
             for state in CardState.allCases {
                 let textOpacity = emphasis(state).textOpacity
                 for band in bands(cardHeight: cardHeight) {
-                    let behind = backdrop(tint: tint.rgb, state: state, position: band.position, overIcon: band.overIcon)
+                    let behind = backdrop(tint: tint.rgb, state: state, position: band.position, overIcon: band.overIcon, iconGrey: iconGrey)
                     for (role, opacity) in [("primary", 1.0), ("secondary", Level.cardTextSecondary)] {
                         let text = SLRGB.white.drawn(over: behind, opacity: opacity * textOpacity)
                         let ratio = text.contrastRatio(with: behind)
@@ -140,6 +148,26 @@ struct TintContrastTests {
     @Test func trackerCardTextKeepsItsContrastOnEveryTint() {
         let result = TintContrastTests.failures(cardHeight: SLMetrics.standard.trackerCardHeight)
         #expect(result.failures.isEmpty, "\(result.failures)")
+    }
+
+    /// An emoji as the faint icon: drawn grey, multiplied by the tint, at
+    /// the ghost level. Whatever its colours, each pixel's grey lies between
+    /// black and white, so text over it keeps 4.5:1 on every tint, in every
+    /// state, on both card sizes; the brightest pixel, white, is exactly the
+    /// symbol's case. A full-colour emoji at the same level would not be
+    /// bounded by the tint (its white, or a saturated colour the tint lacks,
+    /// is brighter than the tint), which is why it is not drawn that way.
+    @Test func emojiGhostKeepsTheContrast() {
+        for grey in stride(from: 0.0, through: 1.0, by: 0.125) {
+            for height in [SLMetrics.standard.cardHeight, SLMetrics.standard.trackerCardHeight] {
+                let result = TintContrastTests.failures(cardHeight: height, iconGrey: grey)
+                #expect(result.failures.isEmpty, "grey \(grey): \(result.failures)")
+            }
+        }
+        // White is the symbol's case exactly.
+        let white = TintContrastTests.failures(cardHeight: SLMetrics.standard.cardHeight, iconGrey: 1)
+        let symbol = TintContrastTests.failures(cardHeight: SLMetrics.standard.cardHeight)
+        #expect(white.lowest == symbol.lowest)
     }
 
     /// The Tasks rows take the task's colour too: plain surface, ordinary

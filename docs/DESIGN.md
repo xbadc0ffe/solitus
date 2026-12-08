@@ -96,7 +96,8 @@ Solitus/
                       SLSheet, SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile),
                       SLStatCard (and SLFillCard, SLButton, SLSwatch), SLChoiceRow (a row that opens
                       its picker beneath it), SLOptionRow (one choice in such a list),
-                      SLTintPicker (and SLColorDot), SLGhostSymbol
+                      SLTintPicker (and SLColorDot), SLIcon (a stored icon: symbol or emoji),
+                      SLIconView (draws either, including the faint icon on cards), SLEmojiField
   Features/
     Tasks/
       Models/         TaskItem.swift, Entry.swift, Slot.swift, LogEvent.swift, TaskCategory.swift,
@@ -112,7 +113,9 @@ Solitus/
                       CategoryRules (names, colours and order of categories, and their words), SampleData
       Track/          TrackView, TaskCard
       Detail/         TaskDetailView, HeatCalendar, YearHeatView
-      Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value), SymbolCatalog,
+      Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value),
+                      IconPickerPage, SymbolCatalog (the symbols, in sections, with keywords),
+                      EmojiCatalog (emoji by Unicode name), IconSearch (how both are searched),
                       PreferredSlotsGroup (the form's preferred times or days and Remind me),
                       CategoryColourGroup (the form's category and colour choices)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
@@ -140,7 +143,7 @@ Rules:
 
 - Views ask `SLSurface(role:)` for their background. They never apply a material, shadow or border directly.
 - Views never read colours except from `SLTheme`.
-- A task's colour reaches its card through the theme, not through the view: `.slTint(hex)` puts a copy of the theme whose palette is rebuilt around that colour (`SLTheme.tinted(hex:)`) into the environment of everything below it. `SLSurface`, `SLFill` and `SLGhostSymbol` there draw in the colour; text, the alert red and the heat ramp are not made from the tint and do not change. Nil keeps the glass tint.
+- A task's colour reaches its card through the theme, not through the view: `.slTint(hex)` puts a copy of the theme whose palette is rebuilt around that colour (`SLTheme.tinted(hex:)`) into the environment of everything below it. `SLSurface`, `SLFill` and the faint icon of `SLIconView` there draw in the colour; text, the alert red and the heat ramp are not made from the tint and do not change. Nil keeps the glass tint.
 - Prefer an enum of styles with one renderer file per case over protocol existentials. Adding a style should mean adding one enum case and one file.
 - A card's outline is a parameter (`SLCardShape`, rectangle only for now), so circles and other shapes can be added later.
 - System sheets do not inherit custom environment values (a real bug source in Pull State). Every pop-up page therefore uses `SLSheet` (`.slSheet(item:)`), which is drawn inside the presenting view rather than by the system and sets the theme, surface style and motion tilt on its content itself. If a system sheet is ever used, it must be given all three explicitly.
@@ -166,7 +169,7 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 |---|---|---|
 | `id` | UUID | |
 | `name` | String | |
-| `symbol` | String | SF Symbol name |
+| `symbol` | String | The task's icon: an SF Symbol name, or one emoji. `SLIcon` decides which; anything else draws the default `circle`. |
 | `colorHex` | String? | The task's own colour, `#RRGGBB`, one of the presets in 9.1. Tints its card (7.2). Nil is None: the card takes the category's colour, or the glass tint. |
 | `kind` | enum | `do` or `avoid` |
 | `period` | enum | `daily`, `weekly`, `monthly` |
@@ -428,7 +431,7 @@ The main screen. It answers one question: what is done, and what is left?
   - Title, top left, one line. 17 semibold, shrinking to a minimum of 12 to fit. Never wraps. A priority task has a small flag after its name, in the secondary text colour (`SLPriorityMark`); VoiceOver reads the card as "Medication, priority, Daily, 1/3 today". The flag is a shape, so it does not rest on colour.
   - Period under the title: "Daily", "Weekly" or "Monthly".
   - Status, bottom left: 22 semibold, with a small caption beside it ("today", "this week", "this month").
-  - The task's icon, large and faint, behind the text at bottom right.
+  - The task's icon, large and faint, behind the text at bottom right. An emoji is drawn in grey, multiplied by the card's colour, at the same faintness as a symbol, so it reads as a shape in the card's colour and never as a bright picture behind the text (9.5).
 - **Colour.** The card's surface, its progress fill and the faint icon are drawn in the task's colour in place of the glass tint: the task's own colour if it has one, otherwise its category's colour, otherwise the glass tint (`TaskTint`). Meaning-bearing colours do not change: a logged Avoid task's fill and edge stay red on any colour. The tracker card on Task details is the same card and takes the same colour.
 - **Progress is the whole card.** The fill grows from the left edge to `count / N` of the card's width.
   - Targets of 2 to 4 divide the card into equal sections with a seam between them (section 9.2).
@@ -472,7 +475,7 @@ One form for both. Presented as a sheet (the mockup draws it as a full screen; b
 
 | Group | Controls |
 |---|---|
-| **Name** | Icon button (opens an SF Symbol picker, not mocked) and a text field |
+| **Name** | Icon button (opens the icon picker, not mocked) and a text field. The picker is a page of the sheet, with Back: a search field at the top; with nothing typed, an **Emoji** group (a field for any emoji from the emoji keyboard), then the symbols in sections (Health, Fitness, Sports, Mind and mood, Sleep and rest, Food and drink, Cut back, Home and chores, Learning and hobbies, Work and admin, Money, People, Nature and pets, Travel, Devices, Time, Marks); with a search, the matching symbols, then the matching emoji and the emoji field. Choosing one returns to the form. |
 | **Type** | Segmented: **Do** or **Avoid**. A one-line explanation sits underneath. |
 | **Repeats** | Segmented: **Daily**, **Weekly**, **Monthly** |
 | **Goal** | Segmented. For Do: **Exactly**, **At least**, **No limit**. For Avoid: **At most**, **No limit**. Below it, a stepper labelled "Times per day" (or week, month; "Allowed per day" for Avoid). The stepper is hidden for No limit. |
@@ -611,7 +614,7 @@ The design language: dark, neutral, quiet. Colour appears only where it carries 
 | Raised control (selected segment, stepper button, chip) | vertical gradient, tint at 30% to tint at 14% |
 | Recessed well (segmented track, text field, switch track, year tile) | black at 30% with an inner shadow |
 | Faint fill (clear Avoid) | tint at 10% to tint at 4% |
-| Faint icon behind a card's text | tint at 8% (white at 9% until 26.0.4) |
+| Faint icon behind a card's text | tint at 8% (white at 9% until 26.0.4). An emoji: its grey, multiplied by the tint, at 8% |
 | Alert fill (logged Avoid) | `rgb(226, 92, 72)` at 34% to 16% |
 | Alert edge | `rgb(240, 128, 108)` at 65% |
 | Partial-fill edge | white at 16%, 1 point |
@@ -715,7 +718,7 @@ The app's own **Motion and effects** switch turns the same things off regardless
 
 Text contrast must stay at 4.5:1 or better against whatever is behind it, including on fills and heat cells. The number colours in 9.3 are chosen for this.
 
-On task cards this is checked by calculation (`TintContrastTests`), from the levels in `SLPaletteLevels`, for every glass tint and every task colour, in every card state (not started, partly and fully filled, done, Avoid clear, Avoid logged), for the title and status and for the period and caption. The model is conservative: behind the card is the brightest point of the background (the centre of light field A, `rgb(47, 53, 64)`, which a screenshot confirms); the surface is taken at its strongest; each line of text is measured at the top of its band, where the fill is strongest; the status and caption lie over the faint icon. The lowest result is 4.55:1, the period or caption on a full fill of the pale green glass tint. Checking this in 26.0.4 found that the old levels failed: secondary text at 74% on a full fill of the default tint came to 3.8:1, and a Done card's text, dimmed with the card to 55%, to 3.6:1 or less. Hence the 92% secondary text on cards and the separate dimming of text and background (7.2).
+On task cards this is checked by calculation (`TintContrastTests`), from the levels in `SLPaletteLevels`, for every glass tint and every task colour, in every card state (not started, partly and fully filled, done, Avoid clear, Avoid logged), for the title and status and for the period and caption. The model is conservative: behind the card is the brightest point of the background (the centre of light field A, `rgb(47, 53, 64)`, which a screenshot confirms); the surface is taken at its strongest; each line of text is measured at the top of its band, where the fill is strongest; the status and caption lie over the faint icon. An emoji as the faint icon is checked at every grey from black to white (each of its pixels is the tint scaled by the pixel's grey); white is exactly the symbol's case, so the emoji changes nothing. A full-colour emoji would not be bounded by the tint at all, which is why it is drawn grey. The lowest result is 4.55:1, the period or caption on a full fill of the pale green glass tint. Checking this in 26.0.4 found that the old levels failed: secondary text at 74% on a full fill of the default tint came to 3.8:1, and a Done card's text, dimmed with the card to 55%, to 3.6:1 or less. Hence the 92% secondary text on cards and the separate dimming of text and background (7.2).
 
 ## 10. Notifications, export, widgets
 
@@ -799,7 +802,12 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 
 **Add / Edit**
 
-- The icon picker is a grid that opens inside the Name group, from a fixed list of 48 symbols (`SymbolCatalog`).
+- The icon picker (26.0.4) is `IconPickerPage`, shown in the sheet in place of the form; until then it was a grid of 48 symbols inside the Name group. It opens at the section of the symbol already chosen, and a search starts its results at the top.
+- `SymbolCatalog` holds 352 symbols in 17 sections, each symbol once, with keywords for what it shows and the habits it suits ("figure.run": run running jog jogging runner cardio). The 48 of the old grid are all in it. Every name exists on iOS 26.4: `SymbolCatalogTests` resolves each one and checks the release it arrived in against the system's own SF Symbols table (`name_availability.plist` in the simulator's CoreGlyphs), and fails if that table cannot be found.
+- Search (`IconSearch`): every word of the query must match a word of the icon, exactly, as a start ("medi" finds medication and meditation), or through a short table of related words ("jog" finds running, "medicine" the pill, "coffee" the hot beverage). Plurals also try the singular; case and accents do not count. Exact matches come first. A symbol's words are its keywords, the parts of its name and its section's title.
+- `EmojiCatalog` is built on the device from the system's Unicode data, not a table in the app: every single-character emoji (with U+FE0F added to those that are text by default), searched by the words of its Unicode name ("PILL", "SLEEPING FACE", "MONEY BAG"), leaving out half flags, skin-tone swatches, hair parts and anything the emoji font has no glyph for. A search shows at most 84. Flags, families and skin tones are not listed; the emoji field reaches them.
+- The emoji field is `SLEmojiField`, a UIKit text field that asks for the emoji keyboard (where the user has one) and keeps only the last emoji typed (`SLIcon.emoji(inTyped:)`), so letters are dropped and a second emoji replaces the first. Typing an emoji chooses it. The emoji is stored in `symbol` as it was typed.
+- Tasks rows draw an emoji in its colours, an archived row's in grey; the form's icon button and the picker in its colours. VoiceOver reads a symbol's name with spaces ("figure run") and an emoji by its own name.
 - Each repetition is a full-width row that starts as "Add a time" (or "Add a day"). Tapping it gives it a default and opens its picker directly beneath the row: a time wheel for daily tasks, seven weekday chips for weekly, a day stepper for monthly. The open row is raised and its chevron points up; the rows below move down, with clear space above the next one, and the sheet scrolls just enough to show the whole picker. Tapping the row again closes it. "Clear this one" empties it. Changing how often a task repeats clears the rows.
 - The time wheel is `SLTimeWheel`: the system wheel held inside a view of exactly its drawn size (150 points high), so it takes touches only where it is drawn. In 26.0.3 the form used SwiftUI's wheel `DatePicker`, which keeps the system picker 216 points high inside a smaller frame; the hidden part still took touches, so taps aimed at the chips above it turned the wheel (reported from a phone, reproduced in the simulator).
 - Targets run from 1 to 99 (0 to 99 for Avoid). The streak gap runs from none to 14.
@@ -817,7 +825,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - The form's colour group sits after "On Track" and before Scoring. Its row is an `SLChoiceRow`, the same kind of row as the preferred times, and opens an `SLTintPicker` beneath it: a grid of `SLSwatch` circles, None first (a circle with a slash), then the presets. A colour stored by something other than this form that is not a preset shows as an extra "Custom" swatch, so opening the form does not lose it.
 - Colours are stored as upper-case `#RRGGBB`. A value that is not a colour counts as None.
 - `.slTint` is applied to the card's background only (surface, fill, faint icon), so the text and the logged Avoid red are untouched by construction. On Tasks it tints the row's surface.
-- The faint icon is `SLGhostSymbol`, drawn in the tint at 8% rather than white at 9%, so it takes the card's colour.
+- The faint icon (now `SLIconView`'s ghost tone; `SLGhostSymbol` until the emoji came) is drawn in the tint at 8% rather than white at 9%, so it takes the card's colour.
 - With Increase Contrast, card secondary text is white, as elsewhere, and a tinted palette keeps that setting.
 
 **Priority (26.0.4)**

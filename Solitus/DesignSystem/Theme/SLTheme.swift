@@ -105,7 +105,7 @@ extension View {
 
     /// Tints everything inside this view with a colour (`#RRGGBB`) in place
     /// of the glass tint: the surfaces, fills and faint icon drawn by
-    /// `SLSurface`, `SLFill` and `SLGhostSymbol` below it take the colour.
+    /// `SLSurface`, `SLFill` and `SLIconView`'s faint icon below it take the colour.
     /// Nil keeps the current tint. This is how a task's colour reaches its
     /// card; no view applies the colour itself (DESIGN.md 4.3).
     func slTint(_ hex: String?) -> some View {

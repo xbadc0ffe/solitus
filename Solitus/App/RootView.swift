@@ -110,6 +110,10 @@ struct RootView: View {
             // The settings just read, not the query, which may not have
             // caught up yet: sample data fills in the app's today.
             SampleData.installIfRequested(context: context, clock: RootView.clock(for: settings))
+            if DebugLaunch.setIcon != nil {
+                DebugLaunch.applyIcon(to: (try? context.fetch(FetchDescriptor<TaskItem>())) ?? [])
+                try? context.save()
+            }
             refreshNow()
             rescheduleReminders()
             switch DebugLaunch.openSheet {

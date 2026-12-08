@@ -182,19 +182,46 @@ struct SLTextField: View {
     @Binding var text: String
     /// Moves the keyboard to this field when set.
     var focus: FocusState<Bool>.Binding?
+    /// A symbol before the text, such as "magnifyingglass" for a search.
+    var symbol: String?
+    /// Shows a button that empties the field while it holds text.
+    var clearable = false
 
     @Environment(\.slTheme) private var theme
 
     var body: some View {
-        TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(theme.palette.textFaint))
-            .modifier(SLOptionalFocus(focus: focus))
-            .font(theme.font(.body))
-            .foregroundStyle(theme.palette.textPrimary)
-            .tint(theme.palette.textPrimary)
-            .submitLabel(.done)
-            .padding(.horizontal, 12)
-            .frame(minHeight: theme.metrics.minTapTarget)
-            .background(SLSurface(role: .well))
+        let palette = theme.palette
+        HStack(spacing: 8) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(palette.textFaint)
+                    .accessibilityHidden(true)
+            }
+            TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(palette.textFaint))
+                .modifier(SLOptionalFocus(focus: focus))
+                .font(theme.font(.body))
+                .foregroundStyle(palette.textPrimary)
+                .tint(palette.textPrimary)
+                .submitLabel(.done)
+            if clearable && !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(palette.textFaint)
+                        .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, -12)
+                .accessibilityLabel("Clear")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: theme.metrics.minTapTarget)
+        .background(SLSurface(role: .well))
     }
 }
 

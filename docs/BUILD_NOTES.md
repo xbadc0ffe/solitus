@@ -11,8 +11,8 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 277 tests in 27 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 33 tests (28 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
+| Unit tests | 298 tests in 30 suites, all pass (2026-12-08, schema version 2) |
+| UI tests | 36 tests (31 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -27,16 +27,17 @@ Verified by the UI tests, which drive the app in the simulator:
 - Colour: a colour chosen in the form shows on its row, and is still chosen when the task is opened again.
 - Priority: with the clock at 11:17, Read made priority in the form moves to the first place on Track, above Medication (priority, less urgent) and the logged Drinks card, and VoiceOver reads "priority"; held until done, it drops below Walk.
 - Categories: a category typed into the form is created on Save, shows on the task's Tasks row, is still chosen when the task is opened again, and is listed on the Categories page with its one task; cancelling the form creates none; deleting a category says how many tasks lose it and leaves them without one.
+- Icons: searching for "cash" finds the banknote and narrows the symbols; choosing it returns to the form and is kept after Save, and the picker opens at it, marked. Searching for "pill" finds the pill symbol and 💊, and tapping 💊 chooses it. In the emoji field, letters are dropped and a typed 🦷 becomes the icon, shown on the Tasks row and in the field when the task is opened again; the test attaches a picture of the card.
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
 - Erase data: erasing history shows the counts, ignores a tap and a 0.6-second press, erases on a full hold, and leaves the tasks with nothing logged; erasing everything leaves the empty states and keeps a changed setting; Back leaves without erasing.
 - A store that cannot be opened: with `-simulateStoreFailure` the app shows only the failure screen, with the version and Core Data's error.
 - The day start: launched at 1:30 AM on Saturday Nov 21 (`-fixedNow`) with a 4 AM day start, Track's header reads "Fri, Nov 20" and "1:30 AM", and a hold logs Walk. Moving "Day starts at" back to Midnight in Settings shows "Sat, Nov 21" with Walk at 0/1; moving it to 4:00 AM again shows Friday with Walk done.
 
-Verified by calculation (`TintContrastTests`): card text keeps 4.5:1 on every glass tint and task colour in every card state (DESIGN.md 9.5). `TaskTintTests` check which colour a card takes and that the presets can be told apart.
+Verified by calculation (`TintContrastTests`): card text keeps 4.5:1 on every glass tint and task colour in every card state (DESIGN.md 9.5), with a symbol or an emoji as the faint icon. `TaskTintTests` check which colour a card takes and that the presets can be told apart.
 
 Verified by unit tests (`AppDayTests`, `DayStartTests`, `DayStartConsumerTests`): moments either side of midnight and of the day start; week, month and year boundaries; days in New York, London, Havana (midnight skipped and repeated) and Lord Howe Island (half-hour change) across each 2026 clock change, for day starts on and off the hour, with no day skipped, repeated or going back; logging, undo, a task's first day and erasing history after midnight; changing the setting with entries in place; card numbers, streaks, averages, heat and trend lines agreeing on the day; Track urgency and reminders for times before the day start.
 
-Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen's layout with the sample tasks, the year view of the heat calendar, the sheet, and the empty state. On the iPhone 17 only: Track at 1:30 AM with a 4 AM day start, Task details' heat calendar outlining Friday the 20th, and the "Day starts at" stepper in Settings. In 26.0.4, on the iPhone 17: Track with tinted cards in every state (not started, partly filled, done, Avoid clear, Avoid logged) and the priority flag, the form's On Track and Category and colour groups with each list open, Tasks rows with category labels, the Categories page with an editor open, and the tracker card with its category; on the iPad Pro 13-inch: Track, Tasks, the Categories page and the form. Card backgrounds measured from a screenshot agree with the contrast model in DESIGN.md 9.5 (the brightest point behind a card, rgb(47, 53, 64)).
+Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen's layout with the sample tasks, the year view of the heat calendar, the sheet, and the empty state. On the iPhone 17 only: Track at 1:30 AM with a 4 AM day start, Task details' heat calendar outlining Friday the 20th, and the "Day starts at" stepper in Settings. In 26.0.4, on the iPhone 17: Track with tinted cards in every state (not started, partly filled, done, Avoid clear, Avoid logged) and the priority flag, the form's On Track and Category and colour groups with each list open, Tasks rows with category labels, the Categories page with an editor open, and the tracker card with its category; on the iPad Pro 13-inch: Track, Tasks, the Categories page and the form. Also in 26.0.4: the icon picker browsing, searching ("run", "money") and opened at the chosen symbol's section; the emoji keyboard the emoji field brings up; emoji on the Tasks rows, the form and on cards (faint in the card's colour, on a tinted and a full card). Card backgrounds measured from a screenshot agree with the contrast model in DESIGN.md 9.5 (the brightest point behind a card, rgb(47, 53, 64)).
 
 Verified on a device: 26.0.2 launches (26.0.1 crashed; see section 3).
 
@@ -78,6 +79,8 @@ xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openFirstTask -heatYearView
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet add
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Medication -editSlot 1
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Walk -editPicker icon -iconSearch run
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -setIcon Walk:🦷
 xcrun simctl launch booted com.badc0ffe.solitus -simulateStoreFailure
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -fixedNow 2026-11-21T01:30 -dayStartMinutes 240
 xcrun simctl io booted screenshot shot.png
@@ -98,6 +101,7 @@ xcrun simctl io booted screenshot shot.png
 - **CSV export.** The text is unit tested. The share sheet has not been opened in a test.
 - **Erase data on a device.** `DataEraser` and the reminder plan afterwards are unit tested and the sheet is driven by UI tests, but the hold's length (1.5 s) and its haptic have not been felt, and no pending notification has been seen to disappear after erasing everything.
 - **Preferred times on a device.** In 26.0.3 taps on the preferred-time chips turned the open time wheel instead (reported from a phone). The cause was reproduced and measured in the simulator: SwiftUI's wheel `DatePicker` kept the system picker 216 points high inside its 130-point frame, and the hidden part covered the lower 31 points of the chips above and the button below. `SLTimeWheel` confines the wheel's touches to what it draws, and the UI tests above drive the wheel and the weekday chips. Not yet tried on a phone. The monthly day stepper is not driven by a test.
+- **The emoji field on a device.** It asks for the emoji keyboard; in the simulator that keyboard opens. On a phone where the user has removed the emoji keyboard, the ordinary keyboard opens and only the search results can be tapped. Not yet tried on a phone.
 - **Dynamic Type, Reduce Motion, Reduce Transparency, Increase Contrast, VoiceOver.** Implemented, not exercised.
 - **The App Group container** has only been used in the simulator and by 26.0.2's launch on a device.
 - **Schema migration on a device.** The store is at schema version 2 (`TasksSchemaV2`, the live classes). `TasksSchemaV1` holds frozen nested copies of the classes as they were at 26.0.3 (commit 46bee56), and version 1 to 2 is a lightweight stage. On the iPhone 17 simulator (2026-12-08), a Release build of 46bee56 wrote a store with the sample tasks to the App Group container; the version 2 Release build installed over it migrated that store in place. Core Data logged a lightweight migration and success, and the store kept 10 tasks, 647 entries, 3 slots and the settings row, with every version 1 column of every row unchanged and the new fields at their defaults. `TasksMigrationTests` does the same with `SolitusTests/Fixtures/SolitusV1-26.0.3.store`, a store written by that build, and checks the frozen version 1 hashes against it. Not yet seen on a device.

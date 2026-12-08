@@ -373,6 +373,108 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.buttons["tint-Blue"].isSelected)
     }
 
+    // MARK: Icons
+
+    /// Opens the icon picker from the open form.
+    private func openIconPicker() {
+        let button = app.buttons["icon-button"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "no icon button")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Icon"].waitForExistence(timeout: 5), "the icon picker did not open")
+    }
+
+    /// A keyword finds a symbol whose name does not contain it, and the
+    /// symbol chosen is the task's icon when the form is opened again.
+    func testSearchingForAnIconByKeywordChoosesIt() {
+        editTask("Read")
+        XCTAssertEqual(app.buttons["icon-button"].value as? String, "book")
+        openIconPicker()
+        let search = app.textFields["icon-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("cash")
+        let banknote = app.buttons["icon-banknote"]
+        XCTAssertTrue(banknote.waitForExistence(timeout: 5), "searching for cash did not find the banknote")
+        XCTAssertFalse(app.buttons["icon-figure.run"].exists, "the search did not narrow the symbols")
+        banknote.tap()
+
+        // Back on the form, with the new icon.
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5), "choosing did not return to the form")
+        XCTAssertEqual(app.buttons["icon-button"].value as? String, "banknote")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+
+        app.staticTexts["Read"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["icon-button"].value as? String, "banknote")
+        openIconPicker()
+        XCTAssertTrue(app.buttons["icon-banknote"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["icon-banknote"].isSelected, "the chosen symbol is not marked in the picker")
+    }
+
+    /// An emoji typed into the picker's field becomes the task's icon: on
+    /// the form, on its Tasks row and on its card. Letters typed there are
+    /// dropped.
+    func testAnEmojiTypedInThePickerShowsOnTheTask() {
+        editTask("Read")
+        openIconPicker()
+        let field = app.textFields["emoji-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "no emoji field")
+        field.tap()
+        sleep(1)
+        let keyboard = XCTAttachment(screenshot: app.screenshot())
+        keyboard.name = "The emoji field's keyboard"
+        keyboard.lifetime = .keepAlways
+        add(keyboard)
+        field.typeText("abc")
+        XCTAssertTrue(app.staticTexts["Icon"].exists, "letters chose something")
+        XCTAssertNotEqual(field.value as? String, "abc", "the field kept letters")
+        field.typeText("🦷")
+
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5), "the emoji did not return to the form")
+        XCTAssertEqual(app.buttons["icon-button"].value as? String, "🦷")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
+
+        // The Tasks row shows the emoji beside the name.
+        let emoji = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "🦷")).firstMatch
+        XCTAssertTrue(emoji.waitForExistence(timeout: 5), "the Tasks row does not show the emoji")
+
+        // The card is drawn with it (the faint icon is hidden from
+        // VoiceOver, so this attaches a picture of the card to look at).
+        openTab("Track")
+        let card = card("Read")
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: card.screenshot())
+        shot.name = "Read card with an emoji"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        // Opened again, the field holds the emoji and the picker marks it.
+        openTab("Tasks")
+        app.staticTexts["Read"].tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["icon-button"].value as? String, "🦷")
+        openIconPicker()
+        XCTAssertEqual(app.textFields["emoji-field"].value as? String, "🦷")
+    }
+
+    /// The emoji search finds an emoji by its name.
+    func testAnEmojiFoundBySearchIsChosen() {
+        editTask("Read")
+        openIconPicker()
+        let search = app.textFields["icon-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("pill")
+        let pill = app.buttons["emoji-💊"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), "searching for pill found no emoji")
+        XCTAssertTrue(app.buttons["icon-pills"].exists, "searching for pill found no symbol")
+        pill.tap()
+        XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["icon-button"].value as? String, "💊")
+    }
+
     // MARK: Priority
 
     /// Whether `a` comes before `b` in the Track grid: a row higher, or

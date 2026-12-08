@@ -11,9 +11,12 @@ struct TaskEditSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.appClock) private var clock
     @Environment(AppRouter.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var draft: TaskDraft
-    @State private var showsSymbols = false
+    /// The icon picker is a page of this sheet, in place of the form.
+    /// Debug builds can open it at launch for a screenshot.
+    @State private var showsIcons = DebugLaunch.editPicker == "icon"
     /// The chip whose time or day is being chosen.
     @State private var editingSlot: Int?
     @State private var confirmsDelete = false
@@ -31,52 +34,21 @@ struct TaskEditSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SLSheetBar(
-                title: task == nil ? "New task" : "Edit task",
-                leading: "Cancel",
-                trailing: "Save",
-                trailingEnabled: draft.canSave,
-                onLeading: { router.sheet = nil },
-                onTrailing: save
-            )
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
-                        nameGroup
-                        typeGroup
-                        repeatsGroup
-                        goalGroup
-                        if draft.allowedSlotCount > 0 {
-                            PreferredSlotsGroup(draft: $draft, editingSlot: $editingSlot, proxy: proxy)
-                        }
-                        // Where the card sits on Track (DESIGN.md 6.9).
-                        SLGroup("On Track") {
-                            SLToggle(label: "Priority", note: draft.priorityNote, isOn: $draft.isPriority)
-                                .accessibilityIdentifier("priority-switch")
-                            if draft.kind == .avoid {
-                                SLToggle(label: "Move to the top once logged", isOn: $draft.pinWhenLogged)
-                            }
-                        }
-                        .id(TaskEditSheet.onTrackID)
-                        CategoryColourGroup(draft: $draft)
-                            .id(CategoryColourGroup.scrollID)
-                        scoringGroup
-                        if task != nil {
-                            manageGroup
-                        }
-                    }
-                    .padding(.horizontal, theme.metrics.screenMargin)
-                    .padding(.top, 8)
-                    .padding(.bottom, 40)
-                }
-                .scrollIndicators(.hidden)
-                .scrollDismissesKeyboard(.interactively)
-                .task {
-                    // Debug builds only: show an opened picker for a screenshot.
-                    guard let picker = DebugLaunch.editPicker else { return }
-                    try? await Task.sleep(for: .milliseconds(400))
-                    proxy.scrollTo(picker == "track" ? TaskEditSheet.onTrackID : CategoryColourGroup.scrollID, anchor: .top)
-                }
+            if showsIcons {
+                SLSheetBar(title: "Icon", leading: "Back", trailing: nil, onLeading: { showIcons(false) })
+                IconPickerPage(symbol: $draft.symbol) { showIcons(false) }
+                    .transition(pageTransition(edge: .trailing))
+            } else {
+                SLSheetBar(
+                    title: task == nil ? "New task" : "Edit task",
+                    leading: "Cancel",
+                    trailing: "Save",
+                    trailingEnabled: draft.canSave,
+                    onLeading: { router.sheet = nil },
+                    onTrailing: save
+                )
+                form
+                    .transition(pageTransition(edge: .leading))
             }
         }
         .confirmationDialog(
@@ -89,47 +61,78 @@ struct TaskEditSheet: View {
         }
     }
 
+    /// The form's groups, scrolling under the bar.
+    private var form: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
+                    nameGroup
+                    typeGroup
+                    repeatsGroup
+                    goalGroup
+                    if draft.allowedSlotCount > 0 {
+                        PreferredSlotsGroup(draft: $draft, editingSlot: $editingSlot, proxy: proxy)
+                    }
+                    // Where the card sits on Track (DESIGN.md 6.9).
+                    SLGroup("On Track") {
+                        SLToggle(label: "Priority", note: draft.priorityNote, isOn: $draft.isPriority)
+                            .accessibilityIdentifier("priority-switch")
+                        if draft.kind == .avoid {
+                            SLToggle(label: "Move to the top once logged", isOn: $draft.pinWhenLogged)
+                        }
+                    }
+                    .id(TaskEditSheet.onTrackID)
+                    CategoryColourGroup(draft: $draft)
+                        .id(CategoryColourGroup.scrollID)
+                    scoringGroup
+                    if task != nil {
+                        manageGroup
+                    }
+                }
+                .padding(.horizontal, theme.metrics.screenMargin)
+                .padding(.top, 8)
+                .padding(.bottom, 40)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .task {
+                // Debug builds only: show an opened picker for a screenshot.
+                guard let picker = DebugLaunch.editPicker, picker != "icon" else { return }
+                try? await Task.sleep(for: .milliseconds(400))
+                proxy.scrollTo(picker == "track" ? TaskEditSheet.onTrackID : CategoryColourGroup.scrollID, anchor: .top)
+            }
+        }
+    }
+
+    /// The picker slides in from the right over the form, as a page does;
+    /// with Reduce Motion the two cross-fade.
+    private func pageTransition(edge: Edge) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: edge)
+    }
+
+    private func showIcons(_ shows: Bool) {
+        withAnimation(.snappy(duration: 0.28)) { showsIcons = shows }
+    }
+
     // MARK: Groups
 
     private var nameGroup: some View {
-        SLGroup("Name") {
+        let icon = SLIcon(stored: draft.symbol)
+        return SLGroup("Name") {
             HStack(spacing: 10) {
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) { showsSymbols.toggle() }
+                    showIcons(true)
                 } label: {
-                    Image(systemName: draft.symbol)
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(theme.palette.textPrimary)
+                    SLIconView(icon, size: icon.isEmoji ? 22 : 19)
                         .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-                        .background(SLSurface(role: showsSymbols ? .raised : .well, cornerRadius: theme.metrics.wellRadius))
+                        .background(SLSurface(role: .well, cornerRadius: theme.metrics.wellRadius))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Icon")
-                .accessibilityHint("Shows the icons to choose from")
+                .accessibilityValue(icon.spokenName)
+                .accessibilityHint("Opens the icons to choose from")
+                .accessibilityIdentifier("icon-button")
                 SLTextField(placeholder: "Task name", text: $draft.name)
-            }
-            if showsSymbols {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 6)], spacing: 6) {
-                    ForEach(SymbolCatalog.symbols, id: \.self) { symbol in
-                        Button {
-                            draft.symbol = symbol
-                            withAnimation(.snappy(duration: 0.2)) { showsSymbols = false }
-                        } label: {
-                            Image(systemName: symbol)
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(theme.palette.textPrimary)
-                                .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
-                                .background {
-                                    if symbol == draft.symbol {
-                                        SLSurface(role: .raised)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(symbol.replacingOccurrences(of: ".", with: " "))
-                    }
-                }
             }
         }
     }

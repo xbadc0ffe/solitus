@@ -76,9 +76,7 @@ struct TaskListView: View {
                 router.sheet = .editTask(task)
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: task.symbol)
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
+                    SLIconView(stored: task.symbol, size: 18)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -162,9 +160,7 @@ struct TaskListView: View {
             if showsArchived {
                 ForEach(archived) { task in
                     HStack(spacing: 12) {
-                        Image(systemName: task.symbol)
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
+                        SLIconView(stored: task.symbol, size: 18, tone: .secondary)
                             .frame(width: 28)
                         Text(task.name)
                             .font(theme.font(.body))

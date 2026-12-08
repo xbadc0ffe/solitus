@@ -13,7 +13,9 @@ import Foundation
 ///     -editPicker colour        the add or edit sheet opens with the colour choices open,
 ///                               scrolled to them; `category` opens the category choices,
 ///                               or on the Categories sheet the first category's editor;
-///                               `track` scrolls to the On Track group
+///                               `track` scrolls to the On Track group; `icon` opens the icon picker
+///     -iconSearch run           the icon picker starts with this search typed
+///     -setIcon Walk:🚶          give a task an icon (a symbol name or an emoji) after seeding
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
 ///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the
@@ -36,6 +38,8 @@ enum DebugLaunch {
     static let editTask: String? = value(after: "-editTask")
     static let editSlot: Int? = value(after: "-editSlot").flatMap { Int($0) }
     static let editPicker: String? = value(after: "-editPicker")
+    static let iconSearch: String? = value(after: "-iconSearch")
+    static let setIcon: String? = value(after: "-setIcon")
     static let inMemoryStore = arguments.contains("-inMemoryStore")
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
     static let fixedNow: Date? = value(after: "-fixedNow").flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
@@ -48,11 +52,22 @@ enum DebugLaunch {
     static let editTask: String? = nil
     static let editSlot: Int? = nil
     static let editPicker: String? = nil
+    static let iconSearch: String? = nil
+    static let setIcon: String? = nil
     static let inMemoryStore = false
     static let simulateStoreFailure = false
     static let fixedNow: Date? = nil
     static let dayStartMinutes: Int? = nil
     #endif
+
+    /// Gives the task named in `-setIcon Name:icon` that icon. Debug
+    /// builds only; does nothing without the argument.
+    static func applyIcon(to tasks: [TaskItem]) {
+        guard let setIcon, let colon = setIcon.firstIndex(of: ":") else { return }
+        let name = String(setIcon[..<colon])
+        let icon = SLIcon(stored: String(setIcon[setIcon.index(after: colon)...]))
+        tasks.first { $0.name == name }?.symbol = icon.stored
+    }
 
     /// The app's clock: the device's, or frozen at `-fixedNow`.
     static func clock(dayStart: DayStart) -> any AppClock {

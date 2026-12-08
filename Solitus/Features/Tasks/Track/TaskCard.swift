@@ -118,7 +118,7 @@ struct TaskCard: View {
             ZStack(alignment: .bottomTrailing) {
                 SLSurface(role: .card)
                 fill
-                SLGhostSymbol(task.symbol)
+                SLIconView(stored: task.symbol, size: 52, tone: .ghost)
                     .padding(.trailing, 10)
                     .padding(.bottom, 8)
             }
