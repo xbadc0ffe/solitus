@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// Launch arguments that put the app in a given state, so a screen can be
 /// checked from the command line on a machine with no way to tap. They do
@@ -21,6 +22,11 @@ import Foundation
 ///     -reminderMinutes 60       the reminder time `-editPicker reminder` shows
 ///     -iconSearch run           the icon picker starts with this search typed
 ///     -setIcon Walk:🚶          give a task an icon (a symbol name or an emoji) after seeding
+///     -setTask "Drinks:target=2,count=1;Tobacco:goal=noLimit"
+///                               change sample tasks after seeding: kind, goal, target, and
+///                               count (today's count); tasks separated by semicolons
+///     -extraTasks 30            add that many plain daily tasks after seeding (Extra 1, ...),
+///                               every third one done today, to see a long Track
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
 ///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the
@@ -47,6 +53,8 @@ enum DebugLaunch {
     static let iconSearch: String? = value(after: "-iconSearch")
     static let reminderMinutes: Int? = value(after: "-reminderMinutes").flatMap { Int($0) }
     static let setIcon: String? = value(after: "-setIcon")
+    static let setTask: String? = value(after: "-setTask")
+    static let extraTasks: Int? = value(after: "-extraTasks").flatMap { Int($0) }
     static let inMemoryStore = arguments.contains("-inMemoryStore")
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
     static let fixedNow: Date? = value(after: "-fixedNow").flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
@@ -63,6 +71,8 @@ enum DebugLaunch {
     static let iconSearch: String? = nil
     static let reminderMinutes: Int? = nil
     static let setIcon: String? = nil
+    static let setTask: String? = nil
+    static let extraTasks: Int? = nil
     static let inMemoryStore = false
     static let simulateStoreFailure = false
     static let fixedNow: Date? = nil
@@ -76,6 +86,49 @@ enum DebugLaunch {
         let name = String(setIcon[..<colon])
         let icon = SLIcon(stored: String(setIcon[setIcon.index(after: colon)...]))
         tasks.first { $0.name == name }?.symbol = icon.stored
+    }
+
+    /// Changes the tasks named in `-setTask` and adds `-extraTasks`. Debug
+    /// builds only; does nothing without the arguments.
+    static func applyTaskChanges(context: ModelContext, clock: any AppClock) {
+        let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+        let store = EntryStore(context: context, clock: clock)
+        for spec in (setTask ?? "").split(separator: ";") {
+            guard let colon = spec.firstIndex(of: ":"),
+                  let task = tasks.first(where: { $0.name == String(spec[..<colon]) })
+            else { continue }
+            for pair in spec[spec.index(after: colon)...].split(separator: ",") {
+                let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                guard parts.count == 2 else { continue }
+                switch parts[0] {
+                case "kind": task.kind = TaskKind(rawValue: parts[1]) ?? task.kind
+                case "goal": task.goalMode = GoalMode(rawValue: parts[1]) ?? task.goalMode
+                case "target": task.target = Int(parts[1]) ?? task.target
+                case "count":
+                    if let count = Int(parts[1]) {
+                        try? store.add(count - store.count(for: task, on: clock.today), to: task, on: clock.today)
+                    }
+                default: break
+                }
+            }
+        }
+        if let extraTasks, extraTasks > 0 {
+            let first = (tasks.map(\.sortOrder).max() ?? 0) + 1
+            for index in 0..<extraTasks {
+                let task = TaskItem(
+                    name: "Extra \(index + 1)",
+                    symbol: "circle",
+                    target: index % 4 == 1 ? 3 : 1,
+                    sortOrder: first + index,
+                    createdAt: clock.appDay.start(of: clock.today.adding(-30))
+                )
+                context.insert(task)
+                if index % 3 == 2 {
+                    try? store.add(task.target, to: task, on: clock.today)
+                }
+            }
+        }
+        try? context.save()
     }
 
     /// The draft with `-editSlot`'s repetition filled in for a screenshot:

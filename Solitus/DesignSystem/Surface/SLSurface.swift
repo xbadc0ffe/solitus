@@ -13,22 +13,29 @@ struct SLSurface: View {
     /// Overrides the role's corner radius from `SLMetrics`.
     let cornerRadius: CGFloat?
     let shape: SLCardShape
+    let border: SLSurfaceBorder
 
     @Environment(\.slTheme) private var theme
     @Environment(\.slSurfaceStyle) private var style
     @Environment(\.slTilt) private var tilt
 
-    init(role: SLSurfaceRole, cornerRadius: CGFloat? = nil, shape: SLCardShape = .rectangle) {
+    init(
+        role: SLSurfaceRole,
+        cornerRadius: CGFloat? = nil,
+        shape: SLCardShape = .rectangle,
+        border: SLSurfaceBorder = .standard
+    ) {
         self.role = role
         self.cornerRadius = cornerRadius
         self.shape = shape
+        self.border = border
     }
 
     var body: some View {
         let radius = cornerRadius ?? theme.metrics.cornerRadius(for: role)
         switch style {
         case .flat:
-            FlatSurface(role: role, cornerRadius: radius, shape: shape, theme: theme, tilt: tilt)
+            FlatSurface(role: role, cornerRadius: radius, shape: shape, border: border, theme: theme, tilt: tilt)
         }
     }
 }

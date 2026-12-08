@@ -41,9 +41,21 @@ final class SolitusUITests: SolitusUITestCase {
     func testHoldingAnAvoidCardRecordsAnOccurrence() {
         let tobacco = card("Tobacco")
         XCTAssertTrue(tobacco.waitForExistence(timeout: 10))
-        XCTAssertTrue(tobacco.label.contains("0 clear today"), tobacco.label)
+        XCTAssertTrue(tobacco.label.contains("None today"), tobacco.label)
         tobacco.press(forDuration: 1.0)
         XCTAssertTrue(waitForLabel(tobacco, containing: "1 today"), tobacco.label)
+    }
+
+    /// A clear Avoid card says "None" beside "today", as VoiceOver reads it,
+    /// and sits below the unfinished Do cards and above the done ones.
+    func testAClearAvoidCardReadsNone() {
+        let tobacco = card("Tobacco")
+        XCTAssertTrue(tobacco.waitForExistence(timeout: 10))
+        XCTAssertEqual(tobacco.label, "Tobacco, Daily, None today")
+        XCTAssertTrue(isBefore(card("Walk"), tobacco), "Tobacco is above the unfinished Walk")
+        XCTAssertTrue(isBefore(tobacco, card("Water")), "Tobacco is below the done Water")
+        // Drinks (none allowed, 2 logged) shows its count.
+        XCTAssertTrue(card("Drinks").label.hasSuffix(", 2 today"), card("Drinks").label)
     }
 
     func testTappingACardCyclesTheQuickStat() {

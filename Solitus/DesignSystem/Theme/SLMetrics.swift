@@ -20,6 +20,8 @@ struct SLMetrics: Equatable {
     /// Widest a scrolling page's content grows on a wide screen.
     var pageMaxWidth: CGFloat = 720
     var trackerCardHeight: CGFloat = 112
+    /// The width of a surface's tint border (`SLSurfaceBorder.tint`).
+    var tintBorderWidth: CGFloat = 1.5
     var fillCardHeight: CGFloat = 58
     var statCardHeight: CGFloat = 72
     var yearTileHeight: CGFloat = 80

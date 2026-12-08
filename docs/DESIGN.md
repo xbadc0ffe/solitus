@@ -137,7 +137,7 @@ These four seams exist from the first build, even though each has one implementa
 | Seam | Purpose | First implementation | Planned |
 |---|---|---|---|
 | `SLTheme` | Colour tokens, radii, type sizes, glass tint. A value passed through the SwiftUI environment. | Dark neutral theme (section 9.1), with the user's glass tint, and per-task colours through `.slTint` | Light theme |
-| `SLSurfaceStyle` | Draws a surface for a given role: `card`, `panel`, `statCard`, `row`, `well`, `bar`, `sheet`, `heatCell`, `raised`. Receives the role, corner radius, and the current motion tilt. | `flat` | `glass3D`, then `wood`, `leaves` and others |
+| `SLSurfaceStyle` | Draws a surface for a given role: `card`, `panel`, `statCard`, `row`, `well`, `bar`, `sheet`, `heatCell`, `raised`. Receives the role, corner radius, border (`SLSurfaceBorder`: `standard`, or `tint` for a line in the tint) and the current motion tilt. | `flat` | `glass3D`, then `wood`, `leaves` and others |
 | `SLFillEffect` | Draws progress inside a surface, given a fraction from 0 to 1, the number of sections, and an animation phase. | `sweep` (section 8.2) | `water`, `fire`, `crumble`, driven by physics and device tilt |
 | `SLMotionProvider` | Publishes a tilt vector with x and y between -1 and 1. | `static` (always zero) | `device` (Core Motion) |
 
@@ -306,8 +306,8 @@ A period's **count** is the sum of its entries' counts.
 | Do | exactly N | count = N | `count/N`, then "Done" |
 | Do | at least N | count >= N | `count/N`, then "Done"; further holds keep counting |
 | Do | no limit | never "done" | the count |
-| Avoid | at most N | count <= N | the count; "clear" while 0 |
-| Avoid | no limit | not scored | the count |
+| Avoid | at most N | count <= N | "None" while 0; then the count, or with N above 0 the count against it ("1/2", "allowed today"), also once over ("3/2") |
+| Avoid | no limit | not scored | "None" while 0, then the count |
 
 For `exactly`, a hold at the target does nothing except a soft haptic (open question 12.6).
 
@@ -434,7 +434,7 @@ The main screen. It answers one question: what is done, and what is left?
   - Period under the title: "Daily", "Weekly" or "Monthly".
   - Status, bottom left: 22 semibold, with a small caption beside it ("today", "this week", "this month").
   - The task's icon, large and faint, behind the text at bottom right. An emoji is drawn in grey, multiplied by the card's colour, at the same faintness as a symbol, so it reads as a shape in the card's colour and never as a bright picture behind the text (9.5).
-- **Colour.** The card's surface, its progress fill and the faint icon are drawn in the task's colour in place of the glass tint: the task's own colour if it has one, otherwise its category's colour, otherwise the glass tint (`TaskTint`). Meaning-bearing colours do not change: a logged Avoid task's fill and edge stay red on any colour. The tracker card on Task details is the same card and takes the same colour.
+- **Colour.** The card's surface, its progress fill, an Avoid card's outline and the faint icon are drawn in the task's colour in place of the glass tint: the task's own colour if it has one, otherwise its category's colour, otherwise the glass tint (`TaskTint`). Meaning-bearing colours do not change: an Avoid task over its limit has a red fill and edge on any colour. The tracker card on Task details is the same card and takes the same colour.
 - **Progress is the whole card.** The fill grows from the left edge to `count / N` of the card's width.
   - Targets of 2 to 4 divide the card into equal sections with a seam between them (section 9.2).
   - Targets above 4 fill smoothly with no seams.
@@ -447,10 +447,12 @@ The main screen. It answers one question: what is done, and what is left?
 | In progress | Partial fill, status `count/N` |
 | Done | Full fill, status "Done". The card recedes: its surface, fill and icon dim to 55%, its text to 85% |
 | No limit | No fill, status is the count, caption "today, no limit" |
-| Avoid, clear | Full but very faint fill, status `0`, caption "clear today". Slightly dimmed: background and text to 80% |
-| Avoid, logged | Full red-tinted fill with a red edge, status is the count |
+| Avoid, nothing logged | Empty surface with a thin outline in the card's colour, status "None", caption "today". Full brightness: it is still something to keep up, not something done |
+| Avoid, within an allowance (at most N, N above 0) | The outline stays; the allowance used fills the card in N sections like a Do card's progress; status `count/N`, caption "allowed today" |
+| Avoid, over the limit | Full red-tinted fill with a red edge in place of the outline (an allowance's fill is not drawn under the red); status the count, or `count/N` with an allowance ("3/2") |
+| Avoid, no limit | Outline, no fill, status "None" or the count, caption "today, no limit". Never red |
 
-The dimming is `SLCardEmphasis`. Until 26.0.4 the whole Done card, text included, dimmed to 55%, which left its text under 4.5:1 on a full fill (9.5).
+Only Done cards dim; the dimming is `SLCardEmphasis`. Until 26.0.4 the whole Done card, text included, dimmed to 55%, which left its text under 4.5:1 on a full fill (9.5); and a clear Avoid card had a faint full fill, read "0 clear today" and was dimmed to 80%, so it blended into the done cards. The outline is the surface's own border (`SLSurfaceBorder.tint`), not a line drawn by the card. The words, the dimming, the border and the fill layers of every state are `CardStatusFormatter`'s, with unit tests.
 
 - **Gestures** (section 8): tap cycles the quick stat, double tap opens details, long press completes or adds one.
 - **Filters** are not on this screen yet (open question 12.3).
@@ -615,9 +617,9 @@ The design language: dark, neutral, quiet. Colour appears only where it carries 
 | Progress fill | vertical gradient, tint at 24% to tint at 11% |
 | Raised control (selected segment, stepper button, chip) | vertical gradient, tint at 30% to tint at 14% |
 | Recessed well (segmented track, text field, switch track, year tile) | black at 30% with an inner shadow |
-| Faint fill (clear Avoid) | tint at 10% to tint at 4% |
+| Avoid outline (an Avoid card within its limit) | tint at 55%, 1.5 points; 85% with Increase Contrast. Until 26.0.4 a clear Avoid card had a faint full fill, tint at 10% to 4% |
 | Faint icon behind a card's text | tint at 8% (white at 9% until 26.0.4). An emoji: its grey, multiplied by the tint, at 8% |
-| Alert fill (logged Avoid) | `rgb(226, 92, 72)` at 34% to 16% |
+| Alert fill (Avoid over its limit) | `rgb(226, 92, 72)` at 34% to 16% |
 | Alert edge | `rgb(240, 128, 108)` at 65% |
 | Partial-fill edge | white at 16%, 1 point |
 | Sheet scrim | black at 50% |
@@ -711,7 +713,7 @@ This is the target look shown in the mockups with effects on. Do not build it in
 |---|---|
 | Reduce Motion | No tilt, no moving reflections, no fill travel. Effects that depend on motion fall back to their still form. The flat style is used if the chosen style cannot be still. |
 | Reduce Transparency | Surfaces and sheets become opaque dark panels; no background blur. |
-| Increase Contrast | Stronger borders (white at 30%); secondary text becomes primary. |
+| Increase Contrast | Stronger borders (white at 30%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
 | Dynamic Type | Text scales, except one-line card titles. Cards grow taller rather than truncate status text. |
 | Low Power Mode | Motion updates pause. |
 | VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". Heat cells read their date and level. Graph lines have text summaries. |
@@ -720,7 +722,7 @@ The app's own **Motion and effects** switch turns the same things off regardless
 
 Text contrast must stay at 4.5:1 or better against whatever is behind it, including on fills and heat cells. The number colours in 9.3 are chosen for this.
 
-On task cards this is checked by calculation (`TintContrastTests`), from the levels in `SLPaletteLevels`, for every glass tint and every task colour, in every card state (not started, partly and fully filled, done, Avoid clear, Avoid logged), for the title and status and for the period and caption. The model is conservative: behind the card is the brightest point of the background (the centre of light field A, `rgb(47, 53, 64)`, which a screenshot confirms); the surface is taken at its strongest; each line of text is measured at the top of its band, where the fill is strongest; the status and caption lie over the faint icon. An emoji as the faint icon is checked at every grey from black to white (each of its pixels is the tint scaled by the pixel's grey); white is exactly the symbol's case, so the emoji changes nothing. A full-colour emoji would not be bounded by the tint at all, which is why it is drawn grey. The lowest result is 4.55:1, the period or caption on a full fill of the pale green glass tint. Checking this in 26.0.4 found that the old levels failed: secondary text at 74% on a full fill of the default tint came to 3.8:1, and a Done card's text, dimmed with the card to 55%, to 3.6:1 or less. Hence the 92% secondary text on cards and the separate dimming of text and background (7.2).
+On task cards this is checked by calculation (`TintContrastTests`), from the levels in `SLPaletteLevels`, for every glass tint and every task colour, in every card state (not started, partly and fully filled, done, Avoid with nothing logged, Avoid within an allowance, Avoid over its limit), for the title and status and for the period and caption. The model is conservative: behind the card is the brightest point of the background (the centre of light field A, `rgb(47, 53, 64)`, which a screenshot confirms); the surface is taken at its strongest; each line of text is measured at the top of its band, where the fill is strongest; the status and caption lie over the faint icon. An emoji as the faint icon is checked at every grey from black to white (each of its pixels is the tint scaled by the pixel's grey); white is exactly the symbol's case, so the emoji changes nothing. A full-colour emoji would not be bounded by the tint at all, which is why it is drawn grey. The lowest result is 4.55:1, the period or caption on a full fill of the pale green glass tint. The model is why an Avoid card over its allowance shows the red alone: red over the allowance's full fill measured 4.29:1 for the caption on the pale tints. Checking this in 26.0.4 found that the old levels failed: secondary text at 74% on a full fill of the default tint came to 3.8:1, and a Done card's text, dimmed with the card to 55%, to 3.6:1 or less. Hence the 92% secondary text on cards and the separate dimming of text and background (7.2).
 
 ## 10. Notifications, export, widgets
 
@@ -793,7 +795,8 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - The quick stat cycles only through stats the task has. No-limit tasks have no averages; a no-limit Avoid task has no streak. A saved stat that no longer applies falls back to progress.
 - An "at least" task past its target shows "Done" with the count in the caption ("9 today").
 - The hold: the finger rests for 0.12 seconds, then the fill travels for the rest of the 0.6 seconds and the entry is saved when it arrives. Moving the finger more than 18 points turns the hold into a scroll. Lifting after a hold is not also a tap.
-- For an Avoid card the hold sweeps the red fill across the faint one. For a no-limit card the fill sweeps across and lands empty with the count one higher.
+- For an Avoid card with none allowed the hold sweeps the red across the empty card. With an allowance it fills the next section in the card's colour until the allowance is used up; the hold after that sweeps the red across the whole card, and the allowance's fill is dropped as the red lands. For a no-limit card (Do or Avoid) the fill sweeps across and lands empty with the count one higher.
+- Avoid cards (26.0.4): "None" with the caption for the period ("today", "this week", "this month"), and for no limit "today, no limit". The outline is a parameter of the surface, `SLSurface(role: .card, border: .tint)`, drawn by the style (`FlatSurface`) in the palette's `surfaceBorderTint`; a style added later draws its own. `CardStatusFormatter` decides the words, `emphasis`, `border` and `fillLayers` (each layer's tone, fraction, sections, and whether the hold travels in it). The faint fill tone and the "quiet" emphasis are gone. The order on Track is unchanged (6.9).
 - Track reorders with an animation when an entry changes and when the minute changes.
 
 **Task details**

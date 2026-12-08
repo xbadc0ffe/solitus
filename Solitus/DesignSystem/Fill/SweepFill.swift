@@ -62,7 +62,6 @@ struct SweepFill: View {
         let palette = theme.palette
         switch tone {
         case .progress: return [palette.fillTop, palette.fillBottom]
-        case .faint: return [palette.faintFillTop, palette.faintFillBottom]
         case .alert: return [palette.alertFillTop, palette.alertFillBottom]
         }
     }

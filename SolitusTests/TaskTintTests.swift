@@ -150,7 +150,7 @@ struct TaskTintTests {
         #expect(palette.tint == Color(SLRGB(hex: 0x5E9EFF)))
         #expect(palette.surfaceTop != base.surfaceTop)
         #expect(palette.fillTop != base.fillTop)
-        #expect(palette.faintFillTop != base.faintFillTop)
+        #expect(palette.surfaceBorderTint != base.surfaceBorderTint)
         #expect(palette.iconGhost != base.iconGhost)
         // Meaning-bearing colours and text stay.
         #expect(palette.alertFillTop == base.alertFillTop)

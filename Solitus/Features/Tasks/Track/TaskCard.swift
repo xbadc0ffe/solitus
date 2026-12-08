@@ -61,10 +61,15 @@ struct TaskCard: View {
         !reduceMotion && settings.effectsEnabled
     }
 
-    /// A met card recedes and a clear Avoid card is quiet. The background
-    /// and the text dim by different amounts (`SLCardEmphasis`).
+    /// A met card recedes; nothing else dims. The background and the text
+    /// dim by different amounts (`SLCardEmphasis`).
     private var emphasis: SLCardEmphasis {
         CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot)
+    }
+
+    /// An Avoid card within its limit is outlined in its colour.
+    private var border: SLSurfaceBorder {
+        CardStatusFormatter.border(rules: rules, snapshot: snapshot)
     }
 
     /// The category shows only on the larger tracker card, where there is
@@ -116,7 +121,7 @@ struct TaskCard: View {
         )
         .background {
             ZStack(alignment: .bottomTrailing) {
-                SLSurface(role: .card)
+                SLSurface(role: .card, border: border)
                 fill
                 SLIconView(stored: task.symbol, size: 52, tone: .ghost)
                     .padding(.trailing, 10)
@@ -167,21 +172,20 @@ struct TaskCard: View {
 
     // MARK: Fill
 
-    @ViewBuilder
+    /// The layers come from `CardStatusFormatter.fillLayers`; the hold in
+    /// progress travels in the layer the next log lands in.
     private var fill: some View {
-        if !rules.isScored {
-            // No limit: no standing fill; a hold sweeps across and lands.
-            SLFill(fraction: 0, sections: 1, phase: phase)
-        } else if rules.kind == .do {
-            SLFill(
-                fraction: min(Double(count) / Double(rules.doTarget), 1),
-                sections: rules.doTarget,
-                phase: phase
-            )
-        } else {
-            // Avoid: full but very faint while clear, red once logged.
-            SLFill(fraction: 1, tone: .faint)
-            SLFill(fraction: count > 0 ? 1 : 0, sections: 1, phase: phase, tone: .alert)
+        let layers = CardStatusFormatter.fillLayers(rules: rules, count: count)
+        return ZStack {
+            ForEach(layers.indices, id: \.self) { index in
+                let layer = layers[index]
+                SLFill(
+                    fraction: layer.fraction,
+                    sections: layer.sections,
+                    phase: layer.takesHold ? phase : 0,
+                    tone: layer.tone
+                )
+            }
         }
     }
 

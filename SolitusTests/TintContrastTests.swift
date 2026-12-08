@@ -12,7 +12,7 @@ import Testing
 ///   of light field A over the ground. The three fields do not overlap, and
 ///   the bands are fainter and do not reach that point.
 /// - The card's layers are drawn in the order `TaskCard` draws them: the
-///   surface, the fill (progress; faint; or faint, then the alert red), and
+///   surface, the fill (progress, or the alert red), and
 ///   in the bottom band the faint icon. Each is at its level times the
 ///   card's background emphasis.
 /// - The surface is taken at its strongest everywhere: its gradient runs
@@ -47,7 +47,12 @@ struct TintContrastTests {
         case filled
         /// Done: full and receded.
         case met
+        /// An Avoid card with nothing logged: an empty surface, outlined.
         case avoidClear
+        /// An Avoid card with part of its allowance used: a partial fill.
+        case avoidAllowance
+        /// An Avoid card over its limit: the red alone (an allowance's fill
+        /// is not drawn under it).
         case avoidLogged
     }
 
@@ -63,12 +68,14 @@ struct TintContrastTests {
         }
         let doRules = TaskRules(kind: .do, target: 2, createdDay: created)
         let avoidRules = TaskRules(kind: .avoid, goalMode: .atMost, target: 0, createdDay: created)
+        let allowanceRules = TaskRules(kind: .avoid, goalMode: .atMost, target: 2, createdDay: created)
         switch state {
         case .empty: return CardStatusFormatter.emphasis(rules: doRules, snapshot: snapshot(0, met: false))
         case .filled: return CardStatusFormatter.emphasis(rules: doRules, snapshot: snapshot(1, met: false))
         case .met: return CardStatusFormatter.emphasis(rules: doRules, snapshot: snapshot(2, met: true))
         case .avoidClear: return CardStatusFormatter.emphasis(rules: avoidRules, snapshot: snapshot(0, met: true))
-        case .avoidLogged: return CardStatusFormatter.emphasis(rules: avoidRules, snapshot: snapshot(1, met: false))
+        case .avoidAllowance: return CardStatusFormatter.emphasis(rules: allowanceRules, snapshot: snapshot(1, met: true))
+        case .avoidLogged: return CardStatusFormatter.emphasis(rules: allowanceRules, snapshot: snapshot(3, met: false))
         }
     }
 
@@ -98,16 +105,13 @@ struct TintContrastTests {
         let dim = emphasis(state).backgroundOpacity
         var color = tint.drawn(over: brightestBackdrop, opacity: Level.surfaceTop * dim)
         switch state {
-        case .empty:
+        case .empty, .avoidClear:
             break
-        case .filled, .met:
+        case .filled, .met, .avoidAllowance:
             color = tint.drawn(over: color, opacity: level(Level.fillTop, Level.fillBottom, at: position) * dim)
-        case .avoidClear, .avoidLogged:
-            color = tint.drawn(over: color, opacity: level(Level.faintFillTop, Level.faintFillBottom, at: position) * dim)
-            if state == .avoidLogged {
-                let alert = level(Level.alertFillTop, Level.alertFillBottom, at: position) * dim
-                color = Level.alert.drawn(over: color, opacity: alert)
-            }
+        case .avoidLogged:
+            let alert = level(Level.alertFillTop, Level.alertFillBottom, at: position) * dim
+            color = Level.alert.drawn(over: color, opacity: alert)
         }
         if overIcon {
             let icon = SLRGB(red: tint.red * iconGrey, green: tint.green * iconGrey, blue: tint.blue * iconGrey)
@@ -187,7 +191,8 @@ struct TintContrastTests {
         #expect(TintContrastTests.emphasis(.empty) == .normal)
         #expect(TintContrastTests.emphasis(.filled) == .normal)
         #expect(TintContrastTests.emphasis(.met) == .receded)
-        #expect(TintContrastTests.emphasis(.avoidClear) == .quiet)
+        #expect(TintContrastTests.emphasis(.avoidClear) == .normal)
+        #expect(TintContrastTests.emphasis(.avoidAllowance) == .normal)
         #expect(TintContrastTests.emphasis(.avoidLogged) == .normal)
     }
 

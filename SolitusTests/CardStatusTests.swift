@@ -40,10 +40,36 @@ import Testing
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 4)) == CardStatus(value: "4", caption: "today, no limit"))
     }
 
-    @Test func avoidIsClearWhileZero() {
+    /// An Avoid card with nothing logged says "None" (DESIGN.md 7.2); once
+    /// logged, the count.
+    @Test func avoidSaysNoneUntilLogged() {
         let r = rules(.avoid, .atMost, 0, .weekly)
-        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "0", caption: "clear this week"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "this week"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2)) == CardStatus(value: "2", caption: "this week"))
+        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "today"))
+    }
+
+    /// With an allowance the count is shown against it, within it and over it.
+    @Test func avoidWithAnAllowanceShowsTheCountAgainstIt() {
+        let r = rules(.avoid, .atMost, 2)
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "today"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 1, met: true)) == CardStatus(value: "1/2", caption: "allowed today"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2, met: true)) == CardStatus(value: "2/2", caption: "allowed today"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 3)) == CardStatus(value: "3/2", caption: "allowed today"))
+        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 2, .monthly), snapshot: snapshot(count: 1, met: true)) == CardStatus(value: "1/2", caption: "allowed this month"))
+    }
+
+    /// A no-limit Avoid task says "None" too; a no-limit Do task keeps 0.
+    @Test func noLimitAvoidSaysNoneUntilLogged() {
+        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 0)) == CardStatus(value: "None", caption: "today, no limit"))
+        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 3)) == CardStatus(value: "3", caption: "today, no limit"))
+        #expect(CardStatusFormatter.progress(rules: rules(.do, .noLimit), snapshot: snapshot(count: 0)) == CardStatus(value: "0", caption: "today, no limit"))
+    }
+
+    /// VoiceOver reads what the card shows.
+    @Test func voiceOverReadsNone() {
+        let status = CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true))
+        #expect(CardStatusFormatter.accessibilityLabel(name: "Tobacco", isPriority: false, periodLine: "Daily", status: status) == "Tobacco, Daily, None today")
     }
 
     @Test func averageAndStreakLines() {
@@ -88,15 +114,70 @@ import Testing
         #expect(CardStatusFormatter.periodLine(.monthly, category: "") == "Monthly")
     }
 
-    /// A met card recedes, a clear Avoid card is quiet, no-limit cards never
-    /// dim (DESIGN.md 7.2).
+    /// Only a met Do card recedes; Avoid cards and no-limit cards never dim
+    /// (DESIGN.md 7.2).
     @Test func emphasisFollowsTheCardState() {
         #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 1)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 3, met: true)) == .receded)
         #expect(CardStatusFormatter.emphasis(rules: rules(.do, .noLimit), snapshot: snapshot(count: 4)) == .normal)
-        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true)) == .quiet)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true)) == .normal)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 2), snapshot: snapshot(count: 1, met: true)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 2)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 0)) == .normal)
+    }
+
+    /// An Avoid card within its limit is outlined in its colour; over the
+    /// limit it has the red edge instead. Do cards keep the plain border.
+    @Test func avoidCardsWithinTheirLimitAreOutlined() {
+        func border(_ r: TaskRules, _ count: Int) -> SLSurfaceBorder {
+            CardStatusFormatter.border(rules: r, snapshot: snapshot(count: count))
+        }
+        #expect(border(rules(.avoid, .atMost, 0), 0) == .tint)
+        #expect(border(rules(.avoid, .atMost, 0), 1) == .standard)
+        #expect(border(rules(.avoid, .atMost, 2), 0) == .tint)
+        #expect(border(rules(.avoid, .atMost, 2), 2) == .tint)
+        #expect(border(rules(.avoid, .atMost, 2), 3) == .standard)
+        #expect(border(rules(.avoid, .noLimit), 0) == .tint)
+        #expect(border(rules(.avoid, .noLimit), 9) == .tint)
+        #expect(border(rules(.do, .exactly, 1), 0) == .standard)
+        #expect(border(rules(.do, .noLimit), 0) == .standard)
+    }
+
+    /// The fill layers of every kind of card, and which one a hold
+    /// travels in.
+    @Test func fillLayersFollowTheCardState() {
+        func layers(_ r: TaskRules, _ count: Int) -> [CardFillLayer] {
+            CardStatusFormatter.fillLayers(rules: r, count: count)
+        }
+        // Do: count over target, in sections.
+        #expect(layers(rules(.do, .exactly, 3), 1) == [CardFillLayer(tone: .progress, fraction: 1.0 / 3.0, sections: 3, takesHold: true)])
+        #expect(layers(rules(.do, .atLeast, 2), 5) == [CardFillLayer(tone: .progress, fraction: 1, sections: 2, takesHold: true)])
+        // No limit: nothing standing; the hold sweeps across.
+        let sweep = [CardFillLayer(tone: .progress, fraction: 0, sections: 1, takesHold: true)]
+        #expect(layers(rules(.do, .noLimit), 4) == sweep)
+        #expect(layers(rules(.avoid, .noLimit), 0) == sweep)
+        // None allowed: empty, then red; the hold sweeps the red.
+        #expect(layers(rules(.avoid, .atMost, 0), 0) == [CardFillLayer(tone: .alert, fraction: 0, sections: 1, takesHold: true)])
+        #expect(layers(rules(.avoid, .atMost, 0), 2) == [CardFillLayer(tone: .alert, fraction: 1, sections: 1, takesHold: true)])
+        // An allowance of 2: used in sections, then red over everything.
+        let allowance = rules(.avoid, .atMost, 2)
+        #expect(layers(allowance, 0) == [
+            CardFillLayer(tone: .progress, fraction: 0, sections: 2, takesHold: true),
+            CardFillLayer(tone: .alert, fraction: 0, sections: 1, takesHold: false),
+        ])
+        #expect(layers(allowance, 1) == [
+            CardFillLayer(tone: .progress, fraction: 0.5, sections: 2, takesHold: true),
+            CardFillLayer(tone: .alert, fraction: 0, sections: 1, takesHold: false),
+        ])
+        #expect(layers(allowance, 2) == [
+            CardFillLayer(tone: .progress, fraction: 1, sections: 2, takesHold: false),
+            CardFillLayer(tone: .alert, fraction: 0, sections: 1, takesHold: true),
+        ])
+        // Over the limit only the red is drawn.
+        #expect(layers(allowance, 3) == [
+            CardFillLayer(tone: .progress, fraction: 0, sections: 2, takesHold: false),
+            CardFillLayer(tone: .alert, fraction: 1, sections: 1, takesHold: true),
+        ])
     }
 
     /// The background recedes further than the text, which must stay
@@ -105,6 +186,5 @@ import Testing
         #expect(SLCardEmphasis.normal.backgroundOpacity == 1 && SLCardEmphasis.normal.textOpacity == 1)
         #expect(SLCardEmphasis.receded.backgroundOpacity == 0.55)
         #expect(SLCardEmphasis.receded.textOpacity > SLCardEmphasis.receded.backgroundOpacity)
-        #expect(SLCardEmphasis.quiet.textOpacity >= SLCardEmphasis.quiet.backgroundOpacity)
     }
 }

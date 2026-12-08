@@ -27,6 +27,8 @@ struct SLPalette: Equatable {
     let surfaceTop: Color
     let surfaceBottom: Color
     let surfaceBorder: Color
+    /// The border drawn in the tint (`SLSurfaceBorder.tint`).
+    let surfaceBorderTint: Color
     let surfaceHighlight: Color
     let shadow: Color
     let well: Color
@@ -37,8 +39,6 @@ struct SLPalette: Equatable {
     let fillTop: Color
     let fillBottom: Color
     let fillEdge: Color
-    let faintFillTop: Color
-    let faintFillBottom: Color
     let alertFillTop: Color
     let alertFillBottom: Color
     let alertEdge: Color
@@ -105,6 +105,7 @@ extension SLPalette {
             surfaceTop: tint.opacity(Level.surfaceTop),
             surfaceBottom: tint.opacity(Level.surfaceBottom),
             surfaceBorder: white.opacity(increasedContrast ? 0.30 : 0.12),
+            surfaceBorderTint: tint.opacity(increasedContrast ? Level.tintBorderIncreased : Level.tintBorder),
             surfaceHighlight: white.opacity(0.18),
             shadow: black.opacity(0.75),
             well: black.opacity(0.30),
@@ -113,8 +114,6 @@ extension SLPalette {
             fillTop: tint.opacity(Level.fillTop),
             fillBottom: tint.opacity(Level.fillBottom),
             fillEdge: white.opacity(0.16),
-            faintFillTop: tint.opacity(Level.faintFillTop),
-            faintFillBottom: tint.opacity(Level.faintFillBottom),
             alertFillTop: alert.opacity(Level.alertFillTop),
             alertFillBottom: alert.opacity(Level.alertFillBottom),
             alertEdge: Color(Level.alertEdgeColor).opacity(Level.alertEdge),
@@ -152,8 +151,8 @@ extension SLPalette {
     }
 
     /// The same palette around another tint. Only the colours made from the
-    /// tint change (surfaces, fills, raised controls, the faint icon); text,
-    /// the alert red and the heat ramp stay.
+    /// tint change (surfaces, fills, raised controls, the tint border, the
+    /// faint icon); text, the alert red and the heat ramp stay.
     func retinted(_ newTint: Color) -> SLPalette {
         SLPalette.dark(tint: newTint, increasedContrast: increasedContrast)
     }

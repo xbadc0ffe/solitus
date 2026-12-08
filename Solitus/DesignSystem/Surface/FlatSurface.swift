@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The flat style (DESIGN.md 9.1): a faint tinted gradient, a 1-point
-/// border, a top inner highlight and one soft drop shadow. It ignores tilt.
+/// border (white, or with `SLSurfaceBorder.tint` the tint), a top inner
+/// highlight and one soft drop shadow. It ignores tilt.
 ///
 /// Only the sheet and the tab bar blur what is behind them. The mockup also blurs behind
 /// every other surface; that is left out until the look can be judged on a
@@ -11,6 +12,7 @@ struct FlatSurface: View {
     let role: SLSurfaceRole
     let cornerRadius: CGFloat
     let shape: SLCardShape
+    let border: SLSurfaceBorder
     let theme: SLTheme
     let tilt: SLTilt
 
@@ -37,7 +39,12 @@ struct FlatSurface: View {
                 outline.fill(.ultraThinMaterial)
             }
             outline.fill(fill(palette))
-            outline.strokeBorder(palette.surfaceBorder, lineWidth: 1)
+            switch border {
+            case .standard:
+                outline.strokeBorder(palette.surfaceBorder, lineWidth: 1)
+            case .tint:
+                outline.strokeBorder(palette.surfaceBorderTint, lineWidth: theme.metrics.tintBorderWidth)
+            }
             if hasHighlight {
                 outline.strokeBorder(
                     LinearGradient(

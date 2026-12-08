@@ -11,11 +11,9 @@ nonisolated enum SLFillEffect: String, CaseIterable, Sendable {
 
 /// What a fill is saying, which decides its colours.
 nonisolated enum SLFillTone: String, CaseIterable, Sendable {
-    /// Ordinary progress.
+    /// Ordinary progress, and the part of an Avoid task's allowance used.
     case progress
-    /// A clear Avoid task: full but very faint.
-    case faint
-    /// A logged Avoid task: red-tinted.
+    /// An Avoid task over its limit: red-tinted.
     case alert
 }
 
@@ -64,7 +62,7 @@ struct SLFill: View {
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay {
             if tone == .alert && fraction >= 1 {
-                // A logged Avoid task has a red edge (DESIGN.md 7.2).
+                // An Avoid task over its limit has a red edge (DESIGN.md 7.2).
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(theme.palette.alertEdge, lineWidth: 1)
             }

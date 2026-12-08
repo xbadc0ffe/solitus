@@ -7,6 +7,20 @@ nonisolated struct CardStatus: Hashable, Sendable {
     var caption: String
 }
 
+/// One layer of progress drawn inside a card (DESIGN.md 7.2): what
+/// `TaskCard` hands to `SLFill`, as a value so the card's states can be
+/// tested.
+nonisolated struct CardFillLayer: Hashable, Sendable {
+    var tone: SLFillTone
+    /// How much of the card the layer covers, 0 to 1.
+    var fraction: Double
+    /// 2 to 4 draw seams (DESIGN.md 9.2).
+    var sections: Int
+    /// Whether a hold in progress travels in this layer: the layer the
+    /// next log will land in.
+    var takesHold: Bool
+}
+
 /// Words and numbers for task cards. Pure text, so it can be tested.
 nonisolated enum CardStatusFormatter {
     /// Shown where a number is undefined (DESIGN.md 6.5).
@@ -99,12 +113,21 @@ nonisolated enum CardStatusFormatter {
         }
     }
 
+    /// What an Avoid card with nothing logged this period says: "None",
+    /// beside "today" (DESIGN.md 7.2).
+    static let noneLogged = "None"
+
     /// The progress line from the table in DESIGN.md 6.2 and 7.2.
+    ///
+    /// Avoid cards: "None" while nothing is logged; then the count, or
+    /// with an allowance the count against it ("1/2", "allowed today"),
+    /// which keeps that form when it goes over ("3/2").
     static func progress(rules: TaskRules, snapshot: TaskSnapshot) -> CardStatus {
         let count = snapshot.periodCount
         let when = periodCaption(rules.period)
         guard rules.isScored else {
-            return CardStatus(value: String(count), caption: when + ", no limit")
+            let value = rules.kind == .avoid && count == 0 ? noneLogged : String(count)
+            return CardStatus(value: value, caption: when + ", no limit")
         }
         switch rules.kind {
         case .do:
@@ -115,18 +138,75 @@ nonisolated enum CardStatusFormatter {
             }
             return CardStatus(value: "\(count)/\(rules.doTarget)", caption: when)
         case .avoid:
-            return CardStatus(value: String(count), caption: count == 0 ? "clear " + when : when)
+            if count == 0 {
+                return CardStatus(value: noneLogged, caption: when)
+            }
+            if rules.avoidLimit > 0 {
+                return CardStatus(value: "\(count)/\(rules.avoidLimit)", caption: "allowed " + when)
+            }
+            return CardStatus(value: String(count), caption: when)
         }
     }
 
+    /// Whether an Avoid task has gone over its limit this period: the card
+    /// turns red. Never for Do tasks or no-limit Avoid tasks.
+    static func isOverLimit(rules: TaskRules, count: Int) -> Bool {
+        rules.kind == .avoid && rules.isScored && count > rules.avoidLimit
+    }
+
     /// How strongly the card stands out (DESIGN.md 7.2): a met Do task
-    /// recedes, a clear Avoid task is quiet, everything else is normal.
-    /// No-limit tasks are never dimmed.
+    /// recedes; everything else, every Avoid card included, is at full
+    /// strength. No-limit tasks are never dimmed.
     static func emphasis(rules: TaskRules, snapshot: TaskSnapshot) -> SLCardEmphasis {
-        guard rules.isScored else { return .normal }
+        guard rules.isScored, rules.kind == .do else { return .normal }
+        return snapshot.isMet ? .receded : .normal
+    }
+
+    /// The card's border (DESIGN.md 7.2): an Avoid card that is not over
+    /// its limit (no-limit ones included) has a thin outline in its colour,
+    /// so it reads as alive, not as done. Over the limit the red edge
+    /// takes its place. Do cards keep the ordinary border.
+    static func border(rules: TaskRules, snapshot: TaskSnapshot) -> SLSurfaceBorder {
+        guard rules.kind == .avoid else { return .standard }
+        return isOverLimit(rules: rules, count: snapshot.periodCount) ? .standard : .tint
+    }
+
+    /// The fill layers of a card, bottom first (DESIGN.md 7.2 and 8.2).
+    ///
+    /// - Do with a target: `count / N` in sections; a hold fills the next.
+    /// - No limit (either kind): no standing fill; a hold sweeps across and
+    ///   lands empty, with the count one higher.
+    /// - Avoid, none allowed: empty, then red across the whole card once
+    ///   anything is logged; a hold sweeps the red.
+    /// - Avoid with an allowance of N: the allowance used, in the card's
+    ///   colour, in N sections; once it is used up, the next hold sweeps
+    ///   red across the whole card. Over the limit only the red is drawn,
+    ///   as on a card with none allowed: red over a full fill would leave
+    ///   the caption under 4.5:1 on the palest tints (`TintContrastTests`).
+    static func fillLayers(rules: TaskRules, count: Int) -> [CardFillLayer] {
+        guard rules.isScored else {
+            return [CardFillLayer(tone: .progress, fraction: 0, sections: 1, takesHold: true)]
+        }
         switch rules.kind {
-        case .do: return snapshot.isMet ? .receded : .normal
-        case .avoid: return snapshot.periodCount == 0 ? .quiet : .normal
+        case .do:
+            let target = rules.doTarget
+            return [CardFillLayer(tone: .progress, fraction: min(Double(count) / Double(target), 1), sections: target, takesHold: true)]
+        case .avoid:
+            let limit = rules.avoidLimit
+            let over = CardFillLayer(
+                tone: .alert,
+                fraction: isOverLimit(rules: rules, count: count) ? 1 : 0,
+                sections: 1,
+                takesHold: count >= limit
+            )
+            guard limit > 0 else { return [over] }
+            let used = CardFillLayer(
+                tone: .progress,
+                fraction: over.fraction > 0 ? 0 : min(Double(count) / Double(limit), 1),
+                sections: limit,
+                takesHold: count < limit
+            )
+            return [used, over]
         }
     }
 

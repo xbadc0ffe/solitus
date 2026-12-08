@@ -9,6 +9,7 @@ final class SolitusSmokeTests: SolitusUITestCase {
         XCTAssertTrue(card("Walk").waitForExistence(timeout: 10), "Track did not show the sample tasks")
         XCTAssertTrue(card("Medication").exists, "no Medication card")
         XCTAssertTrue(card("Tobacco").exists, "no Tobacco card")
+        XCTAssertTrue(card("Tobacco").label.contains("None today"), "the clear Avoid card does not read None: " + card("Tobacco").label)
         XCTAssertTrue(app.buttons["Track"].firstMatch.isSelected, "the Track tab is not selected")
     }
 

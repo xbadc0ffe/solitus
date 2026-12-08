@@ -41,9 +41,10 @@ nonisolated enum SLPaletteLevels {
     /// Progress, from the top of the fill to its bottom.
     static let fillTop = 0.24
     static let fillBottom = 0.11
-    /// The faint fill of a clear Avoid task.
-    static let faintFillTop = 0.10
-    static let faintFillBottom = 0.04
+    /// The tint border of an Avoid card within its limit
+    /// (`SLSurfaceBorder.tint`), and with Increase Contrast on.
+    static let tintBorder = 0.55
+    static let tintBorderIncreased = 0.85
 
     // MARK: Other layers
 

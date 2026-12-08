@@ -22,3 +22,13 @@ nonisolated enum SLSurfaceRole: String, CaseIterable, Sendable {
 nonisolated enum SLCardShape: String, CaseIterable, Sendable {
     case rectangle
 }
+
+/// The line around a surface's edge. Each style draws both; a view picks
+/// one and never draws a border itself (DESIGN.md 4.3).
+nonisolated enum SLSurfaceBorder: String, CaseIterable, Sendable {
+    /// The usual faint white line.
+    case standard
+    /// A thin line in the tint: an Avoid card that is within its limit,
+    /// shown as alive rather than receded (DESIGN.md 7.2).
+    case tint
+}
