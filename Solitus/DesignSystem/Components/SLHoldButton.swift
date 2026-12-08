@@ -65,6 +65,14 @@ struct SLHoldButton: View {
             .accessibilityLabel(title)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { finish() }
+            .accessibilityHint("Double tap to confirm.")
+            // A hold in progress must not fire after the button has left
+            // the screen (for example when Back is tapped with another finger).
+            .onDisappear {
+                timer?.cancel()
+                timer = nil
+                isHolding = false
+            }
 
             if showsHint {
                 SLNote("Keep holding until the button fills.")

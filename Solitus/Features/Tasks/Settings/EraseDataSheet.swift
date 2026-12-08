@@ -153,6 +153,8 @@ struct EraseDataSheet: View {
     }
 
     private func erase(_ scope: EraseScope) {
+        // Only the confirmation page for this scope may erase.
+        guard step == .confirm(scope) else { return }
         do {
             let erased = try DataEraser(context: context, clock: clock).erase(scope)
             // Rebuilds the pending reminders from what is left: none after
