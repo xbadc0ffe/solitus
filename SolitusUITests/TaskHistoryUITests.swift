@@ -263,6 +263,34 @@ final class TaskHistoryUITests: SolitusUITestCase {
         XCTAssertTrue(june.isHittable, "June 2023 is not on screen")
     }
 
+    // MARK: The switches
+
+    /// Turning a section off in the form takes it off the page, and the
+    /// rest closes up; the log takes View history with it.
+    func testTurningSectionsOffInTheFormRemovesThem() {
+        open("Walk")
+        XCTAssertTrue(element("detail-graph").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("detail-log").exists)
+
+        app.buttons["Edit"].tap()
+        let graphSwitch = element("detail-switch-graph")
+        XCTAssertTrue(graphSwitch.waitForExistence(timeout: 5), "no switch for the graph in the form")
+        for _ in 0..<10 where !graphSwitch.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertEqual(graphSwitch.value as? String, "Shown")
+        graphSwitch.tap()
+        XCTAssertEqual(graphSwitch.value as? String, "Hidden")
+        element("detail-switch-log").tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(graphSwitch.waitForNonExistence(timeout: 5), "Save did not close the form")
+
+        XCTAssertTrue(element("detail-graph").waitForNonExistence(timeout: 5), "the graph is still on the page")
+        XCTAssertFalse(element("detail-log").exists, "the log is still on the page")
+        XCTAssertFalse(element("view-history").exists, "View history is still on the page")
+        XCTAssertTrue(element("detail-calendar").exists, "the calendar went too")
+    }
+
     /// Days to come are not buttons.
     func testADayToComeCannotBeOpened() {
         open("Walk")

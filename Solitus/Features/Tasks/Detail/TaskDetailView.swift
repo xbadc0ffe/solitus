@@ -53,6 +53,7 @@ struct TaskDetailView: View {
         let calc = TaskCalc(weekStart: weekStart)
         let history = task.history(in: clock.appDay)
         let snapshot = calc.snapshot(history, today: now.today)
+        let sections = task.detailSections
 
         return ScrollViewReader { proxy in
             SLScreen {
@@ -78,36 +79,44 @@ struct TaskDetailView: View {
                     streaks(history: history, snapshot: snapshot)
                 }
 
-                HeatCalendar(
-                    heat: calc.heat.heat(for: history, today: now.today),
-                    today: now.today,
-                    weekStart: weekStart,
-                    initialMode: DebugLaunch.heatYearView ? .year : .month,
-                    onSelectDay: { router.sheet = .editDay(task, $0) }
-                )
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("detail-calendar")
-                .id(DetailSection.calendar)
-
-                TaskGraphPanel(
-                    model: TaskGraphData(calc: calc, today: now.today).model(for: history),
-                    calendar: clock.calendar
-                )
-                .id(DetailSection.graph)
-
-                TaskLogPanel(
-                    log: TaskLog(
-                        rules: history.rules,
-                        counts: history.counts,
-                        records: task.recordsByDay(in: clock.appDay),
+                // Each section can be hidden per task (DESIGN.md 7.3); the
+                // page's spacing closes up behind it.
+                if sections.calendar {
+                    HeatCalendar(
+                        heat: calc.heat.heat(for: history, today: now.today),
                         today: now.today,
-                        periods: calc.periods,
+                        weekStart: weekStart,
+                        initialMode: DebugLaunch.heatYearView ? .year : .month,
+                        onSelectDay: { router.sheet = .editDay(task, $0) }
+                    )
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("detail-calendar")
+                    .id(DetailSection.calendar)
+                }
+
+                if sections.graph {
+                    TaskGraphPanel(
+                        model: TaskGraphData(calc: calc, today: now.today).model(for: history),
                         calendar: clock.calendar
-                    ),
-                    onSelect: { router.sheet = .editDay(task, $0) },
-                    onViewHistory: { showsHistory = true }
-                )
-                .id(DetailSection.log)
+                    )
+                    .id(DetailSection.graph)
+                }
+
+                if sections.log {
+                    TaskLogPanel(
+                        log: TaskLog(
+                            rules: history.rules,
+                            counts: history.counts,
+                            records: task.recordsByDay(in: clock.appDay),
+                            today: now.today,
+                            periods: calc.periods,
+                            calendar: clock.calendar
+                        ),
+                        onSelect: { router.sheet = .editDay(task, $0) },
+                        onViewHistory: { showsHistory = true }
+                    )
+                    .id(DetailSection.log)
+                }
 
                 if !emphasis {
                     // With streaks de-emphasised the row moves to the bottom.

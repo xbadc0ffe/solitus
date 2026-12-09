@@ -85,6 +85,8 @@ struct TaskEditSheet: View {
                     CategoryColourGroup(draft: $draft)
                         .id(CategoryColourGroup.scrollID)
                     scoringGroup
+                    detailsGroup
+                        .id(TaskEditSheet.detailsID)
                     if task != nil {
                         manageGroup
                     }
@@ -104,6 +106,10 @@ struct TaskEditSheet: View {
                 }
                 guard let picker = DebugLaunch.editPicker, picker != "icon" else { return }
                 try? await Task.sleep(for: .milliseconds(400))
+                if picker == "details" {
+                    proxy.scrollTo(TaskEditSheet.detailsID, anchor: .center)
+                    return
+                }
                 if picker == "reminder" {
                     proxy.scrollTo(PreferredSlotsGroup.reminderTimeID, anchor: .center)
                     return
@@ -201,6 +207,26 @@ struct TaskEditSheet: View {
         }
     }
 
+    /// Which sections Task details shows: one chip each, in the order they
+    /// stand on the page.
+    private var detailsGroup: some View {
+        SLGroup("On Task details") {
+            HStack(spacing: 0) {
+                ForEach(DetailSections.Section.allCases, id: \.self) { section in
+                    let shown = draft.sections.shows(section)
+                    SLChip(title: section.title, isSelected: shown, gap: 8) {
+                        draft.sections.toggle(section)
+                    }
+                    .accessibilityValue(shown ? "Shown" : "Hidden")
+                    .accessibilityHint(shown ? "Hides it on Task details" : "Shows it on Task details")
+                    .accessibilityIdentifier("detail-switch-" + section.rawValue)
+                }
+            }
+            .padding(.horizontal, -4)
+            SLNote(draft.sections.note)
+        }
+    }
+
     private var manageGroup: some View {
         SLGroup("Manage") {
             SLButton(
@@ -217,6 +243,7 @@ struct TaskEditSheet: View {
     }
 
     private static let onTrackID = "on-track-group"
+    private static let detailsID = "details-group"
 
     // MARK: Actions
 

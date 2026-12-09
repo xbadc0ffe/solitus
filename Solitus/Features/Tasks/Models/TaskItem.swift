@@ -153,6 +153,11 @@ final class TaskItem {
         TaskHistory(id: id, name: name, rules: rules(in: appDay), counts: dayCounts)
     }
 
+    /// Which sections Task details shows (DESIGN.md 7.3).
+    var detailSections: DetailSections {
+        DetailSections(calendar: showsCalendar, graph: showsGraph, log: showsLog)
+    }
+
     /// Every record (DESIGN.md 5.5) as plain values, per day, oldest first
     /// within a day. Records with an unreadable key are skipped.
     func recordsByDay(in appDay: AppDay) -> [DayKey: [LogRecord]] {

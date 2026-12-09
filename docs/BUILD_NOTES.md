@@ -106,6 +106,7 @@ xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Medication -editSlot 1
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask "Budget review" -editSlot 0 -slotRule weekday=5,ordinal=-1
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Walk -editPicker icon -iconSearch run
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Walk -editPicker details
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -setIcon Walk:🦷
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -setTask "Drinks:target=2,count=1;Tobacco:goal=noLimit"
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -extraTasks 30

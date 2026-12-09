@@ -300,4 +300,49 @@ struct TaskDraftStoreTests {
         #expect(task.name == "Budget")
         #expect(task.slotRules == [SlotRule(index: 0, weekday: 6, ordinal: -1)])
     }
+
+    /// Task details' sections: all shown for a new task, each switched on
+    /// its own, saved to the task's three fields and loaded back.
+    @Test func theDetailSectionsAreSavedAndLoaded() throws {
+        let fixture = try StoreFixture()
+        var draft = TaskDraft()
+        draft.name = "Walk"
+        #expect(draft.sections == DetailSections(calendar: true, graph: true, log: true))
+        draft.sections.toggle(.graph)
+        let task = draft.insert(into: fixture.context, now: clock.now)
+        try fixture.context.save()
+        #expect(task.showsCalendar && !task.showsGraph && task.showsLog)
+
+        var edited = TaskDraft(task: task, appDay: clock.appDay)
+        #expect(edited.sections == DetailSections(calendar: true, graph: false, log: true))
+        edited.sections.toggle(.log)
+        edited.sections.toggle(.graph)
+        edited.apply(to: task, context: fixture.context, now: clock.now)
+        #expect(task.showsCalendar && task.showsGraph && !task.showsLog)
+        #expect(task.detailSections == edited.sections)
+    }
+}
+
+/// The switches for Task details' sections (DESIGN.md 7.4).
+struct DetailSectionsTests {
+    @Test func eachSectionSwitchesOnItsOwn() {
+        var sections = DetailSections()
+        #expect(DetailSections.Section.allCases.map(\.title) == ["Calendar", "Graph", "Log"])
+        #expect(DetailSections.Section.allCases.allSatisfy { sections.shows($0) })
+        sections.toggle(.calendar)
+        #expect(!sections.shows(.calendar) && sections.shows(.graph) && sections.shows(.log))
+        sections.toggle(.calendar)
+        #expect(sections == DetailSections())
+    }
+
+    /// The note says where past days are corrected, and warns when neither
+    /// way in is left.
+    @Test func theNoteSaysWherePastDaysAreCorrected() {
+        var sections = DetailSections()
+        #expect(sections.note == "Shown under the averages and streaks. Past days are corrected from the calendar or the log.")
+        sections.calendar = false
+        #expect(sections.note == DetailSections().note)
+        sections.log = false
+        #expect(sections.note == "With the calendar and the log both hidden, past days cannot be corrected from Task details.")
+    }
 }

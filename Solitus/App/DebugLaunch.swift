@@ -23,7 +23,8 @@ import SwiftData
 ///     -editPicker colour        the add or edit sheet opens with the colour choices open,
 ///                               scrolled to them; `category` opens the category choices,
 ///                               or on the Categories sheet the first category's editor;
-///                               `track` scrolls to the On Track group; `icon` opens the icon picker;
+///                               `track` scrolls to the On Track group, `details` to On Task details;
+///                               `icon` opens the icon picker;
 ///                               `reminder` turns Remind me on and opens its time
 ///     -reminderMinutes 60       the reminder time `-editPicker reminder` shows
 ///     -iconSearch run           the icon picker starts with this search typed

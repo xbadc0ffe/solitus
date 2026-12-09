@@ -37,6 +37,9 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     var colorHex: String?
     /// The task's category, which may be one to create on Save.
     var category: CategoryChoice = .none
+    /// Which sections Task details shows under the averages and streaks
+    /// (DESIGN.md 7.3 and 7.4).
+    var sections = DetailSections()
 
     static let defaultSymbol = "circle"
     static let maxTarget = 99
@@ -294,9 +297,11 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         reminderMinutes: Int = ReminderPlanner.defaultReminderMinutes,
         pinWhenLogged: Bool,
         colorHex: String? = nil,
-        categoryID: UUID? = nil
+        categoryID: UUID? = nil,
+        sections: DetailSections = DetailSections()
     ) {
         self.name = name
+        self.sections = sections
         self.reminderMinutes = min(max(reminderMinutes, 0), 24 * 60 - 1)
         self.symbol = symbol
         self.colorHex = TaskTint.normalised(colorHex)
@@ -413,5 +418,50 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         case .do: return "Something you want to do. Hold its card to mark it done."
         case .avoid: return "Something you want to avoid. Hold its card each time it happens."
         }
+    }
+}
+
+/// The sections of Task details a task can show or hide, each on its own
+/// (DESIGN.md 7.3): the heat calendar, the graph and the log. Stored as
+/// `TaskItem.showsCalendar`, `showsGraph` and `showsLog`.
+nonisolated struct DetailSections: Hashable, Sendable {
+    var calendar = true
+    var graph = true
+    var log = true
+
+    enum Section: String, CaseIterable, Sendable {
+        case calendar, graph, log
+
+        var title: String {
+            switch self {
+            case .calendar: return "Calendar"
+            case .graph: return "Graph"
+            case .log: return "Log"
+            }
+        }
+    }
+
+    func shows(_ section: Section) -> Bool {
+        switch section {
+        case .calendar: return calendar
+        case .graph: return graph
+        case .log: return log
+        }
+    }
+
+    mutating func toggle(_ section: Section) {
+        switch section {
+        case .calendar: calendar.toggle()
+        case .graph: graph.toggle()
+        case .log: log.toggle()
+        }
+    }
+
+    /// The line under the switches in the form.
+    var note: String {
+        if !calendar && !log {
+            return "With the calendar and the log both hidden, past days cannot be corrected from Task details."
+        }
+        return "Shown under the averages and streaks. Past days are corrected from the calendar or the log."
     }
 }

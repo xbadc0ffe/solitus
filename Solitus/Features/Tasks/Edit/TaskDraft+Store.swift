@@ -13,7 +13,8 @@ extension TaskDraft {
             reminderMinutes: task.reminderMinutes,
             pinWhenLogged: task.pinWhenLogged,
             colorHex: task.colorHex,
-            categoryID: task.category?.id
+            categoryID: task.category?.id,
+            sections: task.detailSections
         )
     }
 
@@ -34,6 +35,9 @@ extension TaskDraft {
         task.fullAt = fullAt
         task.colorHex = storedColorHex
         task.category = resolveCategory(in: context, now: now)
+        task.showsCalendar = sections.calendar
+        task.showsGraph = sections.graph
+        task.showsLog = sections.log
 
         for slot in task.slots {
             context.delete(slot)
