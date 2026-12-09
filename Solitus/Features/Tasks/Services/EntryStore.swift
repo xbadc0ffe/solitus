@@ -9,10 +9,34 @@ nonisolated enum LogResult: Hashable, Sendable {
     case atTarget
 }
 
-/// The only place entries are created, changed or deleted.
+/// A log action that was undone, as a value: everything needed to put it
+/// back exactly as it was (redo), with the same id, day and moment.
+nonisolated struct UndoneLog: Hashable, Sendable {
+    var eventID: UUID
+    var taskID: UUID
+    var dayKey: String
+    var timestamp: Date
+    var amount: Int
+    var value: Double?
+}
+
+/// The only place entries and log events are created, changed or deleted
+/// one at a time (`DataEraser` deletes them in bulk).
 ///
-/// It keeps the rule from DESIGN.md 5.2: at most one entry per task and day.
-/// Incrementing finds or creates the row; decrementing to zero deletes it.
+/// It keeps the rules of DESIGN.md 5.2 and 5.5:
+///
+/// - At most one `Entry` per task and day. Logging finds or creates the row;
+///   taking the count to zero deletes it.
+/// - Every log action is a `LogEvent` (a record), written in the same save
+///   as the entry's change. For a task and day, the entry's count is the
+///   records' amounts added up plus the day's untimed count: what was logged
+///   before records were kept (before 26.0.6), which is never negative. A
+///   day logged entirely since then has none, so its count is exactly the
+///   sum of its records. A day with records always has an entry.
+/// - Within a day, records' timestamps strictly increase in the order the
+///   actions were made (`stamp(on:)`), so "the newest record" is always the
+///   last action.
+/// - An entry's value is the value of the day's newest record that has one.
 ///
 /// "Today" is the clock's, which is the app's day: with a 4 AM day start, a
 /// hold at 1:30 AM on Saturday logs to Friday (DESIGN.md 6.1).
@@ -20,6 +44,12 @@ struct EntryStore {
     let context: ModelContext
     let clock: any AppClock
     let periods: PeriodCalculator
+
+    /// When the clock has not moved past the day's newest record (a frozen
+    /// test clock, or the device's clock set back), a new record is stamped
+    /// this long after it, so the order of records stays the order of the
+    /// actions.
+    static let stampStep: TimeInterval = 0.001
 
     init(context: ModelContext, clock: any AppClock, weekStart: Int = 1) {
         self.context = context
@@ -40,47 +70,126 @@ struct EntryStore {
         entry(for: task, on: day)?.count ?? 0
     }
 
+    /// The task's records on a day, oldest first.
+    func records(for task: TaskItem, on day: DayKey) -> [LogEvent] {
+        let key = day.string
+        return task.logs
+            .filter { $0.dayKey == key }
+            .sorted { $0.timestamp < $1.timestamp }
+    }
+
+    /// The day's records' amounts added up.
+    func recordedCount(for task: TaskItem, on day: DayKey) -> Int {
+        records(for: task, on: day).reduce(0) { $0 + $1.amount }
+    }
+
+    /// What was logged on the day with no record behind it: logs from
+    /// before records were kept. Never negative.
+    func untimedCount(for task: TaskItem, on day: DayKey) -> Int {
+        max(count(for: task, on: day) - recordedCount(for: task, on: day), 0)
+    }
+
     /// The count of the task's current period (today, this week, this month).
     func currentPeriodCount(for task: TaskItem) -> Int {
         periods.count(containing: clock.today, period: task.period, counts: task.dayCounts)
     }
 
+    /// The newest record of today that shake to undo may take back
+    /// (DESIGN.md 8.3): any task's, as long as the task is still on Track
+    /// (not archived). Nil when nothing was recorded today.
+    func latestUndoable() throws -> LogEvent? {
+        let key = clock.today.string
+        var descriptor = FetchDescriptor<LogEvent>(
+            predicate: #Predicate { $0.dayKey == key },
+            sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
+        )
+        descriptor.includePendingChanges = true
+        return try context.fetch(descriptor).first { event in
+            guard let task = event.task else { return false }
+            return !task.isArchived
+        }
+    }
+
     // MARK: Writing
 
-    /// Logs one for today.
+    /// Logs one for today, with its record. A value task passes the number
+    /// recorded with it.
     ///
     /// For an "exactly N" task already at its target, nothing is saved.
     // OPEN: 12.6 holding past an "exactly" target is ignored; the caller
     // plays a soft haptic when it receives `.atTarget`.
     @discardableResult
-    func logOne(for task: TaskItem) throws -> LogResult {
+    func logOne(for task: TaskItem, value: Double? = nil) throws -> LogResult {
         let today = clock.today
         let before = periods.count(containing: today, period: task.period, counts: task.dayCounts)
         if task.kind == .do && task.goalMode == .exactly && before >= max(task.target, 1) {
             return .atTarget
         }
-        try add(1, to: task, on: today)
+        try record(amount: 1, value: value, for: task, on: today, at: stamp(on: today), id: nil)
         return .logged(periodCount: before + 1)
     }
 
-    /// Subtracts one from today's count ("Undo last"). Returns false if there
-    /// was nothing to undo.
-    // OPEN: 12.4 undo lives on Task details and only affects today; there is
-    // no direct entry of larger numbers.
+    /// "Undo last" on Task details: takes back the task's newest log of
+    /// today. That is its newest record, whole (a direct entry of several
+    /// would go at once); on a day with no records left but a count from
+    /// before records were kept, one of that count. Returns false if today
+    /// has nothing logged.
+    // OPEN: 12.4 direct entry of a number larger than one is not designed;
+    // undo is decided (DESIGN.md 8.3).
     @discardableResult
     func undoOne(for task: TaskItem) throws -> Bool {
         let today = clock.today
+        if let newest = records(for: task, on: today).last {
+            try remove(newest)
+            return true
+        }
         guard count(for: task, on: today) > 0 else { return false }
         try add(-1, to: task, on: today)
         return true
     }
 
-    /// Changes a day's count by `delta`. The row is created when needed and
-    /// deleted when the count reaches zero.
+    /// Shake to undo (DESIGN.md 8.3): takes back the newest record of today,
+    /// on any task, and returns it so it can be put back. Nil when there is
+    /// nothing to undo today. Counts with no record (from before records were
+    /// kept) are left alone.
+    @discardableResult
+    func undoLatest() throws -> UndoneLog? {
+        guard let newest = try latestUndoable(), let task = newest.task else { return nil }
+        let undone = UndoneLog(
+            eventID: newest.id,
+            taskID: task.id,
+            dayKey: newest.dayKey,
+            timestamp: newest.timestamp,
+            amount: newest.amount,
+            value: newest.value
+        )
+        try remove(newest)
+        return undone
+    }
+
+    /// Puts an undone log back: the same record (id, day, moment, amount and
+    /// value) and the count it added. Returns false if its task no longer
+    /// exists.
+    @discardableResult
+    func restore(_ log: UndoneLog) throws -> Bool {
+        let id = log.taskID
+        var descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        guard let task = try context.fetch(descriptor).first, let day = DayKey(string: log.dayKey) else { return false }
+        try record(amount: log.amount, value: log.value, for: task, on: day, at: log.timestamp, id: log.eventID)
+        return true
+    }
+
+    /// Changes a day's untimed count by `delta`: logs with no record behind
+    /// them. Only history from before records were kept is like that, so
+    /// this is for undoing it, the sample tasks, the debug launch arguments
+    /// and tests. The row is created when needed and deleted when the count
+    /// reaches zero. The count never goes below the day's records.
     func add(_ delta: Int, to task: TaskItem, on day: DayKey) throws {
         guard delta != 0 else { return }
+        let floor = recordedCount(for: task, on: day)
         if let existing = entry(for: task, on: day) {
-            let updated = existing.count + delta
+            let updated = max(existing.count + delta, floor)
             if updated <= 0 {
                 task.entries.removeAll { $0.id == existing.id }
                 context.delete(existing)
@@ -93,6 +202,88 @@ struct EntryStore {
             context.insert(created)
             task.entries.append(created)
         }
-        try context.save()
+        try save()
+    }
+
+    // MARK: Records
+
+    /// When a new record of `day` is stamped: now, or just after the day's
+    /// newest record if the clock has not moved past it.
+    func stamp(on day: DayKey) throws -> Date {
+        let key = day.string
+        var descriptor = FetchDescriptor<LogEvent>(
+            predicate: #Predicate { $0.dayKey == key },
+            sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
+        )
+        descriptor.fetchLimit = 1
+        descriptor.includePendingChanges = true
+        let now = clock.now
+        guard let newest = try context.fetch(descriptor).first, newest.timestamp >= now else { return now }
+        return newest.timestamp.addingTimeInterval(EntryStore.stampStep)
+    }
+
+    /// Writes a record and adds its amount to the day's entry, in one save.
+    private func record(amount: Int, value: Double?, for task: TaskItem, on day: DayKey, at timestamp: Date, id: UUID?) throws {
+        let event = LogEvent(dayKey: day.string, timestamp: timestamp, amount: amount, value: value)
+        if let id {
+            event.id = id
+        }
+        context.insert(event)
+        task.logs.append(event)
+        if let existing = entry(for: task, on: day) {
+            existing.count += amount
+            existing.updatedAt = clock.now
+        } else {
+            let created = Entry(dayKey: day.string, count: amount, updatedAt: clock.now)
+            context.insert(created)
+            task.entries.append(created)
+        }
+        refreshValue(for: task, on: day)
+        try save()
+    }
+
+    /// Deletes a record and takes its amount off the day's entry, in one
+    /// save. The entry goes when its count reaches zero.
+    private func remove(_ event: LogEvent) throws {
+        guard let task = event.task, let day = DayKey(string: event.dayKey) else {
+            context.delete(event)
+            try save()
+            return
+        }
+        if let existing = entry(for: task, on: day) {
+            let updated = existing.count - event.amount
+            if updated <= 0 {
+                task.entries.removeAll { $0.id == existing.id }
+                context.delete(existing)
+            } else {
+                existing.count = updated
+                existing.updatedAt = clock.now
+            }
+        }
+        task.logs.removeAll { $0.id == event.id }
+        context.delete(event)
+        refreshValue(for: task, on: day)
+        try save()
+    }
+
+    /// The entry's value is the value of the day's newest record that has
+    /// one, and nil when none has.
+    private func refreshValue(for task: TaskItem, on day: DayKey) {
+        guard let entry = entry(for: task, on: day) else { return }
+        let latest = records(for: task, on: day).last { $0.value != nil }?.value
+        if entry.value != latest {
+            entry.value = latest
+        }
+    }
+
+    /// Saves, or leaves the store as it was: a failed save must not leave a
+    /// record without its count, or a count without its record.
+    private func save() throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 }

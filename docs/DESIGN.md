@@ -213,7 +213,7 @@ One row per task per day on which something was logged.
 | `updatedAt` | Date | |
 | `value` | Double? | *v2.* Value tasks: the value recorded for that day. The latest one wins. |
 
-There is at most one entry per task and `dayKey`. `EntryStore` enforces this: incrementing finds or creates the row; decrementing to zero deletes it.
+There is at most one entry per task and `dayKey`. `EntryStore` enforces this: incrementing finds or creates the row; decrementing to zero deletes it. Since 26.0.6 every change to an entry comes with a log event, in the same save (5.5).
 
 ### 5.3 `Slot`
 
@@ -262,6 +262,17 @@ One row per log action: a single hold, tap or direct entry. `Entry` keeps the da
 | `timestamp` | Date | When the action happened, in real time. At 1:30 AM with a 4 AM day start, the timestamp is Saturday 1:30 and the day key Friday. |
 | `amount` | Int | How much it added to the day's count. Default 1. |
 | `value` | Double? | Value tasks: the number recorded with the action |
+
+Records are written from 26.0.6 (the model came in 26.0.4; nothing wrote it before). Days logged before that have totals only. `EntryStore` keeps entries and records consistent; these rules hold for every task and day key, and `LogRecordTests` checks them after every kind of change, including a long seeded mix of all of them:
+
+1. **Count and records.** The entry's count is the day's records' amounts added up, plus the day's **untimed count**: what was logged before records were kept. The untimed count is never negative. A day logged entirely since 26.0.6 has none, so its count is exactly the sum of its records.
+2. **A count with no records** is a day logged before records were kept (or the sample tasks' invented history): it has a total and no times. A day with records always has an entry.
+3. **One save.** Logging writes a record with amount 1 and adds 1 to the entry; the continued hold (8.2) does this once per landing, so a hold that lands three repetitions is three records. Undoing deletes one record and takes its amount off the entry. Redo writes the same record back (same id, day key, timestamp, amount and value) and adds its amount. Erasing history deletes all of both. If the save fails, both changes are rolled back.
+4. **Undo on a day from before records.** Records are always newer than a day's untimed count, so undo takes records first. Undo last on Task details, on a day with no records left, takes one off the untimed count. Shake to undo never does: a count with no record has no time, so it cannot be known to be the last action (8.3).
+5. **Order.** Within a day, records' timestamps strictly increase in the order the actions were made. If the clock reads the same as or earlier than the day's newest record (a frozen test clock, or the device's clock set back), the new record is stamped 1 ms after it (`EntryStore.stampStep`). So "the newest record" is always the last action.
+6. **Value.** The entry's value is the value of the day's newest record that has one, and nil if none has.
+
+The untimed count is changed directly only by Undo last (as in 4), the sample tasks and the debug launch arguments (`EntryStore.add`), which never take a count below its records.
 
 ### 5.6 `TaskCategory` (v2)
 
@@ -483,7 +494,7 @@ Pushed from a card. Top to bottom:
 
 1. **Bar**: back to Track on the left, Edit on the right (opens the Add/Edit sheet).
 2. **Tracker card** (112 high): the title, the period (with the category after it, "Daily · Health", when the task has one), and the status. The entire card fills in sections exactly like the Track card. A long press here also logs.
-3. **Undo control** **(not mocked)**: a small "Undo last" button under the tracker card that subtracts one from today's count. Hidden when today's count is 0. See open question 12.4.
+3. **Undo control** **(not mocked)**: a small "Undo last" button under the tracker card that takes back this task's newest log of today: its newest record (5.5), or on a day from before records were kept, one of the day's count. Hidden when today's count is 0. See 8.3.
 4. **Last 30 days** and **Last 90 days**: two separate cards (58 high), stacked. Each shows its label on the left and the percentage on the right. The card's own background is the fill: a gradient that brightens toward the level and then fades out over a short distance. There is no hard line and no inner bar. Colour follows 6.5.
 5. **Streak**: three cards in a row, number over label: **Current**, **Average**, **Best**. Numbers only. If `streakEmphasis` is off, this row moves to the bottom of the screen.
 6. **Heat calendar**:

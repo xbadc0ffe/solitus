@@ -58,7 +58,8 @@ struct TaskDetailView: View {
             )
 
             if snapshot.todayCount > 0 {
-                // OPEN: 12.4 undo lives here and only affects today.
+                // Takes back this task's newest log of today (DESIGN.md
+                // 7.3 and 8.3).
                 SLButton(title: "Undo last", symbol: "arrow.uturn.backward") {
                     undo(weekStart: weekStart)
                 }

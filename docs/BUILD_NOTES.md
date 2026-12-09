@@ -11,7 +11,7 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 357 tests in 37 suites, all pass (2026-12-08, schema version 2) |
+| Unit tests | 377 tests in 38 suites, all pass (2026-12-08, schema version 2) |
 | UI tests | 46 tests (41 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
@@ -45,6 +45,8 @@ Verified by recording the simulator (`xcrun simctl io booted recordVideo` while 
 - Every recorded move ran at a steady 60 frames a second in the simulator (worst gap between frames 20 ms, 40 cards included).
 
 Verified by calculation (`TintContrastTests`): card text keeps 4.5:1 on every glass tint and task colour in every card state (DESIGN.md 9.5), with a symbol or an emoji as the faint icon. `TaskTintTests` check which colour a card takes and that the presets can be told apart.
+
+Verified by unit tests (`LogRecordTests`): every log writes one record (`LogEvent`) in the same save as its entry, one per landing of a continued hold; a refused log records nothing; a log after midnight with a 4 AM day start keeps the app's day and the real time; the day's value is the newest record's. Undo last takes records before a count from before records were kept; shake to undo steps back through today's records newest first across tasks, never reaches yesterday (even in the same week), leaves counts with no record alone, passes over archived tasks, and reads the store, so it works after a relaunch; redo puts back the same record, and several in their order. A frozen clock and a clock set back still order the records. The rules of DESIGN.md 5.5 are checked after each of 600 seeded changes of every kind (logs, Undo last, undo, redo, untimed changes, the clock standing still, going back and into the next day).
 
 Verified by unit tests (`MonthlySlotTests`): every weekday's first to fourth and last in every month of 2024 to 2027 against counting the days; the 2026 months that start on each weekday; fourth and last in months with four and five of a weekday, and in February 2024 and 2026; clamping of days 29 to 31; Track and the reminders on a weekday's place; at 1:00 AM on December 1 with a 4 AM day start, the last Monday of November. Every slot form (a time, a weekday, a day of the month, the last day, a weekday's place) saves and loads unchanged. `ReminderTimeTests`: weekly and monthly reminders at the task's time, today's skipped once past; with a 4 AM day start a Tuesday task at 1:00 AM is reminded at 1:00 AM on Wednesday's date, still ahead at 11 PM on Tuesday and past at 1:30 AM; daily tasks keep their slot times; the coordinator passes the stored time; the form saves and loads it.
 
@@ -157,7 +159,7 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 | 12.1 Heat for Avoid tasks | `HeatCalculator.amount` |
 | 12.2 Groups with few tasks | `TrendAggregator.groups` |
 | 12.3 Filters on Track | `TrackView` |
-| 12.4 Undo and direct entry | `EntryStore.undoOne`, `TaskDetailView` |
+| 12.4 Direct entry (undo is decided, DESIGN.md 8.3) | `EntryStore.undoOne` |
 | 12.5 Light theme | `AppSettings`, `SLTheme`, `RootView`, `SettingsView` |
 | 12.6 Holding past an "exactly" target | `EntryStore.logOne` |
 | 12.7 Tap versus double tap | `TaskCard` |
