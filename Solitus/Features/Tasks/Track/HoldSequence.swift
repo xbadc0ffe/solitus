@@ -14,6 +14,9 @@ nonisolated enum HoldRepeat: Hashable, Sendable {
     case unlimited
 
     static func of(_ rules: TaskRules) -> HoldRepeat {
+        // A value task stops after one landing and asks for its number
+        // (DESIGN.md 7.10): never a second reading under a resting thumb.
+        if rules.tracksValue { return .once }
         switch rules.kind {
         case .avoid: return .once
         case .do: return rules.isScored ? .untilCount(rules.doTarget) : .unlimited
@@ -84,6 +87,10 @@ nonisolated enum HoldEffect: Hashable, Sendable {
     case fill(seconds: Double, travels: Bool, token: Int)
     /// Log one now and report the result with `landed(_:)`.
     case log
+    /// A value task's section has arrived: keep it shown full, ask for the
+    /// number (the value sheet, DESIGN.md 7.10), and report what came of it
+    /// with `answered(_:)`. The hold waits, whether or not the finger lifts.
+    case ask
     /// The saved count now covers the section that travelled: clear the
     /// hold's phase at once, without animation.
     case settle
@@ -115,6 +122,9 @@ nonisolated struct HoldSequence: Hashable, Sendable {
         case pausing
         /// The finger is still down, but nothing more will be logged.
         case finished
+        /// A value task's section has arrived and its number is being asked
+        /// for. Lifting the finger does not end it; the answer does.
+        case asking
     }
 
     let rules: TaskRules
@@ -146,11 +156,38 @@ nonisolated struct HoldSequence: Hashable, Sendable {
         return [.fill(seconds: SLHoldTiming.firstTravel, travels: canLog, token: token)]
     }
 
-    /// The section's fill has arrived: log one.
+    /// Whether a landing asks for a number first: a value task that can
+    /// log. An "exactly" value task at its target only taps softly, as any
+    /// task does, and asks nothing.
+    var asksForValue: Bool { rules.tracksValue && canLog }
+
+    /// Whether the value is being asked for.
+    var isAsking: Bool { stage == .asking }
+
+    /// The section's fill has arrived: log one, or for a value task ask for
+    /// its number first.
     mutating func arrived(token: Int) -> [HoldEffect] {
         guard stage == .filling, token == self.token else { return [] }
         self.token += 1
+        if asksForValue {
+            stage = .asking
+            return [.ask]
+        }
         return [.log]
+    }
+
+    /// What came of asking for the value: the log's result once saved, or
+    /// nil when the sheet was cancelled, which drains the section back as
+    /// a lift before the landing would. A saved value lands as any log
+    /// does; a value task never goes on to another.
+    mutating func answered(_ outcome: HoldOutcome?) -> [HoldEffect] {
+        guard stage == .asking else { return [] }
+        guard let outcome else {
+            stage = .finished
+            return [.drain]
+        }
+        stage = .filling
+        return landed(outcome)
     }
 
     /// The log's result. A saved one lands; another follows after a pause
@@ -187,8 +224,10 @@ nonisolated struct HoldSequence: Hashable, Sendable {
     }
 
     /// The finger lifted (or moved far enough to be a scroll). What has
-    /// landed stays; a section in progress drains back.
+    /// landed stays; a section in progress drains back. While a value is
+    /// being asked for, nothing happens: the sheet's answer decides.
     mutating func lift() -> [HoldEffect] {
+        guard stage != .asking else { return [] }
         let wasFilling = stage == .filling
         stage = .idle
         token += 1

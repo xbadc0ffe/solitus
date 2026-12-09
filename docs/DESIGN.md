@@ -604,6 +604,7 @@ All pop-up pages share one presentation, `SLSheet`:
 - Dismissed by dragging the grabber down or by tapping the visible strip at the top. (Only the grabber drags, so that the sheet's own content can scroll.)
 - On a wide screen the sheet is at most 640 points wide and centred.
 - With Reduce Transparency on, the sheet becomes an opaque dark surface.
+- **Compact** (after 26.0.6). A sheet that asks one thing (the value sheet, 7.10) is only as tall as its content and sits at the bottom, above the keyboard, so the card it was opened from stays in sight, dimmed, above it. It is the same `SLSheet`, dismissed the same ways; the route says which it is (`SheetRoute.isCompact`). The page behind does not move when the keyboard comes up.
 
 **Trend sheet.** Opened from the Trends graph. It contains the 30/90 switch, a taller version of the same scrolling graph, and a **Lines** list. Each line has a sample of its stroke, a name, its current value and a switch. Total, Best and Worst are present by default. **Add a task** opens a picker to add any task's own line. Changes here affect this sheet only and are remembered between openings (in `UserDefaults`, key `trendSheetLines`; the privacy manifest declares this); the graph on the Trends page always shows the three default lines. Every added line needs its own colour and dash pattern.
 
@@ -651,6 +652,17 @@ A value task records a number each time it is completed: a weekly weight, hours 
 - **Decimal places** set how a value is entered and shown, everywhere with that many places ("185.0", "184.6"), so a column of readings lines up. Changing them later changes how stored numbers are shown, not the numbers.
 - The unit is kept when the switch is turned off, and a unit stored on a task that records no value (the sample Water's "glasses") is kept through an edit.
 
+**Logging.** A hold on a value task fills and lands as on any task, then asks (8.2). The **value sheet** is a compact `SLSheet` (7.6) over the screen the hold was on, from Track or from the tracker card on Task details alike, and VoiceOver's "Log one" opens the same sheet:
+
+- The task's name as the title, Cancel and Save.
+- One field, focused at once on the decimal pad (the number pad for no decimal places), in large figures, with the unit after it.
+- The last value for reference, since a reading is checked against the one before: "Last: 185.0 lb, Fri, Nov 13 (7 days ago)", "Last: 184.2 lb, today", or "No value yet. This is the first."
+- Save is off until the field holds a number. A comma or a point is taken as the decimal mark either way, whatever the region; a mark that groups thousands ("1,850.5") is dropped; no more digits are taken after the mark than the task's decimal places, so what is typed is what is kept, never rounded behind the person's back; letters and units are left out as they are typed; a number of a billion or more is refused (`ValueInput`).
+- A reading twice the last or more, or half or less, gets a line under the field: "That is about 10 times your last value, 185.0 lb. Check it for a typo; Save keeps it as typed." It never blocks saving: a real change can be large (a new scale, kilograms after pounds). The factor 2 is a **v1 proposal** (`ValueInput.surpriseFactor`).
+- Save writes the record with its value and the entry in one save (5.5); if the save fails, the sheet stays up and says so. The sheet's wording is `ValueEntryDraft`, tested.
+
+The value sheet answers direct entry (12.4) for value tasks only: their number is typed, not held. Entering a count larger than one from a card is still not designed.
+
 **Storage** is 5.5, rules 6 and 8. Nothing new is stored: `tracksValue`, `valueDecimals`, `unit`, `Entry.value` and `LogEvent.value` came with schema version 2.
 
 ## 8. Interaction
@@ -678,13 +690,14 @@ The long press is the app's signature moment.
 - With Reduce Motion on, or Motion and effects off, nothing travels and nothing pops: the same rhythm, with each section cross-fading in as it lands, and its haptic.
 - The tracker card on Task details is the same card and holds the same way.
 - On Track a card completed by the hold stays where it is while the finger is down, and moves to its place among the done cards after the lift (7.2).
-- The sequence is `HoldSequence`, a state machine with no SwiftUI and with unit tests; the card only performs the effects it returns (fill, log, settle, feel, pause, drain). Timer callbacks carry a token, so one that fires after a lift does nothing.
+- **A value task** (7.10) stops after one landing and asks for its number, whatever its goal: a number must never be asked for twice under a resting thumb. The section arrives full and stays full while the value sheet is up, and nothing is saved yet; lifting the finger changes nothing. Save logs the reading and lands it (the haptic and pop play as the sheet goes down); Cancel, the strip above the sheet or the grabber drains the section back as an early lift does, and logs nothing. On Track the card keeps its place while the sheet is up and moves only once it has gone. An "exactly" value task already at its target taps softly and asks nothing, as any task does.
+- The sequence is `HoldSequence`, a state machine with no SwiftUI and with unit tests; the card only performs the effects it returns (fill, log, ask, settle, feel, pause, drain). Timer callbacks carry a token, so one that fires after a lift does nothing.
 
 This behaviour is the `sweep` fill effect. It must sit behind `SLFillEffect` so later effects (water pouring in, fire, cracking and crumbling, all reacting to how the phone is held) can replace it per the user's choice.
 
 ### 8.3 Undo and direct entry
 
-Decided in 26.0.6 (12.4). There are two ways to take a log back. Entering a number larger than one in one go from a card is still not designed (12.4); the day editor on Task details (7.3) sets any day's count, today's too, and a raise there is one log, which Undo last and a shake take back whole.
+Decided in 26.0.6 (12.4). There are two ways to take a log back. Entering a number larger than one in one go from a card is still not designed (12.4; a value task's number is typed in the value sheet, 7.10, which is not a count); the day editor on Task details (7.3) sets any day's count, today's too, and a raise there is one log, which Undo last and a shake take back whole.
 
 **Undo last** on Task details (7.3) takes back that task's newest log of today.
 
@@ -831,7 +844,7 @@ This is the target look shown in the mockups with effects on. Do not build it in
 | Increase Contrast | Stronger borders (white at 30%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
 | Dynamic Type | Text scales, except one-line card titles. Cards grow taller rather than truncate status text. |
 | Low Power Mode | Motion updates pause. Track's cards change places on one plain spring, with no lift, stagger or blur (7.2). |
-| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". Track's filter button reads its filter and offers "Show high priority" and "Choose filters" (7.2). Heat cells read their date and level. Each graph is one element with a text summary: its lines' values (Trends), or on Task details where each line is and how it moved over the days in view, or the counts (7.3). The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
+| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". On a value task "Log one" opens the value sheet, whose field is focused and labelled with the task and unit ("Weight, in lb"). Track's filter button reads its filter and offers "Show high priority" and "Choose filters" (7.2). Heat cells read their date and level. Each graph is one element with a text summary: its lines' values (Trends), or on Task details where each line is and how it moved over the days in view, or the counts (7.3). The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
 | Shake to Undo | When off (Accessibility › Touch), shaking undoes nothing, whatever the app's own switch says; Settings › Tracking says so under the switch (8.3). |
 
 The app's own **Motion and effects** switch turns the same things off regardless of system settings.
@@ -879,7 +892,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 1. **Heat for Avoid tasks.** Should heat mean occurrences (hot is bad), or staying clear (hot is good)? Should it use a different colour? Default: occurrences, same ramp.
 2. **Best and worst groups with few tasks.** Accept identical lines, or cap each group at half the task count? Default: accept.
 3. **Filters on Track.** Decided in 26.0.6 (7.2): a filter button at the top right of Track; a tap steps through All, the periods, the categories, Incomplete, Complete and High priority; a double tap goes to High priority; a hold opens a page that combines them. Expiring, neglected and custom saved filters are not built (13).
-4. **Direct entry.** How to enter a number larger than one at once. Default: no direct entry. Where undo lives was decided in 26.0.6: Undo last on Task details, and shake to undo on every screen (8.3). Also in 26.0.6, at the owner's request, the day editor on Task details (7.3, 6.10) sets the count of today or any earlier day; entering a number when logging from a card is still open.
+4. **Direct entry.** How to enter a number larger than one at once. Default: no direct entry. Where undo lives was decided in 26.0.6: Undo last on Task details, and shake to undo on every screen (8.3). Also in 26.0.6, at the owner's request, the day editor on Task details (7.3, 6.10) sets the count of today or any earlier day; entering a number when logging from a card is still open. Partly answered after 26.0.6 for value tasks only: a hold on one asks for its value in the value sheet (7.10), which records a reading, not a count; entering a count larger than one from a card is still open.
 5. **Light theme.** Not designed. Default: dark only.
 6. **Holding past an "exactly" target.** Ignore, warn, or allow and mark as over? Default: ignore with a soft haptic. The day editor (6.10) follows the default: it cannot take a period past N.
 7. **Tap versus double tap.** If the single-tap delay is annoying, alternatives are a visible details affordance or swapping the gestures. Track's filter button (26.0.6, 7.2) has no delay: each tap acts at once and a quick second tap takes it back. Cards still wait.

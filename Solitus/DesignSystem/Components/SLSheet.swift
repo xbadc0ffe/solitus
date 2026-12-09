@@ -12,8 +12,13 @@ import SwiftUI
 /// It is drawn inside the view that presents it, not by the system, so it
 /// keeps that view's environment. It still sets the theme, surface style and
 /// motion tilt on its content explicitly (DESIGN.md 4.3).
+///
+/// A compact sheet (the value sheet, DESIGN.md 7.10) is as tall as its
+/// content and sits at the bottom, above the keyboard, so the screen it was
+/// opened from stays in sight above it, dimmed.
 struct SLSheetHost<Item: Identifiable, SheetContent: View>: ViewModifier {
     @Binding var item: Item?
+    var isCompact: (Item) -> Bool = { _ in false }
     @ViewBuilder let sheetContent: (Item) -> SheetContent
 
     @Environment(\.slTheme) private var theme
@@ -49,10 +54,26 @@ struct SLSheetHost<Item: Identifiable, SheetContent: View>: ViewModifier {
                     .zIndex(2)
             }
         }
-        .animation(.snappy(duration: 0.32), value: item?.id)
+        .animation(.snappy(duration: SLSheetTiming.duration), value: item?.id)
     }
 
+    @ViewBuilder
     private func sheet(for item: Item) -> some View {
+        if isCompact(item) {
+            panel(for: item)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.top, SLSheetHost.topGap)
+                .offset(y: drag)
+        } else {
+            panel(for: item)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, SLSheetHost.topGap)
+                .offset(y: drag)
+        }
+    }
+
+    private func panel(for item: Item) -> some View {
         VStack(spacing: 0) {
             // The grabber. Dragging it down dismisses the sheet.
             Capsule()
@@ -82,10 +103,7 @@ struct SLSheetHost<Item: Identifiable, SheetContent: View>: ViewModifier {
                 .slDesign(theme: theme, surfaceStyle: surfaceStyle, tilt: tilt)
         }
         .frame(maxWidth: 640)
-        .frame(maxHeight: .infinity, alignment: .top)
         .background(SLSurface(role: .sheet).ignoresSafeArea(edges: .bottom))
-        .padding(.top, SLSheetHost.topGap)
-        .offset(y: drag)
     }
 
     private func dismiss() {
@@ -93,13 +111,20 @@ struct SLSheetHost<Item: Identifiable, SheetContent: View>: ViewModifier {
     }
 }
 
+/// How long a sheet takes to come up or go down.
+enum SLSheetTiming {
+    static let duration: TimeInterval = 0.32
+}
+
 extension View {
-    /// Presents an `SLSheet` over this view while `item` is set.
+    /// Presents an `SLSheet` over this view while `item` is set. Items for
+    /// which `isCompact` is true get a compact sheet.
     func slSheet<Item: Identifiable, SheetContent: View>(
         item: Binding<Item?>,
+        isCompact: @escaping (Item) -> Bool = { _ in false },
         @ViewBuilder content: @escaping (Item) -> SheetContent
     ) -> some View {
-        modifier(SLSheetHost(item: item, sheetContent: content))
+        modifier(SLSheetHost(item: item, isCompact: isCompact, sheetContent: content))
     }
 }
 

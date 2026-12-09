@@ -12,6 +12,9 @@ enum SheetRoute: Identifiable {
     case categories
     /// The filter page for Track (DESIGN.md 7.2).
     case trackFilter
+    /// The value sheet (DESIGN.md 7.10): a value task's number, asked for
+    /// when a hold lands or VoiceOver logs one.
+    case enterValue(ValueEntryRequest)
 
     var id: String {
         switch self {
@@ -22,7 +25,15 @@ enum SheetRoute: Identifiable {
         case .eraseData: return "erase"
         case .categories: return "categories"
         case .trackFilter: return "track-filter"
+        case .enterValue(let request): return "value-" + request.id.uuidString
         }
+    }
+
+    /// Whether the route's sheet is compact: as tall as its content, at the
+    /// bottom, above the keyboard.
+    var isCompact: Bool {
+        if case .enterValue = self { return true }
+        return false
     }
 }
 

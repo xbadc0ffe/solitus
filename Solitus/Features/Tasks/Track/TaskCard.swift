@@ -50,6 +50,9 @@ struct TaskCard: View {
     @State private var holdTimer: Task<Void, Never>?
     /// True from the moment a hold lands until just after the finger lifts.
     @State private var justHeld = false
+    /// Whether a finger is on the card: a value task's hold outlives the
+    /// lift while its number is asked for (DESIGN.md 7.10).
+    @State private var fingerDown = false
 
     private var count: Int { snapshot.periodCount }
 
@@ -183,6 +186,11 @@ struct TaskCard: View {
         ))
         .accessibilityIdentifier("card-" + task.name)
         .accessibilityAction(named: "Log one") {
+            // A value task asks for its number first, as a hold does.
+            if HoldSequence(rules: rules, count: count).asksForValue {
+                askForValue()
+                return
+            }
             // VoiceOver logs one directly, with no hold to continue.
             let outcome = logOne()
             switch outcome {
@@ -231,8 +239,11 @@ struct TaskCard: View {
     /// The finger has rested: a press begins. `HoldSequence` decides what
     /// follows; this view only performs its effects (DESIGN.md 8.2).
     private func beginHold() {
+        // A value still being asked for belongs to the hold before.
+        guard hold?.isAsking != true else { return }
         holdTimer?.cancel()
         justHeld = false
+        fingerDown = true
         var sequence = HoldSequence(rules: rules, count: count)
         let effects = sequence.begin()
         hold = sequence
@@ -243,6 +254,12 @@ struct TaskCard: View {
     /// The finger lifted, or moved far enough to be a scroll. What has
     /// landed stays; a section in progress drains back.
     private func endHold() {
+        fingerDown = false
+        if hold?.isAsking == true {
+            // The value sheet is up: the card keeps its section full and
+            // Track keeps still until the sheet answers.
+            return
+        }
         holdTimer?.cancel()
         holdTimer = nil
         if var sequence = hold {
@@ -299,6 +316,8 @@ struct TaskCard: View {
             case .log:
                 let outcome = logOne()
                 send { $0.landed(outcome) }
+            case .ask:
+                askForValue()
             case .settle:
                 // The saved count now covers what the hold was showing.
                 var instant = Transaction()
@@ -321,6 +340,52 @@ struct TaskCard: View {
                         phase = 0
                     }
                 }
+            }
+        }
+    }
+
+    // MARK: Value tasks
+
+    /// Opens the value sheet (DESIGN.md 7.10). The sheet logs the reading
+    /// and answers here.
+    private func askForValue() {
+        justHeld = true
+        router.sheet = .enterValue(ValueEntryRequest(task: task, weekStart: settings.weekStart) { result in
+            answered(result)
+        })
+    }
+
+    /// The value sheet's answer. Saved, the section lands as any log does
+    /// (the haptic and pop at once, under the sheet going down); cancelled,
+    /// it drains back as an early lift would. Track keeps the card where it
+    /// is until the sheet has gone, then lets it move.
+    private func answered(_ result: ValueEntryResult) {
+        let outcome: HoldOutcome?
+        switch result {
+        case .saved(let saved): outcome = saved
+        case .cancelled: outcome = nil
+        }
+        if hold?.isAsking == true {
+            send { $0.answered(outcome) }
+        } else if let outcome {
+            // VoiceOver's "Log one": there is no hold to land.
+            switch outcome {
+            case .logged(let periodCount): play(HoldFeel.landing(rules: rules, count: periodCount, number: 1))
+            case .atTarget: play(.atTarget)
+            case .failed: break
+            }
+        }
+        let landed: Bool
+        if case .logged = outcome { landed = true } else { landed = false }
+        Task {
+            if landed {
+                try? await Task.sleep(for: .seconds(SLSheetTiming.duration))
+                onLanded()
+            }
+            justHeld = false
+            if !fingerDown, hold != nil {
+                hold = nil
+                onHoldChange(false)
             }
         }
     }

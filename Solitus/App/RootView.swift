@@ -54,15 +54,19 @@ struct RootView: View {
 
             screen(for: selection)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                // The keyboard belongs to a sheet; the page behind it stays
+                // where it is.
+                .ignoresSafeArea(.keyboard, edges: .bottom)
 
             SLTabBar(sections: sections, selection: $selection)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
 
             // Hears a shake on every screen (DESIGN.md 8.3).
             ShakeCatcher(onShake: handleShake)
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         }
-        .slSheet(item: $router.sheet) { route in
+        .slSheet(item: $router.sheet, isCompact: \.isCompact) { route in
             switch route {
             case .addTask:
                 TaskEditSheet(task: nil, appDay: clock.appDay)
@@ -78,6 +82,8 @@ struct RootView: View {
                 CategoriesSheet()
             case .trackFilter:
                 TrackFilterSheet()
+            case .enterValue(let request):
+                ValueEntrySheet(request: request, clock: clock)
             }
         }
         // Over every screen and sheet.
@@ -157,6 +163,12 @@ struct RootView: View {
                 if let task = named ?? tasks.first {
                     let today = RootView.clock(for: settings).today
                     router.sheet = .editDay(task, DebugLaunch.editDay(DebugLaunch.editDay, today: today))
+                }
+            case "value":
+                let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+                let named = DebugLaunch.editTask.flatMap { name in tasks.first { $0.name == name } }
+                if let task = named ?? tasks.first(where: \.tracksValue) {
+                    router.sheet = .enterValue(ValueEntryRequest(task: task, weekStart: settings.weekStart) { _ in })
                 }
             case "trend": router.sheet = .trendGraph
             case "erase": router.sheet = .eraseData

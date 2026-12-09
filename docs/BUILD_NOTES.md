@@ -113,6 +113,7 @@ xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -setIcon Walk:🦷
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -setTask "Drinks:target=2,count=1;Tobacco:goal=noLimit"
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -extraTasks 30
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -setTask "Read:value=1,unit=lb,places=1" -openSheet value -editTask Read
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Gym -editPicker reminder -reminderMinutes 60 -dayStartMinutes 240
 xcrun simctl launch booted com.badc0ffe.solitus -simulateStoreFailure
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -fixedNow 2026-11-21T01:30 -dayStartMinutes 240

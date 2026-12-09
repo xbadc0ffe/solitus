@@ -12,7 +12,8 @@ import SwiftData
 ///     -openHistory              Task details opens its full history (with -openTask)
 ///     -historyDays 1500         sample tasks get that many days of history (default 120)
 ///     -heatYearView             heat calendars start in the year view
-///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day)
+///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day,
+///                               value: the value sheet for `-editTask`, else the first value task)
 ///     -editTask Medication      the task `-openSheet edit` or `day` opens (default: the first)
 ///     -editDay -2               the day `-openSheet day` opens: days back from today, or a
 ///                               date (yyyy-MM-dd); default today
@@ -30,8 +31,9 @@ import SwiftData
 ///     -iconSearch run           the icon picker starts with this search typed
 ///     -setIcon Walk:🚶          give a task an icon (a symbol name or an emoji) after seeding
 ///     -setTask "Drinks:target=2,count=1;Tobacco:goal=noLimit"
-///                               change sample tasks after seeding: kind, goal, target, and
-///                               count (today's count); tasks separated by semicolons
+///                               change sample tasks after seeding: kind, goal, target,
+///                               count (today's count), and for a value task value=1, unit
+///                               and places; tasks separated by semicolons
 ///     -extraTasks 30            add that many plain daily tasks after seeding (Extra 1, ...),
 ///                               every third one done today, to see a long Track
 ///     -logTasks Walk,Read       log one for each named task after seeding, in that order, as
@@ -149,6 +151,9 @@ enum DebugLaunch {
                 case "kind": task.kind = TaskKind(rawValue: parts[1]) ?? task.kind
                 case "goal": task.goalMode = GoalMode(rawValue: parts[1]) ?? task.goalMode
                 case "target": task.target = Int(parts[1]) ?? task.target
+                case "value": task.tracksValue = parts[1] == "1"
+                case "unit": task.unit = parts[1]
+                case "places": task.valueDecimals = Int(parts[1]) ?? task.valueDecimals
                 case "count":
                     if let count = Int(parts[1]) {
                         try? store.add(count - store.count(for: task, on: clock.today), to: task, on: clock.today)

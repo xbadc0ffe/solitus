@@ -48,6 +48,9 @@ import Testing
                     drained = true
                 case .settle:
                     break
+                case .ask:
+                    // Value tasks are pressed in `HoldValueTests`.
+                    break
                 }
             }
         }
@@ -220,5 +223,103 @@ import Testing
         #expect(HoldFeel.landing(rules: rules(.avoid, .atMost, 0), count: 1, number: 1) == .step(number: 1))
         #expect(HoldFeel.landing(rules: rules(.do, .noLimit), count: 1, number: 1) == .step(number: 1))
         #expect(HoldFeel.complete.pops && HoldFeel.step(number: 1).pops && !HoldFeel.atTarget.pops)
+    }
+}
+
+/// A value task's hold (DESIGN.md 7.10): one landing, then the sheet asks
+/// for the number; nothing is logged until it is saved, and a cancel drains
+/// the section back.
+@Suite struct HoldValueTests {
+    private func rules(_ mode: GoalMode = .exactly, _ target: Int = 1) -> TaskRules {
+        TaskRules(kind: .do, period: .weekly, goalMode: mode, target: target, createdDay: day(2026, 1, 1), tracksValue: true)
+    }
+
+    /// Runs the first fill to its arrival.
+    private func arrive(_ sequence: inout HoldSequence) -> [HoldEffect] {
+        let begun = sequence.begin()
+        guard case .fill(_, let travels, let token) = begun.first else {
+            Issue.record("the hold did not start with a fill")
+            return []
+        }
+        #expect(travels)
+        return sequence.arrived(token: token)
+    }
+
+    @Test func theLandingAsksAndLogsNothingYet() {
+        var sequence = HoldSequence(rules: rules(), count: 0)
+        #expect(sequence.asksForValue)
+        #expect(arrive(&sequence) == [.ask])
+        #expect(sequence.isAsking)
+        #expect(sequence.landings == 0)
+    }
+
+    @Test func liftingWhileAskingChangesNothing() {
+        var sequence = HoldSequence(rules: rules(), count: 0)
+        _ = arrive(&sequence)
+        #expect(sequence.lift() == [])
+        #expect(sequence.isAsking)
+    }
+
+    @Test func savedLandsOnceAndNeverGoesOn() {
+        // Even with three to do, a value task stops after one: each reading
+        // is asked for on its own hold.
+        var sequence = HoldSequence(rules: rules(.exactly, 3), count: 0)
+        #expect(sequence.repeatRule == .once)
+        _ = arrive(&sequence)
+        let effects = sequence.answered(.logged(periodCount: 1))
+        #expect(effects == [.settle, .feel(.step(number: 1))])
+        #expect(!sequence.isAsking)
+        #expect(sequence.lift() == [])
+    }
+
+    @Test func savedOnTheLastRepetitionCompletes() {
+        var sequence = HoldSequence(rules: rules(), count: 0)
+        _ = arrive(&sequence)
+        #expect(sequence.answered(.logged(periodCount: 1)) == [.settle, .feel(.complete)])
+    }
+
+    @Test func cancelledDrainsTheSectionBack() {
+        var sequence = HoldSequence(rules: rules(), count: 0)
+        _ = arrive(&sequence)
+        _ = sequence.lift()
+        #expect(sequence.answered(nil) == [.drain])
+        #expect(!sequence.isAsking)
+        // A second answer is ignored.
+        #expect(sequence.answered(.logged(periodCount: 1)) == [])
+    }
+
+    @Test func anAnswerWithoutAQuestionIsIgnored() {
+        var sequence = HoldSequence(rules: rules(), count: 0)
+        #expect(sequence.answered(.logged(periodCount: 1)) == [])
+    }
+
+    /// An "exactly" value task already at its target asks nothing: the
+    /// soft tap, as for any task (12.6).
+    @Test func atItsTargetItDoesNotAsk() {
+        var sequence = HoldSequence(rules: rules(), count: 1)
+        #expect(!sequence.asksForValue)
+        let begun = sequence.begin()
+        guard case .fill(_, let travels, let token) = begun.first else {
+            Issue.record("no fill")
+            return
+        }
+        #expect(!travels)
+        #expect(sequence.arrived(token: token) == [.log])
+    }
+
+    /// "At least" past its target, and no limit, ask on every hold.
+    @Test func otherGoalsAskEveryTime() {
+        #expect(HoldSequence(rules: rules(.atLeast, 1), count: 4).asksForValue)
+        #expect(HoldSequence(rules: rules(.noLimit, 0), count: 9).asksForValue)
+        #expect(HoldRepeat.of(rules(.noLimit, 0)) == .once)
+    }
+
+    @Test func aTaskWithoutValuesNeverAsks() {
+        let plain = TaskRules(kind: .do, goalMode: .exactly, target: 1, createdDay: day(2026, 1, 1))
+        var sequence = HoldSequence(rules: plain, count: 0)
+        #expect(!sequence.asksForValue)
+        let begun = sequence.begin()
+        guard case .fill(_, _, let token) = begun.first else { return }
+        #expect(sequence.arrived(token: token) == [.log])
     }
 }
