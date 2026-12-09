@@ -11,8 +11,8 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 476 tests in 46 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 65 tests (43 in `SolitusUITests`, 12 in `TaskHistoryUITests`, 5 in `TrackFilterUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08, `scripts/smoke --full-ui`, 18 minutes) |
+| Unit tests | 637 tests in 65 suites, all pass (2026-12-09, schema version 2) |
+| UI tests | 73 tests (43 in `SolitusUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 5 in `TrackFilterUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-09, `scripts/smoke --full-ui`, 22 minutes) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -97,7 +97,7 @@ scripts/smoke --full-ui        # the ui stage runs every UI test
 ```
 
 - It ends with a summary and a one-line verdict (`SMOKE PASSED` or `SMOKE FAILED at <stage>: ...` with the failing tests and the log path) and exits non-zero on failure. Logs and result bundles are kept in `build/smoke/<time>/` (ignored; `build/smoke/latest` is the last run).
-- Pass or fail comes from the result bundle, or from the result lines in the log, never from the exit code alone. It uses the iPhone 17 simulator by exact name, tests with `-parallel-testing-enabled NO` and `-collect-test-diagnostics never`, stops `xcodebuild` if it has not exited after the results are in, and fails a stage that runs past its time limit. One run at a time: a second run waits for the first.
+- Pass or fail comes from the result bundle, or from the result lines in the log, never from the exit code alone. It uses the iPhone 17 simulator by exact name, tests with `-parallel-testing-enabled NO` and `-collect-test-diagnostics never`, stops `xcodebuild` if it has not exited after the results are in, and fails a stage that runs past its time limit (the UI stage has 10 minutes, or 30 with `--full-ui`: the whole suite passed 20 minutes when the value task tests came in). One run at a time: a second run waits for the first.
 - The pre-push hook (`scripts/githooks/pre-push`) runs it on every `git push` from a clone where `scripts/install-hooks` has been run; the Mac mini's clone has it, the Windows PC's does not. Where there is no working `xcodebuild` the hook skips with a message. It tests the checked-out tree, uncommitted changes included. `git push --no-verify` bypasses it: acceptable when the push changes only docs, or when `scripts/smoke` has just passed on the same commit. Never to push past a failure.
 - `ship` does not run it. Run `scripts/smoke` by hand first.
 
@@ -192,7 +192,7 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 | 12.7 Tap versus double tap | `TaskCard` |
 | 12.11 Empty and first-run states | `SLEmptyState` |
 | 12.12 iPad layout | `TrackView` |
-| 12.13 Tunable proposals | `ScoreCalculator.dailyValue`, and the constants in `HeatCalculator` and `PriorityRanker` |
+| 12.13 Tunable proposals | `ScoreCalculator.dailyValue`, and the constants in `HeatCalculator` and `PriorityRanker`; for value tasks `ValueInput.surpriseFactor`, `ValueRange.opening`, `ValueGraphModel.gapDays` and `ValueGraphModel.trendDays` |
 
 ## 8. What comes next
 

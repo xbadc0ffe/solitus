@@ -481,6 +481,15 @@ final class SolitusUITests: SolitusUITestCase {
         for row in rows {
             XCTAssertTrue(row.label.contains("not set"), row.label)
         }
+        // With the Value group above them (7.10) the rows start below the
+        // fold on a phone: scroll until the first is on screen, so the drag
+        // below starts on it rather than off the screen.
+        for _ in 0..<4 where !rows[0].isHittable {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+            sleep(1)
+        }
+        XCTAssertTrue(rows[0].isHittable, "the first time is not on screen")
         // Bring the rows near the top of the sheet, so they and an open
         // wheel are all on screen without scrolling over a wheel.
         let start = rows[0].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))

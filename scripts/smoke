@@ -32,7 +32,7 @@ Environment:
   SMOKE_KEEP_RUNS       how many runs to keep (default: 20)
   SMOKE_TIMEOUT_BUILD   seconds before the stage counts as hung (default: 900)
   SMOKE_TIMEOUT_UNIT    the same for the unit stage (default: 600)
-  SMOKE_TIMEOUT_UI      the same for the UI stage (default: 600; 1200 with --full-ui)
+  SMOKE_TIMEOUT_UI      the same for the UI stage (default: 600; 1800 with --full-ui)
   SMOKE_GRACE           seconds xcodebuild gets to exit after the test
                         results are in, before it is stopped (default: 180)
   SMOKE_LOCK_WAIT       seconds to wait for another smoke run (default: 1800)
@@ -92,7 +92,7 @@ LOCK_WAIT=${SMOKE_LOCK_WAIT:-1800}
 TIMEOUT_BUILD=${SMOKE_TIMEOUT_BUILD:-900}
 TIMEOUT_UNIT=${SMOKE_TIMEOUT_UNIT:-600}
 if [ $full_ui -eq 1 ]; then
-    TIMEOUT_UI=${SMOKE_TIMEOUT_UI:-1200}
+    TIMEOUT_UI=${SMOKE_TIMEOUT_UI:-1800}
     UI_SELECTION="SolitusUITests"
     UI_DESC="the whole UI suite"
 else
