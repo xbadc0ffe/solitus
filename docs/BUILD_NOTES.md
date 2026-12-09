@@ -12,7 +12,7 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
 | Unit tests | 405 tests in 40 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 53 tests (43 in `SolitusUITests`, 5 in `TrackFilterUITests`, 5 in `SolitusSmokeTests`); the new ones pass, the full run is pending (2026-12-08) |
+| UI tests | 53 tests (43 in `SolitusUITests`, 5 in `TrackFilterUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08, `scripts/smoke --full-ui`, 15 minutes) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
