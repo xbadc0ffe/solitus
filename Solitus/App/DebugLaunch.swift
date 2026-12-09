@@ -9,6 +9,8 @@ import SwiftData
 ///     -openFirstTask            push the first Track card's details
 ///     -openTask Walk            push that task's details
 ///     -detailScroll graph       Task details opens scrolled to a section (calendar, graph, log)
+///     -openHistory              Task details opens its full history (with -openTask)
+///     -historyDays 1500         sample tasks get that many days of history (default 120)
 ///     -heatYearView             heat calendars start in the year view
 ///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day)
 ///     -editTask Medication      the task `-openSheet edit` or `day` opens (default: the first)
@@ -56,6 +58,8 @@ enum DebugLaunch {
     static let openFirstTask = arguments.contains("-openFirstTask")
     static let openTask: String? = value(after: "-openTask")
     static let detailScroll: String? = value(after: "-detailScroll")
+    static let openHistory = arguments.contains("-openHistory")
+    static let historyDays: Int? = value(after: "-historyDays").flatMap { Int($0) }
     static let heatYearView = arguments.contains("-heatYearView")
     static let openSheet: String? = value(after: "-openSheet")
     static let editTask: String? = value(after: "-editTask")
@@ -79,6 +83,8 @@ enum DebugLaunch {
     static let openFirstTask = false
     static let openTask: String? = nil
     static let detailScroll: String? = nil
+    static let openHistory = false
+    static let historyDays: Int? = nil
     static let heatYearView = false
     static let openSheet: String? = nil
     static let editTask: String? = nil

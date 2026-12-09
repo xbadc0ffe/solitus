@@ -11,7 +11,14 @@ import SwiftData
 /// history. Remove that button before the public release.
 enum SampleData {
     static let launchArgument = "-seedSampleData"
-    static let historyDays = 120
+    static let defaultHistoryDays = 120
+    /// Days of invented history: 120, or `-historyDays` in a debug build.
+    static var historyDays: Int { max(DebugLaunch.historyDays ?? defaultHistoryDays, 1) }
+    /// The last few past days are logged with records (DESIGN.md 5.5), so
+    /// Task details' log has times to show; earlier days have totals only,
+    /// like days logged before records were kept. Today's counts stay
+    /// untimed: shake to undo leaves them alone (8.3).
+    static let recordedDays = 3
 
     private struct Seed {
         var name: String
@@ -74,6 +81,20 @@ enum SampleData {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Int((state >> 33) % 100)
         }
+    }
+
+    /// When a recorded sample log happened: near its preferred time when the
+    /// task has one, otherwise spread through the day from 7 AM, measured
+    /// from the day start. The task's place adds seconds, so no two records
+    /// of a day share a moment (5.5, rule 5).
+    private static func moment(of repetition: Int, seed: Seed, order: Int, offset: Int, day: DayKey, appDay: AppDay) -> Date {
+        let minutes: Int
+        if seed.slotMinutes.indices.contains(repetition) {
+            minutes = seed.slotMinutes[repetition] + (offset * 7 + order * 3) % 25
+        } else {
+            minutes = 7 * 60 + (order * 83 + repetition * 170 + offset * 37) % (15 * 60)
+        }
+        return appDay.start(of: day).addingTimeInterval(Double(minutes * 60 + order))
     }
 
     /// Installs the sample tasks if the launch argument is present and no
@@ -144,9 +165,22 @@ enum SampleData {
                     }
                 }
                 if count > 0 {
-                    let entry = Entry(dayKey: today.adding(-offset).string, count: count, updatedAt: clock.now)
+                    let day = today.adding(-offset)
+                    let entry = Entry(dayKey: day.string, count: count, updatedAt: clock.now)
                     context.insert(entry)
                     task.entries.append(entry)
+                    if offset <= recordedDays {
+                        for repetition in 0..<count {
+                            let event = LogEvent(
+                                dayKey: day.string,
+                                timestamp: moment(of: repetition, seed: seed, order: order, offset: offset, day: day, appDay: clock.appDay),
+                                amount: 1,
+                                value: nil
+                            )
+                            context.insert(event)
+                            task.logs.append(event)
+                        }
+                    }
                 }
             }
 

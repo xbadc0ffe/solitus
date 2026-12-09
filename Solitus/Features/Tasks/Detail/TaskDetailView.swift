@@ -14,6 +14,9 @@ struct TaskDetailView: View {
 
     @Query private var settingsQuery: [AppSettings]
 
+    /// The full history is pushed over this page (DESIGN.md 7.3).
+    @State private var showsHistory = DebugLaunch.openHistory
+
     /// False once the task has been deleted from the edit sheet.
     private var exists: Bool {
         !task.isDeleted && task.modelContext != nil
@@ -30,6 +33,9 @@ struct TaskDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showsHistory) {
+            TaskHistoryView(task: task)
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") {
@@ -88,6 +94,20 @@ struct TaskDetailView: View {
                     calendar: clock.calendar
                 )
                 .id(DetailSection.graph)
+
+                TaskLogPanel(
+                    log: TaskLog(
+                        rules: history.rules,
+                        counts: history.counts,
+                        records: task.recordsByDay(in: clock.appDay),
+                        today: now.today,
+                        periods: calc.periods,
+                        calendar: clock.calendar
+                    ),
+                    onSelect: { router.sheet = .editDay(task, $0) },
+                    onViewHistory: { showsHistory = true }
+                )
+                .id(DetailSection.log)
 
                 if !emphasis {
                     // With streaks de-emphasised the row moves to the bottom.

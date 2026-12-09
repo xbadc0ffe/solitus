@@ -99,6 +99,8 @@ xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openFirstTask -heatYearView
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openTask Walk
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openTask Journal -detailScroll graph
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openTask Gym -detailScroll log
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openTask Walk -historyDays 1500 -openHistory
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openTask Medication -openSheet day -editTask Medication -editDay -3
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet add
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Medication -editSlot 1

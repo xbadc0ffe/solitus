@@ -168,6 +168,101 @@ final class TaskHistoryUITests: SolitusUITestCase {
         XCTAssertTrue((plot.value as? String)?.contains("logged in the last 90 days") == true, String(describing: plot.value))
     }
 
+    // MARK: The log and the full history
+
+    /// A hold on the tracker card logs one, and today's row in the log
+    /// shows its time.
+    func testTheLogShowsTodaysTimesAfterAHold() {
+        open("Walk")
+        let today = element("log-2026-11-20")
+        reveal(today)
+        XCTAssertTrue(today.label.contains("Nothing logged"), today.label)
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+
+        let walk = card("Walk")
+        XCTAssertTrue(walk.waitForExistence(timeout: 5))
+        walk.press(forDuration: 1.0)
+        XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
+
+        reveal(today)
+        XCTAssertTrue(waitForLabel(today, containing: "11:17"), today.label)
+        XCTAssertTrue(today.label.contains("Done"), today.label)
+    }
+
+    /// The last days' rows open the day editor, and earlier days in the
+    /// sample show the times of their logs.
+    func testALogRowOpensTheDayEditor() {
+        open("Medication")
+        let yesterday = element("log-2026-11-19")
+        reveal(yesterday)
+        XCTAssertTrue(yesterday.label.contains("8:"), "yesterday has no times: " + yesterday.label)
+        yesterday.tap()
+        let title = element("day-editor-date")
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "the row did not open the day editor")
+        XCTAssertTrue(title.label.contains("November 19"), title.label)
+        app.buttons["Less"].tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(waitForLabel(yesterday, containing: "2/3"), yesterday.label)
+    }
+
+    /// View history opens the full history, which scrolls back, jumps to a
+    /// month, and opens a day in the editor and comes back to it.
+    func testViewHistoryOpensScrollsAndJumps() {
+        open("Medication")
+        let button = element("view-history")
+        reveal(button)
+        button.tap()
+        let list = element("history-list")
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "View history did not open the history")
+        XCTAssertTrue(element("log-2026-11-20").exists, "the history does not start today")
+
+        for _ in 0..<6 {
+            app.swipeUp()
+        }
+        XCTAssertFalse(element("log-2026-11-20").isHittable, "the history did not scroll")
+
+        element("history-go-to").tap()
+        element("month-2026-08").tap()
+        let august = element("log-2026-08-31")
+        XCTAssertTrue(august.waitForExistence(timeout: 5), "Go to did not reach August")
+        XCTAssertTrue(august.isHittable, "August is not on screen")
+
+        august.tap()
+        let title = element("day-editor-date")
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "a history row did not open the editor")
+        XCTAssertTrue(title.label.contains("August 31"), title.label)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(august.isHittable, "closing the editor lost the place in the history")
+    }
+
+    /// Years of history: the list builds only what is on screen, and Go to
+    /// reaches another year.
+    func testALongHistoryStaysLazy() {
+        app.launchArguments += ["-openTask", "Walk", "-historyDays", "1500", "-openHistory"]
+        app.launch()
+        let list = element("history-list")
+        XCTAssertTrue(list.waitForExistence(timeout: 10), "the history did not open")
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'log-'"))
+        XCTAssertGreaterThan(rows.count, 5)
+        print("The history built \(rows.count) rows of 1500 days.")
+        XCTAssertLessThan(rows.count, 200, "the history built \(rows.count) of 1500 rows")
+
+        element("history-go-to").tap()
+        let year = element("history-year")
+        XCTAssertEqual(year.label, "2026")
+        for _ in 0..<3 {
+            app.buttons["Earlier year"].tap()
+        }
+        XCTAssertEqual(year.label, "2023")
+        element("month-2023-06").tap()
+        let june = element("log-2023-06-30")
+        XCTAssertTrue(june.waitForExistence(timeout: 5), "Go to did not reach June 2023")
+        XCTAssertTrue(june.isHittable, "June 2023 is not on screen")
+    }
+
     /// Days to come are not buttons.
     func testADayToComeCannotBeOpened() {
         open("Walk")

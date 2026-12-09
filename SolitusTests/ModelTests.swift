@@ -357,6 +357,23 @@ struct ModelTests {
             #expect(task.rules(in: clock.appDay).createdDay == today.adding(-SampleData.historyDays))
             #expect(Set(task.entries.map { $0.dayKey }).count == task.entries.count)
         }
+
+        // The last three past days have a record for each log, inside the
+        // day; earlier days and today have totals only (DESIGN.md 5.5).
+        let problems = try LogRecordTests.problems(in: fixture.context)
+        #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "; ")))
+        for task in tasks {
+            for offset in 0...10 {
+                let day = today.adding(-offset)
+                let count = store.count(for: task, on: day)
+                let recorded = store.recordedCount(for: task, on: day)
+                #expect(recorded == ((1...SampleData.recordedDays).contains(offset) ? count : 0), "\(task.name) \(day)")
+            }
+            let records = task.recordsByDay(in: clock.appDay)
+            #expect(records.values.joined().allSatisfy { !$0.isAddedLater })
+        }
+        let medicationHours = store.records(for: medication, on: today.adding(-1)).map { clock.appDay.clockMinutes(at: $0.timestamp) / 60 }
+        #expect(medicationHours == [8, 14, 21])
     }
     #endif
 }
