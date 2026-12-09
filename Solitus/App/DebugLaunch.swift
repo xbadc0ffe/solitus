@@ -8,6 +8,7 @@ import SwiftData
 ///     -startTab trends          open on a tab (track, trends, tasks, settings)
 ///     -openFirstTask            push the first Track card's details
 ///     -openTask Walk            push that task's details
+///     -detailScroll graph       Task details opens scrolled to a section (calendar, graph, log)
 ///     -heatYearView             heat calendars start in the year view
 ///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day)
 ///     -editTask Medication      the task `-openSheet edit` or `day` opens (default: the first)
@@ -54,6 +55,7 @@ enum DebugLaunch {
     static let startTab: AppSection? = value(after: "-startTab").flatMap { AppSection(rawValue: $0) }
     static let openFirstTask = arguments.contains("-openFirstTask")
     static let openTask: String? = value(after: "-openTask")
+    static let detailScroll: String? = value(after: "-detailScroll")
     static let heatYearView = arguments.contains("-heatYearView")
     static let openSheet: String? = value(after: "-openSheet")
     static let editTask: String? = value(after: "-editTask")
@@ -76,6 +78,7 @@ enum DebugLaunch {
     static let startTab: AppSection? = nil
     static let openFirstTask = false
     static let openTask: String? = nil
+    static let detailScroll: String? = nil
     static let heatYearView = false
     static let openSheet: String? = nil
     static let editTask: String? = nil

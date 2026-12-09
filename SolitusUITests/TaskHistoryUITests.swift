@@ -28,16 +28,21 @@ final class TaskHistoryUITests: SolitusUITestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label + ":")).firstMatch
     }
 
-    /// Scrolls the page until the element stands clear of the tab bar.
+    /// Scrolls the page until the element stands clear of the tab bar (or
+    /// the page will go no further).
     private func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: 5), "\(element) is not on the page", file: file, line: line)
         let window = app.windows.firstMatch.frame
+        let top = window.minY + 100
+        let bottom = window.maxY - 120
+        var last = CGRect.null
         for _ in 0..<12 {
             let frame = element.frame
-            if element.isHittable && frame.minY > window.minY + 100 && frame.maxY < window.maxY * 0.78 {
+            if element.isHittable && frame.minY >= top && (frame.maxY <= bottom || frame == last) {
                 return
             }
-            if frame.maxY >= window.maxY * 0.78 {
+            last = frame
+            if frame.maxY > bottom {
                 app.swipeUp(velocity: .slow)
             } else {
                 app.swipeDown(velocity: .slow)
@@ -137,6 +142,30 @@ final class TaskHistoryUITests: SolitusUITestCase {
         shake()
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Walk"), undoBanner.label)
         XCTAssertTrue(waitForLabel(walk, containing: "0/1"), walk.label)
+    }
+
+    // MARK: The graph
+
+    /// The graph sits under the calendar: running averages for a scored
+    /// task, with a spoken summary.
+    func testTheGraphIsUnderTheCalendar() {
+        open("Walk")
+        let calendar = element("detail-calendar")
+        let graph = element("detail-graph")
+        reveal(graph)
+        XCTAssertLessThan(calendar.frame.minY, graph.frame.minY, "the graph is not under the calendar")
+        let plot = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Running average, last 90 days'")).firstMatch
+        XCTAssertTrue(plot.waitForExistence(timeout: 5), "no running-average graph")
+        XCTAssertTrue((plot.value as? String)?.contains("30-day average") == true, String(describing: plot.value))
+    }
+
+    /// A task with no limit has no average to draw: its graph is its counts.
+    func testATaskWithNoLimitGraphsItsCounts() {
+        open("Journal")
+        reveal(element("detail-graph"))
+        let plot = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Logged per day, last 90 days'")).firstMatch
+        XCTAssertTrue(plot.waitForExistence(timeout: 5), "no counts graph")
+        XCTAssertTrue((plot.value as? String)?.contains("logged in the last 90 days") == true, String(describing: plot.value))
     }
 
     /// Days to come are not buttons.

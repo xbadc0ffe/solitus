@@ -533,7 +533,13 @@ Pushed from a card. Top to bottom:
    - **Month view**: weekday initials (starting on `weekStart`), then a grid of square, numbered day cells. Each cell's colour is its heat step, and hotter cells glow. Today has a white outline. Future days are empty outlines. There is no legend. Tapping a day up to today opens the **day editor** (below); days to come are not buttons. (Trends' calendar, of all tasks, has no editor.)
    - **Year view**: twelve month tiles in a 4-by-3 grid. Each tile has the month's short name and, below it, a soft bloom of heat laid out where that month's days fall on a seven-column grid. There are no day cells and no numbers; the aim is a feel for each month's trend. The current month is outlined. Tapping a month opens it in month view.
 
-There is no line graph on this screen.
+7. **Graph** (26.0.6): one panel under the calendar, the same graph as Trends' (`TrendGraph`), built by `TaskGraphData`. Today is at the right edge and the graph scrolls back to the task's first day (at most two years). The legend above it names each line with today's value.
+   - **A scored task**: its **30-day** and **90-day** running averages (6.5), 0% to 100%, 90 days in view. They end on the numbers in the two cards above. The 30-day line is white and 3 points thick, the 90-day line orange, 2 points and dashed, so they differ in more than colour.
+   - **A task with no limit** has no score, so no average of one, and drawing a percentage would invent one. Its graph is what was logged: a bar per period (a day, a week or a month, the period under way up to today) on a count scale from 0 to a round number, the same wherever the graph is scrolled, and for a daily task the 30-day average per day as a white line over the bars, to show the trend. 90 days in view for a daily task, 26 weeks for a weekly one, 12 months for a monthly one. The legend gives today's (or this week's, this month's) count. Days before the first day are left out, as everywhere (6.10).
+   - **VoiceOver** reads the graph as one element: "Running average, last 90 days", and a summary of where each line is and how it moved over the days in view ("30-day average 87%, up from 80% 89 days ago."); for counts, "Logged per day, last 90 days", the total, the most in a day, today's count and the average.
+   - **Values** (a value task's numbers, `Entry.value`) are not drawn yet. `TaskGraphData.model(for:)` is where a third kind of graph would be built, with `GraphValueFormat.decimal` and its own scale; nothing in the app records values yet.
+
+Until 26.0.6 there was no line graph on this screen.
 
 **Day editor** (26.0.6). An `SLSheet` for one day of one task, opened from a day of the heat calendar (and the log, when it comes). Cancel on the left, Save on the right (enabled once the count has changed). Top to bottom: the task's name over the date ("Wednesday, November 18"); **Logged that day** (or **Logged today**), the count with a stepper and a **Set to 0** button; the status of the day's period before and after the change ("Missed → Done", or for a week "3/4 → Done"; a daily task with no limit has only the count); **Logs**, the day's records oldest first with their times ("8:02 AM", "+2"), "Added later" for a correction, "No time" for a count from before records were kept, and what saving will do to each (taken back, lowered, or a new "+1 when saved"); then notes, when they apply: how a raise is recorded, that lowering takes the newest logs first, why an "exactly" day stops where it does, and what a day before the first day does (6.10). The wording is `DayEditDraft` and `DayWording`, both plain values with unit tests. The rules are 5.5 (rule 7) and 6.10.
 
@@ -799,7 +805,7 @@ This is the target look shown in the mockups with effects on. Do not build it in
 | Increase Contrast | Stronger borders (white at 30%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
 | Dynamic Type | Text scales, except one-line card titles. Cards grow taller rather than truncate status text. |
 | Low Power Mode | Motion updates pause. Track's cards change places on one plain spring, with no lift, stagger or blur (7.2). |
-| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". Track's filter button reads its filter and offers "Show high priority" and "Choose filters" (7.2). Heat cells read their date and level. Graph lines have text summaries. The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
+| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". Track's filter button reads its filter and offers "Show high priority" and "Choose filters" (7.2). Heat cells read their date and level. Each graph is one element with a text summary: its lines' values (Trends), or on Task details where each line is and how it moved over the days in view, or the counts (7.3). The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
 | Shake to Undo | When off (Accessibility › Touch), shaking undoes nothing, whatever the app's own switch says; Settings › Tracking says so under the switch (8.3). |
 
 The app's own **Motion and effects** switch turns the same things off regardless of system settings.
@@ -890,6 +896,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - No-limit tasks show totals for the last 30 and 90 days in place of the averages.
 - A task with no streak (no-limit Avoid) shows dashes in the streak row.
 - The heat calendar cannot move past the current month or year. On a wide screen its grid is at most 440 points wide.
+- (26.0.6) The graph (7.3) is `TaskGraphPanel` around `TrendGraph(model:)`. `TrendGraph` sets its x domain from the first day to today rather than taking it from the data, so a task with little history still ends at today on the right; Trends' graph does the same. Under a long graph the dates fall at the start of each month (`GraphAxisStride`).
 - (26.0.6) A day of the month view up to today opens the day editor (7.3); its cells are buttons named "day-yyyy-MM-dd" for the UI tests. The editor is `DayEditSheet`, routed as `SheetRoute.editDay(task, day)`, so it is drawn by the root view over the page and the page keeps its place.
 
 **Add / Edit**

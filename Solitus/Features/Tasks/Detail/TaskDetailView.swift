@@ -48,44 +48,65 @@ struct TaskDetailView: View {
         let history = task.history(in: clock.appDay)
         let snapshot = calc.snapshot(history, today: now.today)
 
-        return SLScreen {
-            TaskCard(
-                task: task,
-                rules: history.rules,
-                snapshot: snapshot,
-                style: .tracker,
-                settings: TrackSettings(settings)
-            )
+        return ScrollViewReader { proxy in
+            SLScreen {
+                TaskCard(
+                    task: task,
+                    rules: history.rules,
+                    snapshot: snapshot,
+                    style: .tracker,
+                    settings: TrackSettings(settings)
+                )
 
-            if snapshot.todayCount > 0 {
-                // Takes back this task's newest log of today (DESIGN.md
-                // 7.3 and 8.3).
-                SLButton(title: "Undo last", symbol: "arrow.uturn.backward") {
-                    undo(weekStart: weekStart)
+                if snapshot.todayCount > 0 {
+                    // Takes back this task's newest log of today (DESIGN.md
+                    // 7.3 and 8.3).
+                    SLButton(title: "Undo last", symbol: "arrow.uturn.backward") {
+                        undo(weekStart: weekStart)
+                    }
+                }
+
+                averages(history: history, snapshot: snapshot, calc: calc)
+
+                if emphasis {
+                    streaks(history: history, snapshot: snapshot)
+                }
+
+                HeatCalendar(
+                    heat: calc.heat.heat(for: history, today: now.today),
+                    today: now.today,
+                    weekStart: weekStart,
+                    initialMode: DebugLaunch.heatYearView ? .year : .month,
+                    onSelectDay: { router.sheet = .editDay(task, $0) }
+                )
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("detail-calendar")
+                .id(DetailSection.calendar)
+
+                TaskGraphPanel(
+                    model: TaskGraphData(calc: calc, today: now.today).model(for: history),
+                    calendar: clock.calendar
+                )
+                .id(DetailSection.graph)
+
+                if !emphasis {
+                    // With streaks de-emphasised the row moves to the bottom.
+                    streaks(history: history, snapshot: snapshot)
                 }
             }
-
-            averages(history: history, snapshot: snapshot, calc: calc)
-
-            if emphasis {
-                streaks(history: history, snapshot: snapshot)
-            }
-
-            HeatCalendar(
-                heat: calc.heat.heat(for: history, today: now.today),
-                today: now.today,
-                weekStart: weekStart,
-                initialMode: DebugLaunch.heatYearView ? .year : .month,
-                onSelectDay: { router.sheet = .editDay(task, $0) }
-            )
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("detail-calendar")
-
-            if !emphasis {
-                // With streaks de-emphasised the row moves to the bottom.
-                streaks(history: history, snapshot: snapshot)
+            .task {
+                // Screenshots of the lower sections (-detailScroll).
+                if let section = DebugLaunch.detailScroll.flatMap(DetailSection.init(rawValue:)) {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    proxy.scrollTo(section, anchor: .top)
+                }
             }
         }
+    }
+
+    /// The sections a debug launch can scroll to.
+    private enum DetailSection: String {
+        case calendar, graph, log
     }
 
     /// "Last 30 days" and "Last 90 days": the running averages for scored

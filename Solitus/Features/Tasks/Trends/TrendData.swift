@@ -7,12 +7,18 @@ nonisolated struct TrendLine: Identifiable, Sendable {
         /// A single task's line added on the trend sheet; the number picks
         /// its colour and dash pattern.
         case task(Int)
+        /// Task details (DESIGN.md 7.3): a task's 30-day and 90-day running
+        /// averages, and the 30-day average per day over a no-limit task's
+        /// counts.
+        case average30, average90, countAverage
     }
 
     let id: String
     let name: String
     let kind: Kind
     let points: [RunningAveragePoint]
+    /// How the line's values are written.
+    var format: GraphValueFormat = .percent
 
     /// Today's value, shown in the legend.
     var current: Double? { points.last?.value }
@@ -74,7 +80,7 @@ nonisolated struct TrendData: Sendable {
 
     /// A sentence for VoiceOver: each line's name and today's value.
     static func summary(_ lines: [TrendLine]) -> String {
-        lines.map { "\($0.name) \(CardStatusFormatter.percent($0.current))" }.joined(separator: ", ")
+        lines.map { "\($0.name) \($0.format.text($0.current))" }.joined(separator: ", ")
     }
 }
 
