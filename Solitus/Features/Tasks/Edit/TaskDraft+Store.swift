@@ -14,7 +14,9 @@ extension TaskDraft {
             pinWhenLogged: task.pinWhenLogged,
             colorHex: task.colorHex,
             categoryID: task.category?.id,
-            sections: task.detailSections
+            sections: task.detailSections,
+            unit: task.unit,
+            valueDecimals: task.valueDecimals
         )
     }
 
@@ -38,6 +40,9 @@ extension TaskDraft {
         task.showsCalendar = sections.calendar
         task.showsGraph = sections.graph
         task.showsLog = sections.log
+        task.tracksValue = tracksValue
+        task.unit = storedUnit
+        task.valueDecimals = storedValueDecimals
 
         for slot in task.slots {
             context.delete(slot)

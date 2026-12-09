@@ -181,15 +181,21 @@ struct EntryStore {
     }
 
     /// The day editor (DESIGN.md 5.5, rule 7, and 7.3): sets what a day
-    /// holds, today or any earlier day.
+    /// holds, today or any earlier day, and for a value task the day's
+    /// value, in one save.
     ///
     /// - Raising writes one record of the difference, stamped now (or just
-    ///   after the day's newest record), with no value. For a past day that
-    ///   moment is after the day has ended, which is how it reads as "added
-    ///   later" (`LogRecord.isAddedLater`); for today it is an ordinary log,
-    ///   which Undo last and shake to undo take back whole.
+    ///   after the day's newest record). For a past day that moment is after
+    ///   the day has ended, which is how it reads as "added later"
+    ///   (`LogRecord.isAddedLater`); for today it is an ordinary log, which
+    ///   Undo last and shake to undo take back whole. It carries the value
+    ///   given (`DayValueEdit.set`), else none.
     /// - Lowering takes back the newest records first, as Undo last does,
-    ///   then the untimed count (`DayEditPlan.lowering`).
+    ///   then the untimed count (`DayEditPlan.lowering`). Their values go
+    ///   with them.
+    /// - A value set without raising goes on the day's newest record that is
+    ///   left (rule 8); on a day with only an untimed count, one of it
+    ///   becomes a record carrying the value, stamped as a correction.
     /// - Raising a day before the task's first day makes that day its first
     ///   day (`createdAt` becomes the day's start), in the same save, so the
     ///   log counts; the days between count as days with nothing logged.
@@ -197,16 +203,34 @@ struct EntryStore {
     ///   day past what its period leaves room for (12.6).
     // OPEN: 12.4 entering a number when logging from a card is not
     // designed; this is Task details' correction of a day, which the owner
-    // asked for (DESIGN.md 6.10).
+    // asked for (DESIGN.md 6.10). A value task's number is entered when
+    // logging (7.10).
     @discardableResult
-    func setCount(_ requested: Int, for task: TaskItem, on day: DayKey) throws -> DayEditOutcome {
+    func setCount(_ requested: Int, value: DayValueEdit = .keep, for task: TaskItem, on day: DayKey) throws -> DayEditOutcome {
         guard day <= clock.today else { return .refused(.future) }
         let wanted = max(requested, 0)
         let current = count(for: task, on: day)
-        guard wanted != current else { return .unchanged }
+        var newValue: Double?? = nil
+        if case .set(let value) = value, wanted > 0, value != entry(for: task, on: day)?.value || wanted > current {
+            newValue = .some(value)
+        }
+        guard wanted != current || newValue != nil else { return .unchanged }
 
-        guard wanted > current else {
-            try take(current - wanted, from: task, on: day)
+        if wanted < current {
+            takeWithoutSaving(current - wanted, from: task, on: day)
+            if let newValue {
+                try setNewestValueWithoutSaving(newValue, for: task, on: day)
+            }
+            refreshValue(for: task, on: day)
+            try save()
+            return .saved(movedFirstDay: false)
+        }
+        if wanted == current {
+            if let newValue {
+                try setNewestValueWithoutSaving(newValue, for: task, on: day)
+            }
+            refreshValue(for: task, on: day)
+            try save()
             return .saved(movedFirstDay: false)
         }
         let rules = task.rules(in: clock.appDay)
@@ -221,7 +245,8 @@ struct EntryStore {
         if movesFirstDay {
             task.createdAt = clock.appDay.start(of: day)
         }
-        try record(amount: wanted - current, value: nil, for: task, on: day, at: stamp(on: day), id: nil)
+        let carried: Double? = newValue ?? nil
+        try record(amount: wanted - current, value: carried, for: task, on: day, at: stamp(on: day), id: nil)
         return .saved(movedFirstDay: movesFirstDay)
     }
 
@@ -290,9 +315,15 @@ struct EntryStore {
     /// Deletes a record and takes its amount off the day's entry, in one
     /// save. The entry goes when its count reaches zero.
     private func remove(_ event: LogEvent) throws {
+        removeWithoutSaving(event)
+        try save()
+    }
+
+    /// Deletes a record and takes its amount off the day's entry, with the
+    /// day's value following (rule 6). The caller saves.
+    func removeWithoutSaving(_ event: LogEvent) {
         guard let task = event.task, let day = DayKey(string: event.dayKey) else {
             context.delete(event)
-            try save()
             return
         }
         if let existing = entry(for: task, on: day) {
@@ -308,12 +339,12 @@ struct EntryStore {
         task.logs.removeAll { $0.id == event.id }
         context.delete(event)
         refreshValue(for: task, on: day)
-        try save()
     }
 
     /// Takes `amount` off a day, newest records first, then the untimed
-    /// count, in one save. The entry goes when its count reaches zero.
-    private func take(_ amount: Int, from task: TaskItem, on day: DayKey) throws {
+    /// count. The entry goes when its count reaches zero. The caller
+    /// refreshes the value and saves.
+    private func takeWithoutSaving(_ amount: Int, from task: TaskItem, on day: DayKey) {
         guard amount > 0, let existing = entry(for: task, on: day) else { return }
         let dayRecords = records(for: task, on: day)
         let plan = DayEditPlan.lowering(
@@ -338,13 +369,27 @@ struct EntryStore {
             existing.count = updated
             existing.updatedAt = clock.now
         }
-        refreshValue(for: task, on: day)
-        try save()
+    }
+
+    /// Gives the day's newest record the value (DESIGN.md 5.5, rule 8). A
+    /// day with no record but an untimed count has one of that count made a
+    /// record carrying the value, stamped as a correction, so the count is
+    /// unchanged. A day with nothing logged is left alone. The caller
+    /// refreshes the value and saves.
+    func setNewestValueWithoutSaving(_ value: Double?, for task: TaskItem, on day: DayKey) throws {
+        if let newest = records(for: task, on: day).last {
+            newest.value = value
+            return
+        }
+        guard let value, untimedCount(for: task, on: day) > 0 else { return }
+        let event = LogEvent(dayKey: day.string, timestamp: try stamp(on: day), amount: 1, value: value)
+        context.insert(event)
+        task.logs.append(event)
     }
 
     /// The entry's value is the value of the day's newest record that has
-    /// one, and nil when none has.
-    private func refreshValue(for task: TaskItem, on day: DayKey) {
+    /// one, and nil when none has (DESIGN.md 5.5, rule 6).
+    func refreshValue(for task: TaskItem, on day: DayKey) {
         guard let entry = entry(for: task, on: day) else { return }
         let latest = records(for: task, on: day).last { $0.value != nil }?.value
         if entry.value != latest {
@@ -354,7 +399,7 @@ struct EntryStore {
 
     /// Saves, or leaves the store as it was: a failed save must not leave a
     /// record without its count, or a count without its record.
-    private func save() throws {
+    func save() throws {
         do {
             try context.save()
         } catch {

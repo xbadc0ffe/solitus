@@ -3,6 +3,10 @@ import Foundation
 /// Counts per day for one task. Days with nothing logged are absent.
 typealias DayCounts = [DayKey: Int]
 
+/// A value task's value per day: the day's newest reading (DESIGN.md 5.5,
+/// rule 6). Days with no value are absent.
+typealias DayValues = [DayKey: Double]
+
 /// The parts of a task that the calculation services need, as a plain value.
 ///
 /// Services in `Features/Tasks/Services` work on `TaskRules`, `SlotRule` and
@@ -123,11 +127,14 @@ nonisolated struct TaskHistory: Sendable {
     var name: String
     var rules: TaskRules
     var counts: DayCounts
+    /// A value task's values per day; empty for other tasks.
+    var values: DayValues
 
-    init(id: UUID = UUID(), name: String = "", rules: TaskRules, counts: DayCounts = [:]) {
+    init(id: UUID = UUID(), name: String = "", rules: TaskRules, counts: DayCounts = [:], values: DayValues = [:]) {
         self.id = id
         self.name = name
         self.rules = rules
         self.counts = counts
+        self.values = values
     }
 }

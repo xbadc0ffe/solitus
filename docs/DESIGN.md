@@ -131,6 +131,7 @@ Solitus/
                       SlotWording ("The 28th", "Last Thursday"),
                       CategoryColourGroup (the form's category and colour choices)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
+      Values/         Value tasks (7.10): ValueFormat (how their numbers are written)
       List/           TaskListView, CategoriesSheet
       Settings/       SettingsView, EraseDataSheet
   Resources/          Assets.xcassets
@@ -187,7 +188,7 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 | `period` | enum | `daily`, `weekly`, `monthly` |
 | `goalMode` | enum | `exactly`, `atLeast` (Do only), `atMost` (Avoid only), `noLimit` (either) |
 | `target` | Int | N. Ignored for `noLimit`. Default 1 for Do, 0 for Avoid. |
-| `unit` | String? | Optional label such as "glasses" |
+| `unit` | String? | Optional label such as "glasses". A value task's numbers are written with it ("185.4 lb"); the form edits it only for a value task (7.10). |
 | `slots` | [Slot] | Preferred times or days, cascade delete |
 | `remindersEnabled` | Bool | |
 | `pinWhenLogged` | Bool | Avoid only, default true |
@@ -201,8 +202,8 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 | `entries` | [Entry] | Cascade delete |
 | `isPriority` | Bool | *v2.* Set by the **Priority** switch (7.4). A priority Do task comes first on Track until it is complete; a priority Avoid task leads its own group (6.9). Default false. |
 | `category` | TaskCategory? | *v2.* At most one category per task. Deleting the category sets it to nil. |
-| `tracksValue` | Bool | *v2.* A value task: completing a repetition asks for a number (a weekly weight, say), labelled by `unit`. Default false. |
-| `valueDecimals` | Int | *v2.* Decimal places shown for a value task's values. Default 1. |
+| `tracksValue` | Bool | *v2.* A value task (7.10): completing a repetition asks for a number (a weekly weight, say), labelled by `unit`. Do tasks only. Default false. |
+| `valueDecimals` | Int | *v2.* Decimal places a value task's numbers are entered and shown with, 0 to 3. Default 1. |
 | `reminderMinutes` | Int | *v2.* Time of day for weekly and monthly reminders, in minutes after midnight, set in the form under Remind me (7.4). Default 540 (9:00, the time used before it could be set; 12.8). A time before the day start comes in the night after the preferred day (10). Daily tasks use their preferred times instead. |
 | `showsCalendar`, `showsGraph`, `showsLog` | Bool | *v2.* Which sections Task details shows. Default true. |
 | `logs` | [LogEvent] | *v2.* Every log action, cascade delete |
@@ -218,7 +219,7 @@ One row per task per day on which something was logged.
 | `dayKey` | String | `yyyy-MM-dd`: the app's day (6.1) at the time of logging, in the device's local time. With a 4 AM day start, a hold at 1:30 AM on Saturday is keyed to Friday. A string, not a `Date`, so that time zone changes and changes to the day start never move an entry to another day. |
 | `count` | Int | Running total for that day |
 | `updatedAt` | Date | |
-| `value` | Double? | *v2.* Value tasks: the value recorded for that day. The latest one wins. |
+| `value` | Double? | *v2.* Value tasks: the day's value, which is the value of the day's newest record that has one (5.5, rule 6). |
 
 There is at most one entry per task and `dayKey`. `EntryStore` enforces this: incrementing finds or creates the row; decrementing to zero deletes it. Since 26.0.6 every change to an entry comes with a log event, in the same save (5.5).
 
@@ -277,8 +278,10 @@ Records are written from 26.0.6 (the model came in 26.0.4; nothing wrote it befo
 3. **One save.** Logging writes a record with amount 1 and adds 1 to the entry; the continued hold (8.2) does this once per landing, so a hold that lands three repetitions is three records. Undoing deletes one record and takes its amount off the entry. Redo writes the same record back (same id, day key, timestamp, amount and value) and adds its amount. Erasing history deletes all of both. If the save fails, both changes are rolled back.
 4. **Undo on a day from before records.** Records are always newer than a day's untimed count, so undo takes records first. Undo last on Task details, on a day with no records left, takes one off the untimed count. Shake to undo never does: a count with no record has no time, so it cannot be known to be the last action (8.3).
 5. **Order.** Within a day, records' timestamps strictly increase in the order the actions were made. If the clock reads the same as or earlier than the day's newest record (a frozen test clock, or the device's clock set back), the new record is stamped 1 ms after it (`EntryStore.stampStep`). So "the newest record" is always the last action.
-6. **Value.** The entry's value is the value of the day's newest record that has one, and nil if none has.
+6. **Value.** The entry's value is the value of the day's newest record that has one, and nil if none has. A value task's reading is a record carrying its value, written in the same save as the entry's change (`EntryStore.logOne(for:value:)`). Each record keeps its own value, so a task logged three times a day keeps three readings, and the day's value is the last of them; undoing a reading (Undo last, a shake) takes its value with it, and the day's value falls back to the reading before, or to none. Redo puts the value back with its record. A week's or a month's value, where one is needed, is the value of its newest day that has one.
 7. **Corrections** (the day editor, 7.3; `EntryStore.setCount`). A correction sets what a day holds, in one save. Raising writes **one record of the difference**, stamped with the real moment of the correction (as in 5), with no value. For a past day that moment is after the day ended, and that is how the record is told apart: a record stamped at or after its day's end is shown as **added later**, with no time of its own (`LogRecord.isAddedLater`). Nothing new is stored. For today the record is an ordinary log, which Undo last and a shake take back whole, as one log. Lowering takes back the **newest records first** (a record that holds more than is taken keeps the rest), then the untimed count, as in 4; zero deletes the entry and all the day's records. So rules 1 to 6 hold after any correction. The rules on which days can be corrected are in 6.10.
+
+8. **Values in the day editor** (7.3, 7.10; `EntryStore.setCount(_:value:for:on:)`). The editor sets a value task's value for the day in the same save as its count. A raise writes its record carrying the value. Lowering takes the newest records with their values (as in 7), and the day's value becomes that of the newest record left. A value changed without raising goes on the day's newest record, which keeps its time and amount; on a day with an untimed count and no record, one of that count becomes a record of 1 carrying the value, stamped as a correction, so the count is unchanged and rule 6 still holds. Clearing the value leaves the newest record with none.
 
 The untimed count is changed directly only by Undo last (as in 4), a correction that lowers a day past its records (7), the sample tasks and the debug launch arguments (`EntryStore.add`), which never take a count below its records.
 
@@ -565,6 +568,7 @@ One form for both. Presented as a sheet (the mockup draws it as a full screen; b
 | **On Track** | A **Priority** switch, with a line saying what it does for this kind of task ("Comes first on Track until it is done today.", or for Avoid "Comes first among Avoid tasks in the same state on Track."). For Avoid tasks only, a second switch: **Move to the top once logged**. |
 | **Category and colour** | Two rows like the preferred-time rows, each closed by default and opening its choices beneath it; opening one closes the other. **Category** ("None", or the name with a dot of its colour) opens a list: None, each category in order with its colour, and **New category**, which turns into a name field and an Add button. A typed name that matches a category chooses it; otherwise the new category is created, with the next unused colour, when the task is saved, so Cancel leaves nothing behind. A note points to the Categories page for renaming and the rest. **Colour** ("None", "Blue") opens the swatches: None, then the eight presets of 9.1. A note says what the card uses with None: the chosen category's colour, or the glass tint. |
 | **Scoring** | Stepper: **Streak allows a gap of** (None, 1 day, 2 days and so on, in the task's period unit). Stepper: **Average is full at** (50% to 100% in steps of 5, default 85%). |
+| **Value** | Do tasks only, under Goal. A **Records a value** switch, with a line saying what it does for the goal as it stands. When on, **Unit** (a text field: "lb", "kg", "hours"; at most 12 characters) and a **Decimal places** stepper from 0 to 3, which reads as an example ("185", "185.4", "185.40"). See 7.10. |
 | **On Task details** (26.0.6) | Three chips in a row, in the order the sections stand on the page: **Calendar**, **Graph**, **Log**. A lit chip is shown; tapping one hides or shows that section of Task details (7.3) for this task. Chips rather than three switches, as the weekday chips are, because they are three of one kind; VoiceOver reads each as "Calendar, Shown". A note says where they appear and that past days are corrected from the calendar or the log; with both of those hidden it says that past days cannot then be corrected from Task details. The choice is `DetailSections` in `TaskDraft`, saved with the task. |
 
 Switching Type resets the goal: Avoid becomes "At most 0"; Do becomes "Exactly 1" for a new task.
@@ -635,6 +639,19 @@ A sheet opened from the Tasks header. Changes are saved as they are made; the ba
 - Delete asks first, in the page rather than in a system dialog: "Delete Health?", then "4 tasks will have no category. The tasks and their history are kept.", with Cancel and Delete. Deleting leaves the tasks without a category; a task that took its colour from the category goes back to the glass tint, a task with its own colour keeps it.
 - Drag a handle to reorder; VoiceOver has Move up and Move down on the handle, as on Tasks.
 - With no categories, a line says what a category is for.
+
+### 7.10 Value tasks (after 26.0.6)
+
+A value task records a number each time it is completed: a weekly weight, hours of sleep, body fat, a savings balance, a run's time in minutes. Asked for by the owner: "I have a weekly task for checking my weight and when I fulfill it I want it to prompt me to enter the weight value and it can keep track of my weekly weights and plot it for me. I'll also want a way to import my years of weights history." One number per reading; two at once (blood pressure) is out of scope.
+
+**The form** (7.4). The Value group sits under Goal, since what a completion records belongs with how often it is due. Decided with the owner's example in mind:
+
+- **Do tasks only, with any goal.** An Avoid log is an occurrence to keep at none: a number asked for each time would make an honest log slower, and a limit on occurrences says nothing about amounts. The switch is hidden for Avoid, and switching Type to Avoid turns it off.
+- **The goal is left as it is.** A value task starts at "Exactly 1" because every new task does; turning the switch on does not force it there, because two or three readings a day or a week ("Exactly 3" for a blood sugar check, "At least 2" weigh-ins) are kept too. The line under the switch says so: "Each of the 3 times a day asks for its own number. A day shows its last one."
+- **Decimal places** set how a value is entered and shown, everywhere with that many places ("185.0", "184.6"), so a column of readings lines up. Changing them later changes how stored numbers are shown, not the numbers.
+- The unit is kept when the switch is turned off, and a unit stored on a task that records no value (the sample Water's "glasses") is kept through an edit.
+
+**Storage** is 5.5, rules 6 and 8. Nothing new is stored: `tracksValue`, `valueDecimals`, `unit`, `Entry.value` and `LogEvent.value` came with schema version 2.
 
 ## 8. Interaction
 

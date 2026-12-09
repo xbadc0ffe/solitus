@@ -40,12 +40,25 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     /// Which sections Task details shows under the averages and streaks
     /// (DESIGN.md 7.3 and 7.4).
     var sections = DetailSections()
+    /// A value task (DESIGN.md 7.10): completing a repetition asks for a
+    /// number. Do tasks only; switching to Avoid turns it off.
+    private(set) var tracksValue = false
+    /// The label written after a value task's numbers ("lb", "hours"). Kept
+    /// as typed; trimmed when saved.
+    var unit = ""
+    /// Decimal places a value task's numbers are entered and shown with.
+    var valueDecimals = TaskDraft.defaultValueDecimals
 
     static let defaultSymbol = "circle"
     static let maxTarget = 99
     static let streakGapRange = 0...14
     static let fullAtRange = 50...100
     static let fullAtStep = 5
+    /// Decimal places a value task offers: none to three (DESIGN.md 7.10).
+    static let valueDecimalsRange = 0...3
+    static let defaultValueDecimals = 1
+    /// The longest unit the form keeps, so it fits beside a number on a card.
+    static let maxUnitLength = 12
 
     init() {}
 
@@ -60,6 +73,8 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         case .avoid:
             goalMode = .atMost
             target = 0
+            // An Avoid task does not record a value (DESIGN.md 7.10).
+            tracksValue = false
         case .do:
             goalMode = .exactly
             target = 1
@@ -197,6 +212,58 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         }
     }
 
+    // MARK: Value
+
+    /// Whether the form offers "Records a value": Do tasks only. An Avoid
+    /// log is an occurrence to keep at none; a number asked for each time
+    /// would make logging one slower, and a limit on occurrences says
+    /// nothing about amounts (DESIGN.md 7.10).
+    var offersValue: Bool { kind == .do }
+
+    /// Turns "Records a value" on or off. Ignored for an Avoid task. The
+    /// goal is left as it is: a value task starts at "Exactly 1" because
+    /// every new task does, and two or three readings a day or a week (with
+    /// "Exactly 3" or "At least 2") are kept too.
+    mutating func setTracksValue(_ on: Bool) {
+        tracksValue = on && offersValue
+    }
+
+    /// The unit to store: trimmed, at most `maxUnitLength` characters, nil
+    /// when empty.
+    var storedUnit: String? {
+        let trimmed = unit.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(TaskDraft.maxUnitLength))
+    }
+
+    /// The decimal places, kept within what the form offers.
+    var storedValueDecimals: Int {
+        min(max(valueDecimals, TaskDraft.valueDecimalsRange.lowerBound), TaskDraft.valueDecimalsRange.upperBound)
+    }
+
+    /// How a number looks with `places` decimal places, for the stepper:
+    /// "185", "185.4", "185.40". Written in `locale`.
+    static func decimalsExample(_ places: Int, locale: Locale = .autoupdatingCurrent) -> String {
+        ValueFormat(places: places, unit: nil).number(185.4, locale: locale)
+    }
+
+    /// The line under "Records a value": what logging it does, for the
+    /// goal as it stands.
+    var valueNote: String {
+        guard tracksValue else {
+            return "Completing it asks for a number, such as your weight, and Task details plots the numbers."
+        }
+        let unit = CardStatusFormatter.periodUnit(period, count: 1)
+        switch goalMode {
+        case .exactly where target > 1, .atLeast where target > 1:
+            return "Each of the \(target) times a \(unit) asks for its own number. A day shows its last one."
+        case .noLimit:
+            return "Each log asks for its own number. A day shows its last one."
+        default:
+            return "Completing it asks for the number. Past values can be imported on Task details."
+        }
+    }
+
     // MARK: Category
 
     /// The chosen category among those that exist, or nil for none. A
@@ -298,10 +365,14 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         pinWhenLogged: Bool,
         colorHex: String? = nil,
         categoryID: UUID? = nil,
-        sections: DetailSections = DetailSections()
+        sections: DetailSections = DetailSections(),
+        unit: String? = nil,
+        valueDecimals: Int = TaskDraft.defaultValueDecimals
     ) {
         self.name = name
         self.sections = sections
+        self.unit = unit ?? ""
+        self.valueDecimals = min(max(valueDecimals, TaskDraft.valueDecimalsRange.lowerBound), TaskDraft.valueDecimalsRange.upperBound)
         self.reminderMinutes = min(max(reminderMinutes, 0), 24 * 60 - 1)
         self.symbol = symbol
         self.colorHex = TaskTint.normalised(colorHex)
@@ -313,6 +384,7 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         self.remindersEnabled = remindersEnabled
         self.pinWhenLogged = pinWhenLogged
         self.isPriority = rules.isPriority
+        self.tracksValue = rules.tracksValue && rules.kind == .do
         self.streakGap = min(max(rules.streakGap, TaskDraft.streakGapRange.lowerBound), TaskDraft.streakGapRange.upperBound)
         let percent = Int((rules.fullAt * 100 / Double(TaskDraft.fullAtStep)).rounded()) * TaskDraft.fullAtStep
         self.fullAtPercent = min(max(percent, TaskDraft.fullAtRange.lowerBound), TaskDraft.fullAtRange.upperBound)

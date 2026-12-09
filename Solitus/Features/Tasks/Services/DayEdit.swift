@@ -35,6 +35,16 @@ nonisolated enum DayEditRefusal: Hashable, Sendable {
     case aboveExactTarget
 }
 
+/// What the day editor does to a value task's value for the day
+/// (DESIGN.md 5.5, rule 8).
+nonisolated enum DayValueEdit: Hashable, Sendable {
+    /// The day's value stays as its records have it.
+    case keep
+    /// The day's value becomes this (nil: none). It goes on the day's newest
+    /// record, or on the record a raise writes.
+    case set(Double?)
+}
+
 /// What setting a day's count did (`EntryStore.setCount`).
 nonisolated enum DayEditOutcome: Hashable, Sendable {
     /// The count was already that.

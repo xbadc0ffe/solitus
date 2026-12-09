@@ -70,6 +70,9 @@ struct TaskEditSheet: View {
                     typeGroup
                     repeatsGroup
                     goalGroup
+                    if draft.offersValue {
+                        valueGroup
+                    }
                     if draft.allowedSlotCount > 0 {
                         PreferredSlotsGroup(draft: $draft, editingSlot: $editingSlot, proxy: proxy)
                     }
@@ -183,6 +186,38 @@ struct TaskEditSheet: View {
                     value: Binding(get: { draft.target }, set: { draft.setTarget($0); editingSlot = nil }),
                     range: draft.targetRange
                 )
+            }
+        }
+    }
+
+    /// "Records a value" (DESIGN.md 7.10), with the unit and decimal
+    /// places once it is on. Do tasks only.
+    private var valueGroup: some View {
+        SLGroup("Value") {
+            SLToggle(
+                label: "Records a value",
+                note: draft.valueNote,
+                isOn: Binding(get: { draft.tracksValue }, set: { draft.setTracksValue($0) })
+            )
+            .accessibilityIdentifier("value-switch")
+            if draft.tracksValue {
+                HStack(spacing: 12) {
+                    Text("Unit")
+                        .font(theme.font(.body))
+                        .foregroundStyle(theme.palette.textPrimary)
+                    SLTextField(placeholder: "lb, kg, hours", text: $draft.unit)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Unit")
+                        .accessibilityIdentifier("value-unit")
+                }
+                SLStepper(
+                    label: "Decimal places",
+                    value: $draft.valueDecimals,
+                    range: TaskDraft.valueDecimalsRange,
+                    format: { TaskDraft.decimalsExample($0) }
+                )
+                .accessibilityIdentifier("value-decimals")
             }
         }
     }

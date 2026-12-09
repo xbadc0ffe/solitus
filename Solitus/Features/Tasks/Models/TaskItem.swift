@@ -148,9 +148,31 @@ final class TaskItem {
         return counts
     }
 
-    /// Rules and counts together.
+    /// A value task's value per day (DESIGN.md 5.5, rule 6: the day's
+    /// newest record's value). Days with no value are absent.
+    var dayValues: DayValues {
+        var values: DayValues = [:]
+        for entry in entries {
+            guard let value = entry.value, value.isFinite, let day = DayKey(string: entry.dayKey) else { continue }
+            values[day] = value
+        }
+        return values
+    }
+
+    /// Rules and counts together, and a value task's values.
     func history(in appDay: AppDay) -> TaskHistory {
-        TaskHistory(id: id, name: name, rules: rules(in: appDay), counts: dayCounts)
+        TaskHistory(
+            id: id,
+            name: name,
+            rules: rules(in: appDay),
+            counts: dayCounts,
+            values: tracksValue ? dayValues : [:]
+        )
+    }
+
+    /// How a value task's numbers are written (DESIGN.md 7.10).
+    var valueFormat: ValueFormat {
+        ValueFormat(places: valueDecimals, unit: unit)
     }
 
     /// Which sections Task details shows (DESIGN.md 7.3).

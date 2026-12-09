@@ -346,3 +346,120 @@ struct DetailSectionsTests {
         #expect(sections.note == "With the calendar and the log both hidden, past days cannot be corrected from Task details.")
     }
 }
+
+/// "Records a value" in the form (DESIGN.md 7.4 and 7.10).
+struct TaskDraftValueTests {
+    private let clock = FixedClock(year: 2026, month: 11, day: 20)
+
+    @Test func aNewDraftRecordsNoValue() {
+        let draft = TaskDraft()
+        #expect(!draft.tracksValue)
+        #expect(draft.offersValue)
+        #expect(draft.unit == "")
+        #expect(draft.valueDecimals == 1)
+    }
+
+    /// Turning it on keeps the goal: a new task is "Exactly 1" anyway, and
+    /// three readings a day stay three.
+    @Test func turningItOnKeepsTheGoal() {
+        var draft = TaskDraft()
+        draft.setTracksValue(true)
+        #expect(draft.tracksValue)
+        #expect(draft.goalMode == .exactly)
+        #expect(draft.target == 1)
+
+        var three = TaskDraft()
+        three.setTarget(3)
+        three.setTracksValue(true)
+        #expect(three.target == 3)
+        three.setGoalMode(.noLimit)
+        #expect(three.tracksValue)
+    }
+
+    @Test func anAvoidTaskRecordsNoValue() {
+        var draft = TaskDraft()
+        draft.setTracksValue(true)
+        draft.setKind(.avoid)
+        #expect(!draft.tracksValue)
+        #expect(!draft.offersValue)
+        draft.setTracksValue(true)
+        #expect(!draft.tracksValue)
+        // Back to Do, it stays off until turned on again.
+        draft.setKind(.do)
+        #expect(!draft.tracksValue)
+    }
+
+    @Test func theUnitIsTrimmedAndKeptShort() {
+        var draft = TaskDraft()
+        draft.unit = "  lb "
+        #expect(draft.storedUnit == "lb")
+        draft.unit = "   "
+        #expect(draft.storedUnit == nil)
+        draft.unit = "kilograms of body mass"
+        #expect(draft.storedUnit == "kilograms of")
+        #expect(draft.storedUnit?.count == TaskDraft.maxUnitLength)
+    }
+
+    @Test func decimalPlacesStayInRange() {
+        var draft = TaskDraft()
+        draft.valueDecimals = 7
+        #expect(draft.storedValueDecimals == 3)
+        draft.valueDecimals = -1
+        #expect(draft.storedValueDecimals == 0)
+        let us = Locale(identifier: "en_US")
+        #expect(TaskDraft.decimalsExample(0, locale: us) == "185")
+        #expect(TaskDraft.decimalsExample(1, locale: us) == "185.4")
+        #expect(TaskDraft.decimalsExample(3, locale: us) == "185.400")
+    }
+
+    @Test func theNoteFollowsTheGoal() {
+        var draft = TaskDraft()
+        #expect(draft.valueNote.hasPrefix("Completing it asks for a number"))
+        draft.setTracksValue(true)
+        #expect(draft.valueNote == "Completing it asks for the number. Past values can be imported on Task details.")
+        draft.setTarget(3)
+        #expect(draft.valueNote == "Each of the 3 times a day asks for its own number. A day shows its last one.")
+        draft.setGoalMode(.noLimit)
+        #expect(draft.valueNote == "Each log asks for its own number. A day shows its last one.")
+    }
+
+    @Test func theValueSettingsAreSavedAndLoaded() throws {
+        let fixture = try StoreFixture()
+        var draft = TaskDraft()
+        draft.name = "Weight"
+        draft.setPeriod(.weekly)
+        draft.setTracksValue(true)
+        draft.unit = " lb "
+        draft.valueDecimals = 2
+        let task = draft.insert(into: fixture.context, now: clock.now)
+        try fixture.context.save()
+
+        #expect(task.tracksValue)
+        #expect(task.unit == "lb")
+        #expect(task.valueDecimals == 2)
+        #expect(task.rules(in: clock.appDay).tracksValue)
+
+        var loaded = TaskDraft(task: task, appDay: clock.appDay)
+        #expect(loaded.tracksValue)
+        #expect(loaded.unit == "lb")
+        #expect(loaded.valueDecimals == 2)
+
+        loaded.setTracksValue(false)
+        loaded.apply(to: task, context: fixture.context, now: clock.now)
+        #expect(!task.tracksValue)
+        // The unit is kept for when it is turned on again.
+        #expect(task.unit == "lb")
+    }
+
+    /// A unit stored on a task that records no value (the sample Water's
+    /// "glasses") survives an edit in which the unit field is not shown.
+    @Test func aUnitOfATaskWithoutValuesIsKept() throws {
+        let fixture = try StoreFixture()
+        let task = try fixture.makeTask(name: "Water")
+        task.unit = "glasses"
+        let draft = TaskDraft(task: task, appDay: clock.appDay)
+        draft.apply(to: task, context: fixture.context, now: clock.now)
+        #expect(task.unit == "glasses")
+        #expect(!task.tracksValue)
+    }
+}
