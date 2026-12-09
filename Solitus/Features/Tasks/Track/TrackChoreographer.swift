@@ -154,6 +154,9 @@ final class TrackChoreographer {
     /// A hold landed: let it register before anything moves.
     func landed() {
         earliestMove = max(earliestMove, .now + .seconds(TrackMotion.completionBeat))
+        // A log made without a touch (VoiceOver's "Log one") has no lift to
+        // start the move.
+        if needsMove { schedule() }
     }
 
     /// Something changed a card without a touch (shake to undo): nothing
@@ -178,12 +181,12 @@ final class TrackChoreographer {
         visibleRect = rect
     }
 
-    /// Track went away: stop every timer.
+    /// Track went away: stop every timer and settle the cards in the newest
+    /// order, so a move cut short (by opening Task details, say) leaves no
+    /// card offset, hidden or undimmed when Track comes back.
     func stop() {
-        pending?.cancel()
-        timers.forEach { $0.cancel() }
-        timers = []
         touching = []
+        commit()
     }
 
     // MARK: Moving
