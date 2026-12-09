@@ -49,6 +49,9 @@ nonisolated struct ValueImportFile: Sendable {
     let ambiguousExample: String?
     /// Each row's date, parsed once.
     let dates: [ImportDate?]
+    /// Rows for other tasks, left out of a file that names a task on each
+    /// row (the app's own export, DESIGN.md 10).
+    var otherTaskRows = 0
 
     /// Whether the person has to say how the dates are written.
     var asksDateOrder: Bool { ambiguousExample != nil && impliedOrder == nil }
@@ -99,11 +102,22 @@ nonisolated struct ValueImportFile: Sendable {
         }
         guard let firstData else { return .failure(.noDates) }
         let header = firstData > 0 ? all[firstData - 1] : nil
-        let rows = all[firstData...].filter { !($0.cells.first?.hasPrefix("#") ?? false) }
-        let width = max(rows.map(\.cells.count).max() ?? 0, header?.cells.count ?? 0)
+        var rows = all[firstData...].filter { !($0.cells.first?.hasPrefix("#") ?? false) }
         func cell(_ row: ImportRow, _ column: Int) -> String {
             column < row.cells.count ? row.cells[column] : ""
         }
+        // A file that names a task on each row, as the app's own export
+        // does: only this task's rows are read, when it has any.
+        var otherTaskRows = 0
+        if let header, let column = header.cells.firstIndex(where: isTaskTitle) {
+            let wanted = taskKey(taskName)
+            let mine = rows.filter { taskKey(cell($0, column)) == wanted }
+            if !mine.isEmpty {
+                otherTaskRows = rows.count - mine.count
+                rows = mine
+            }
+        }
+        let width = max(rows.map(\.cells.count).max() ?? 0, header?.cells.count ?? 0)
         func headerTitle(_ column: Int) -> String {
             header.map { cell($0, column) } ?? ""
         }
@@ -178,7 +192,7 @@ nonisolated struct ValueImportFile: Sendable {
         let implied: ImportDateOrder? = dayFirst > monthFirst ? .dayFirst : monthFirst > dayFirst ? .monthFirst : nil
 
         let file = ValueImportFile(
-            rows: Array(rows),
+            rows: rows,
             separator: table.separator,
             header: header,
             dateColumn: dateColumn,
@@ -186,7 +200,8 @@ nonisolated struct ValueImportFile: Sendable {
             valueColumns: [],
             impliedOrder: implied,
             ambiguousExample: ambiguous,
-            dates: dates
+            dates: dates,
+            otherTaskRows: otherTaskRows
         )
         return .success(file.with(valueColumns: ranked.map { Column(index: $0, title: file.title(of: $0)) }))
     }
@@ -194,7 +209,8 @@ nonisolated struct ValueImportFile: Sendable {
     private func with(valueColumns: [Column]) -> ValueImportFile {
         ValueImportFile(
             rows: rows, separator: separator, header: header, dateColumn: dateColumn, timeColumn: timeColumn,
-            valueColumns: valueColumns, impliedOrder: impliedOrder, ambiguousExample: ambiguousExample, dates: dates
+            valueColumns: valueColumns, impliedOrder: impliedOrder, ambiguousExample: ambiguousExample, dates: dates,
+            otherTaskRows: otherTaskRows
         )
     }
 
@@ -218,6 +234,22 @@ nonisolated struct ValueImportFile: Sendable {
         "trend", "bmi", "fat", "goal", "target", "note", "notes", "comment", "comments", "water", "hydration",
         "bone", "muscle", "visceral", "id", "index", "average", "avg", "moving", "change", "diff", "delta",
     ]
+
+    /// "task_name" (the app's export), "Task", "Habit".
+    static func isTaskTitle(_ title: String) -> Bool {
+        let titleWords = words(title)
+        return titleWords == ["task", "name"] || titleWords == ["task"] || titleWords == ["habit"]
+    }
+
+    /// A task's name as a row gives it: without the apostrophe the export
+    /// puts before a name that looks like a formula, in any case.
+    static func taskKey(_ name: String) -> String {
+        var text = name.trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("'") {
+            text.removeFirst()
+        }
+        return text.lowercased()
+    }
 
     static func isDateTitle(_ title: String) -> Bool {
         words(title).contains { dateWords.contains($0) }

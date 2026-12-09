@@ -18,6 +18,8 @@ nonisolated struct ValueImportPreview: Hashable, Sendable {
     let columnTitle: String?
     let calendar: Calendar
     var locale: Locale = .autoupdatingCurrent
+    /// Rows for other tasks the file holds, left out.
+    var otherTaskRows = 0
 
     /// The most skipped rows listed one by one.
     static let listedSkips = 5
@@ -81,6 +83,9 @@ nonisolated struct ValueImportPreview: Hashable, Sendable {
     /// Notes under the summary, each a sentence or two, in the order shown.
     var notes: [String] {
         var lines: [String] = []
+        if otherTaskRows > 0 {
+            lines.append("The file holds other tasks too; only the rows for \(taskName) are read.")
+        }
         if let columnTitle {
             lines.append("Values from \u{201C}\(columnTitle)\u{201D}.")
         }

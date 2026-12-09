@@ -345,7 +345,8 @@ struct ValueImportSheet: View {
             latest: ValueStats.latest(in: values, onOrBefore: clock.today)?.value,
             fileUnit: file.unit(of: choices.valueColumn),
             columnTitle: column,
-            calendar: clock.calendar
+            calendar: clock.calendar,
+            otherTaskRows: file.otherTaskRows
         )
     }
 

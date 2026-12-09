@@ -483,6 +483,13 @@ struct ValueImportStoreTests {
         ])
     }
 
+    @Test func aFileOfManyTasksSaysOnlyThisOnesRowsAreRead() throws {
+        var shown = try preview("task_name,date,value\nWeight,2026-11-07,185.4\n")
+        #expect(!shown.notes.contains { $0.contains("other tasks") })
+        shown.otherTaskRows = 2
+        #expect(shown.notes.contains("The file holds other tasks too; only the rows for Weight are read."))
+    }
+
     @Test func whileTheDatesWaitOnlyTheRowsAreCounted() throws {
         let waiting = try preview("03/04/2026,185.4\n05/06/2026,185.1\n04/04/2026,185.0\n")
         #expect(waiting.readings.awaitingOrder == 2)

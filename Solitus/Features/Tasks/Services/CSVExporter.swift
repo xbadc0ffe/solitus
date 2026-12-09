@@ -11,14 +11,17 @@ nonisolated struct CSVRow: Hashable, Sendable {
     var count: Int
     /// The task's category's name, empty for none.
     var category = ""
+    /// A value task's value for the day (DESIGN.md 7.10), nil for none.
+    var value: Double?
 }
 
 /// CSV export (DESIGN.md section 10). One row per entry:
-/// `task_name, kind, period, goal_mode, target, date, count, category`.
-/// New columns go at the end, so a sheet built on the old columns still
-/// reads them in the same places.
+/// `task_name, kind, period, goal_mode, target, date, count, category,
+/// value`. New columns go at the end, so a sheet built on the old columns
+/// still reads them in the same places. A value task's export can be
+/// imported again (7.10): the import reads only that task's rows.
 nonisolated enum CSVExporter {
-    static let header = ["task_name", "kind", "period", "goal_mode", "target", "date", "count", "category"]
+    static let header = ["task_name", "kind", "period", "goal_mode", "target", "date", "count", "category", "value"]
 
     /// The whole file. Rows are ordered by date, then task name. Lines end
     /// with CRLF, as spreadsheets expect.
@@ -43,7 +46,18 @@ nonisolated enum CSVExporter {
             row.day.string,
             String(row.count),
             text(row.category),
+            number(row.value),
         ]
+    }
+
+    /// A value as a plain number: a point for the decimal mark whatever the
+    /// region, no grouping, as many places as it has (up to six), so it
+    /// reads back exactly. Empty for none.
+    static func number(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "" }
+        return value.formatted(
+            .number.locale(Locale(identifier: "en_US_POSIX")).grouping(.never).precision(.fractionLength(0...6))
+        )
     }
 
     /// Free text that starts with `=`, `+`, `-` or `@` would run as a
@@ -72,7 +86,8 @@ nonisolated enum CSVExporter {
                 target: history.rules.target,
                 day: day,
                 count: count,
-                category: category
+                category: category,
+                value: history.values[day]
             )
         }
     }
