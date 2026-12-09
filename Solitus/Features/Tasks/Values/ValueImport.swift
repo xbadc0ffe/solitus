@@ -21,12 +21,15 @@ nonisolated struct ValueImportFile: Sendable {
         case noDates
         /// Dates, but no column of numbers beside them.
         case noValues
+        /// Rows of several tasks, none of them this one.
+        case otherTasks(String)
 
         var message: String {
             switch self {
             case .empty: return "There is nothing to read."
             case .noDates: return "No column of dates was found. Each row needs a date and a value."
             case .noValues: return "No column of numbers was found beside the dates. Each row needs a date and a value."
+            case .otherTasks(let name): return "This file holds several tasks and none is named \(name). Keep only the rows to import, or remove the task column."
             }
         }
     }
@@ -115,6 +118,8 @@ nonisolated struct ValueImportFile: Sendable {
             if !mine.isEmpty {
                 otherTaskRows = rows.count - mine.count
                 rows = mine
+            } else if Set(rows.map { taskKey(cell($0, column)) }).count > 1 {
+                return .failure(.otherTasks(taskName))
             }
         }
         let width = max(rows.map(\.cells.count).max() ?? 0, header?.cells.count ?? 0)

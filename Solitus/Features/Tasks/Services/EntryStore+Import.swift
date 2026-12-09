@@ -24,6 +24,12 @@ nonisolated struct ValueImportReceipt: Hashable, Sendable, Identifiable {
     let changed: [ValueChange]
     /// The task's first day before the import moved it back.
     let previousCreatedAt: Date?
+    /// The first day the import set, so taking it back leaves a first day
+    /// that has been moved since (by an erase, say) alone.
+    var importedCreatedAt: Date? = nil
+    /// The value the import gave each record. A record whose value has been
+    /// corrected since is left as it is when the import is taken back.
+    var written: [UUID: Double] = [:]
 }
 
 extension EntryStore {
@@ -49,6 +55,7 @@ extension EntryStore {
         var added: [UUID] = []
         var converted: [UUID] = []
         var changed: [ValueImportReceipt.ValueChange] = []
+        var written: [UUID: Double] = [:]
         for reading in writes {
             let key = reading.day.string
             let dayRecords = (records[key] ?? []).sorted { $0.timestamp < $1.timestamp }
@@ -56,15 +63,18 @@ extension EntryStore {
                 if let newest = dayRecords.last {
                     changed.append(.init(record: newest.id, previous: newest.value))
                     newest.value = reading.value
+                    written[newest.id] = reading.value
                 } else {
                     let event = insertRecord(reading, at: unique(reading, appDay: appDay, taken: &taken), task: task)
                     converted.append(event.id)
+                    written[event.id] = reading.value
                 }
                 entry.value = reading.value
                 entry.updatedAt = clock.now
             } else {
                 let event = insertRecord(reading, at: unique(reading, appDay: appDay, taken: &taken), task: task)
                 added.append(event.id)
+                written[event.id] = reading.value
                 let entry = Entry(dayKey: key, count: 1, updatedAt: clock.now)
                 entry.value = reading.value
                 context.insert(entry)
@@ -87,7 +97,9 @@ extension EntryStore {
             added: added,
             converted: converted,
             changed: changed,
-            previousCreatedAt: previousCreatedAt
+            previousCreatedAt: previousCreatedAt,
+            importedCreatedAt: previousCreatedAt == nil ? nil : task.createdAt,
+            written: written
         )
     }
 
@@ -112,8 +124,14 @@ extension EntryStore {
         var touched: Set<String> = []
         var goneEvents: [LogEvent] = []
         var goneEntries: [Entry] = []
+        // A value corrected since the import is the person's own: its
+        // record stays. (A receipt without the written values takes all.)
+        func untouched(_ event: LogEvent) -> Bool {
+            guard let wrote = receipt.written[event.id] else { return receipt.written.isEmpty }
+            return event.value == wrote
+        }
         for id in receipt.added {
-            guard let event = events[id] else { continue }
+            guard let event = events[id], untouched(event) else { continue }
             touched.insert(event.dayKey)
             if let entry = entries[event.dayKey] {
                 entry.count -= event.amount
@@ -127,7 +145,7 @@ extension EntryStore {
             goneEvents.append(event)
         }
         for id in receipt.converted {
-            guard let event = events[id] else { continue }
+            guard let event = events[id], untouched(event) else { continue }
             touched.insert(event.dayKey)
             events[id] = nil
             goneEvents.append(event)
@@ -150,7 +168,7 @@ extension EntryStore {
             context.delete(entry)
         }
         for change in receipt.changed {
-            guard let event = events[change.record] else { continue }
+            guard let event = events[change.record], untouched(event) else { continue }
             touched.insert(event.dayKey)
             event.value = change.previous
         }
@@ -166,7 +184,8 @@ extension EntryStore {
                 entry.value = newest
             }
         }
-        if let previous = receipt.previousCreatedAt {
+        if let previous = receipt.previousCreatedAt,
+           receipt.importedCreatedAt == nil || task.createdAt == receipt.importedCreatedAt {
             let earliest = entries.keys.compactMap(DayKey.init(string:)).min()
             let previousDay = appDay.day(containing: previous)
             if let earliest, earliest < previousDay {
@@ -188,11 +207,14 @@ extension EntryStore {
         return event
     }
 
-    /// The reading's moment, or its day's end, moved on by a millisecond at
-    /// a time until no record of that day has it (5.5, rule 5).
+    /// The reading's moment, or its day's end, and never later than now: a
+    /// reading dated today is an ordinary log of today, so the logs that
+    /// follow it are stamped with their own times (`stamp(on:)`). Moved on
+    /// by a millisecond at a time until no record of that day has it
+    /// (5.5, rule 5).
     private func unique(_ reading: ImportedReading, appDay: AppDay, taken: inout [String: Set<Date>]) -> Date {
         let key = reading.day.string
-        var moment = reading.moment ?? appDay.end(of: reading.day)
+        var moment = min(reading.moment ?? appDay.end(of: reading.day), clock.now)
         while taken[key]?.contains(moment) == true {
             moment = moment.addingTimeInterval(EntryStore.stampStep)
         }

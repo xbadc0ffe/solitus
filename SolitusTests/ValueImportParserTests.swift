@@ -237,6 +237,10 @@ import Testing
         #expect(P.decimalMark(["1,850.5"], separator: ",") == .point)
         #expect(P.decimalMark(["1.850.000"], separator: ";") == .comma)
         #expect(P.decimalMark(["1,850,000"], separator: ",") == .point)
+        // No number says: semicolons mean a comma region, where points group.
+        #expect(P.decimalMark(["1.850", "12.300"], separator: ";") == .comma)
+        #expect(P.decimalMark(["1.850", "12.300"], separator: ",") == .point)
+        #expect(P.decimalMark(["185", "184"], separator: ";") == .comma)
         // Three digits after a lone mark could be either; the others decide.
         #expect(P.decimalMark(["1,850", "84,25"], separator: ";") == .comma)
         #expect(P.decimalMark(["1.850", "84.25"], separator: ",") == .point)

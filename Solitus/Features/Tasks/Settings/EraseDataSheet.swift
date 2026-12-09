@@ -159,6 +159,7 @@ struct EraseDataSheet: View {
             let erased = try DataEraser(context: context, clock: clock).erase(scope)
             // Rebuilds the pending reminders from what is left: none after
             // erasing everything.
+            router.lastImport = nil
             router.dataChanged()
             refreshCounts()
             withAnimation(.snappy(duration: 0.2)) { step = .done(scope, erased: erased) }

@@ -208,7 +208,7 @@ nonisolated enum ImportDateParser {
         let text = raw.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return nil }
 
-        if allowsSerial, let serial = Double(text), serial >= 1, serial < 100_000, text.allSatisfy({ $0.isNumber || $0 == "." }) {
+        if allowsSerial, let serial = Double(text), serial >= 25_569, serial < 100_000, text.allSatisfy({ $0.isNumber || $0 == "." }) {
             let days = Int(serial.rounded(.down))
             let base = DayKey(year: 1899, month: 12, day: 30)
             let day = base.adding(days)
@@ -299,6 +299,7 @@ nonisolated enum ImportDateParser {
         }
         guard (0..<24).contains(hour) else { return nil }
         let seconds = parts.count > 2 ? Double(parts[2]) ?? 0 : 0
+        guard seconds >= 0, seconds < 61 else { return nil }
         return (hour * 60 + minute, seconds, zone)
     }
 
@@ -466,7 +467,9 @@ nonisolated enum ImportNumberParser {
     /// says (the last is the decimal); a point that comes twice groups
     /// thousands, so the comma is decimal, and the other way round; a lone
     /// comma followed by other than three digits is a decimal comma.
-    /// Otherwise a point.
+    /// When no number says, a file split by semicolons is taken
+    /// to use a decimal comma (so its points group thousands), as
+    /// spreadsheets in comma regions write them. Otherwise a point.
     static func decimalMark(_ numbers: [String], separator: Character) -> Mark {
         var commaVotes = 0
         var pointVotes = 0
@@ -488,6 +491,9 @@ nonisolated enum ImportNumberParser {
                 let after = number.split(separator: ".", omittingEmptySubsequences: false).last?.count ?? 0
                 if after != 3 { pointVotes += 1 }
             }
+        }
+        if commaVotes == 0 && pointVotes == 0 {
+            return separator == ";" ? .comma : .point
         }
         return commaVotes > pointVotes ? .comma : .point
     }

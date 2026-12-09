@@ -199,6 +199,20 @@ private func pairs(_ read: ImportReadings) -> [String] {
         #expect(throws: ValueImportFile.Failure.empty) { try readFile("\n\n  \n") }
         #expect(throws: ValueImportFile.Failure.noDates) { try readFile("Weight\n185.4\n184.9\n") }
         #expect(throws: ValueImportFile.Failure.noValues) { try readFile("Date,Note\n2026-11-01,ran\n2026-11-02,rested\n") }
+        // Several tasks' rows and none of them this task's: not read as its own.
+        #expect(throws: ValueImportFile.Failure.otherTasks("Weight")) {
+            try readFile("task_name,date,value\nMass,2026-11-07,185.4\nBody fat,2026-11-07,21.5\n")
+        }
+    }
+
+    @Test func aRenamedTasksOwnExportIsStillRead() throws {
+        let file = try readFile("task_name,date,value\nMass,2026-11-07,185.4\nMass,2026-11-14,185.0\n")
+        #expect(pairs(readings(file)) == ["2026-11-07 185.4", "2026-11-14 185.0"])
+    }
+
+    @Test func aTimeWithImpossibleSecondsIsNotRead() throws {
+        let file = try readFile("Date,Weight\n2026-11-07 07:30:99999999999999999999,185.4\n2026-11-14 07:30:15,185.0\n")
+        #expect(readings(file).readings.contains { $0.day == nov(14) && $0.value == 185.0 })
     }
 
     @Test func theUnitFromTheHeadingOrTheCells() throws {
@@ -371,6 +385,49 @@ struct ValueImportStoreTests {
         #expect(task.dayCounts == [nov(20): 1])
         #expect(task.dayValues == [nov(20): 184.9])
         try expectConsistent(fixture)
+    }
+
+    @Test func aReadingDatedTodayIsStampedNoLaterThanNowSoLaterLogsKeepTheirTimes() throws {
+        let fixture = try StoreFixture()
+        let task = try valueTask(fixture)
+        let other = try fixture.makeTask(name: "Walk", period: .daily, created: nov(10))
+        let store = EntryStore(context: fixture.context, clock: importClock)
+        _ = try store.importValues(try plan("Date,Weight\n2026-11-20,185.1\n", for: task), into: task)
+        #expect(task.logs.allSatisfy { $0.timestamp <= importClock.now })
+
+        // A log of another task later today is stamped with its own time.
+        let later = FixedClock(year: 2026, month: 11, day: 20, hour: 18, minute: 5)
+        try EntryStore(context: fixture.context, clock: later).logOne(for: other)
+        #expect(other.logs.map(\.timestamp) == [later.now])
+        try expectConsistent(fixture)
+    }
+
+    @Test func undoLeavesAValueCorrectedSinceTheImport() throws {
+        let fixture = try StoreFixture()
+        let task = try valueTask(fixture)
+        let store = EntryStore(context: fixture.context, clock: importClock)
+        let receipt = try store.importValues(try plan("Date,Weight\n2026-11-14,185.4\n2026-11-15,185.0\n", for: task), into: task)
+        try store.setNewestValueWithoutSaving(184.2, for: task, on: nov(15))
+        store.refreshValue(for: task, on: nov(15))
+        try store.save()
+
+        try store.undoImport(receipt)
+        #expect(task.dayCounts == [nov(15): 1])
+        #expect(task.dayValues == [nov(15): 184.2])
+        try expectConsistent(fixture)
+    }
+
+    @Test func undoLeavesAFirstDayMovedSinceTheImport() throws {
+        let fixture = try StoreFixture()
+        let task = try valueTask(fixture, created: nov(10))
+        let store = EntryStore(context: fixture.context, clock: importClock)
+        let receipt = try store.importValues(try plan("Date,Weight\n2024-11-02,192.0\n", for: task), into: task)
+        // As Erase history does: the first day becomes now.
+        task.createdAt = importClock.now
+        try fixture.context.save()
+
+        try store.undoImport(receipt)
+        #expect(task.createdAt == importClock.now)
     }
 
     @Test func twoTasksImportingTheSameDaysNeverShareAMoment() throws {

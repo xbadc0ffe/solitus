@@ -223,7 +223,7 @@ struct ValueGraph: View {
         ))
         .frame(height: height)
         .animation(.easeInOut(duration: 0.25), value: shownAxis)
-        .task(id: [firstInView.ordinal, lastInView.ordinal, showsTrend ? 1 : 0, range.hashValue]) {
+        .task(id: [firstInView.ordinal, lastInView.ordinal, showsTrend ? 1 : 0, range.hashValue, fitted.hashValue]) {
             // Refit once the view has stopped moving.
             try? await Task.sleep(for: ValueGraph.refitDelay)
             guard !Task.isCancelled else { return }
