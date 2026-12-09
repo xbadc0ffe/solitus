@@ -136,6 +136,9 @@ struct TrackView: View {
             .task {
                 if DebugLaunch.openFirstTask, path.isEmpty, let first = orderedItems(settings: settingsQuery.first).first {
                     path.append(first.task)
+                } else if let name = DebugLaunch.openTask, path.isEmpty,
+                          let named = orderedItems(settings: settingsQuery.first).first(where: { $0.task.name == name }) {
+                    path.append(named.task)
                 }
             }
             .navigationDestination(for: TaskItem.self) { task in

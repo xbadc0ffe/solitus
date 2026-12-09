@@ -5,7 +5,8 @@ import SwiftUI
 /// tiles. Tapping the title switches between the two.
 ///
 /// Used on Task details with one task's heat and on Trends with all-tasks
-/// heat (DESIGN.md 6.8).
+/// heat (DESIGN.md 6.8). On Task details a day up to today is a button that
+/// opens the day editor (`onSelectDay`).
 struct HeatCalendar: View {
     enum Mode { case month, year }
 
@@ -13,6 +14,9 @@ struct HeatCalendar: View {
     let today: DayKey
     /// 1 (Sunday) to 7.
     let weekStart: Int
+    /// A day up to today was tapped in the month view. Nil: days are not
+    /// buttons.
+    let onSelectDay: ((DayKey) -> Void)?
 
     @Environment(\.slTheme) private var theme
 
@@ -20,10 +24,17 @@ struct HeatCalendar: View {
     @State private var year: Int
     @State private var month: Int
 
-    init(heat: [DayKey: HeatValue], today: DayKey, weekStart: Int, initialMode: Mode = .month) {
+    init(
+        heat: [DayKey: HeatValue],
+        today: DayKey,
+        weekStart: Int,
+        initialMode: Mode = .month,
+        onSelectDay: ((DayKey) -> Void)? = nil
+    ) {
         self.heat = heat
         self.today = today
         self.weekStart = min(max(weekStart, 1), 7)
+        self.onSelectDay = onSelectDay
         _mode = State(initialValue: initialMode)
         _year = State(initialValue: today.year)
         _month = State(initialValue: today.month)
@@ -163,21 +174,35 @@ struct HeatCalendar: View {
                     Color.clear.aspectRatio(1, contentMode: .fit)
                 }
                 ForEach(1...length, id: \.self) { number in
-                    let day = first.adding(number - 1)
-                    let step = heat[day]?.step ?? 0
-                    SLHeatCell(
-                        day: number,
-                        state: day > today ? .future : .heat(step: step),
-                        isToday: day == today
-                    )
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(
-                        day > today
-                            ? "\(HeatCalendar.monthName(month)) \(number), not yet"
-                            : "\(HeatCalendar.monthName(month)) \(number), level \(step) of \(HeatCalculator.maxStep)"
-                    )
+                    dayCell(first.adding(number - 1), number: number)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func dayCell(_ day: DayKey, number: Int) -> some View {
+        let step = heat[day]?.step ?? 0
+        let cell = SLHeatCell(
+            day: number,
+            state: day > today ? .future : .heat(step: step),
+            isToday: day == today
+        )
+        let label = day > today
+            ? "\(HeatCalendar.monthName(month)) \(number), not yet"
+            : "\(HeatCalendar.monthName(month)) \(number), level \(step) of \(HeatCalculator.maxStep)"
+        if let onSelectDay, day <= today {
+            Button { onSelectDay(day) } label: { cell }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityHint("Edits this day")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("day-" + day.string)
+        } else {
+            cell
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
         }
     }
 

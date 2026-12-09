@@ -278,8 +278,9 @@ Records are written from 26.0.6 (the model came in 26.0.4; nothing wrote it befo
 4. **Undo on a day from before records.** Records are always newer than a day's untimed count, so undo takes records first. Undo last on Task details, on a day with no records left, takes one off the untimed count. Shake to undo never does: a count with no record has no time, so it cannot be known to be the last action (8.3).
 5. **Order.** Within a day, records' timestamps strictly increase in the order the actions were made. If the clock reads the same as or earlier than the day's newest record (a frozen test clock, or the device's clock set back), the new record is stamped 1 ms after it (`EntryStore.stampStep`). So "the newest record" is always the last action.
 6. **Value.** The entry's value is the value of the day's newest record that has one, and nil if none has.
+7. **Corrections** (the day editor, 7.3; `EntryStore.setCount`). A correction sets what a day holds, in one save. Raising writes **one record of the difference**, stamped with the real moment of the correction (as in 5), with no value. For a past day that moment is after the day ended, and that is how the record is told apart: a record stamped at or after its day's end is shown as **added later**, with no time of its own (`LogRecord.isAddedLater`). Nothing new is stored. For today the record is an ordinary log, which Undo last and a shake take back whole, as one log. Lowering takes back the **newest records first** (a record that holds more than is taken keeps the rest), then the untimed count, as in 4; zero deletes the entry and all the day's records. So rules 1 to 6 hold after any correction. The rules on which days can be corrected are in 6.10.
 
-The untimed count is changed directly only by Undo last (as in 4), the sample tasks and the debug launch arguments (`EntryStore.add`), which never take a count below its records.
+The untimed count is changed directly only by Undo last (as in 4), a correction that lowers a day past its records (7), the sample tasks and the debug launch arguments (`EntryStore.add`), which never take a count below its records.
 
 ### 5.6 `TaskCategory` (v2)
 
@@ -434,6 +435,16 @@ Times are measured from the day start (6.1), so a preferred time between midnigh
 
 Ties fall back to `sortOrder`. The order is recomputed when an entry changes, when the app comes to the foreground, and on a one-minute timer while Track is visible. How the cards get to a new order is in 7.2.
 
+### 6.10 Correcting a day
+
+The day editor (7.3) sets a day's count. How it is recorded is 5.5, rule 7. Which days, and how far (`EntryStore.setCount`, with the limits in `DayEditPlan` so the editor shows the same; `DayEditTests` and `DayEditDraftTests`):
+
+- **Today and any day before it.** A day to come is refused ("This day has not come yet"); the calendar does not offer it. Days are the app's days (6.1): at 1:30 AM with a 4 AM day start, today is still yesterday's date.
+- **Before the first day.** Days before the task's first day (`createdAt`) are skipped everywhere (6.3 to 6.8). Raising such a day makes it the first day: `createdAt` moves to that day's start, in the same save, so the log counts, and the days between count as days with nothing logged (a Do task's are missed). The editor says so before saving. Lowering never moves it. This is the honest reading of a correction to a day before the task existed: the task was being done then.
+- **"Exactly N".** A day cannot take its period past N: the editor's stepper stops at what the period's other days leave room for (a weekly "exactly 4" with 3 elsewhere in the week allows 1), and says why. This follows 12.6's default, that holding past N is ignored. A day already over N (from an earlier, higher target) keeps its count and can only be lowered.
+- **Other goals** stop at 99 in the editor (`DayEditPlan.maxCount`, a v1 proposal), or at what the day already holds if that is more.
+- **Everything follows.** Averages, streaks, heat, the graph, Track's order and the reminders are all worked out from the entries, so a correction changes them at once; the editor reports the change (`AppRouter.dataChanged`) as any log does, which rebuilds the reminders and ends shake to undo's Redo (8.3).
+
 ## 7. Screens
 
 Mockups are in `design/mockups/` (reference only; see that folder's README). Sizes below are in points on a 390-point-wide phone.
@@ -519,10 +530,12 @@ Pushed from a card. Top to bottom:
 5. **Streak**: three cards in a row, number over label: **Current**, **Average**, **Best**. Numbers only. If `streakEmphasis` is off, this row moves to the bottom of the screen.
 6. **Heat calendar**:
    - A title bar with previous and next arrows. Tapping the title switches between the two views.
-   - **Month view**: weekday initials (starting on `weekStart`), then a grid of square, numbered day cells. Each cell's colour is its heat step, and hotter cells glow. Today has a white outline. Future days are empty outlines. There is no legend.
+   - **Month view**: weekday initials (starting on `weekStart`), then a grid of square, numbered day cells. Each cell's colour is its heat step, and hotter cells glow. Today has a white outline. Future days are empty outlines. There is no legend. Tapping a day up to today opens the **day editor** (below); days to come are not buttons. (Trends' calendar, of all tasks, has no editor.)
    - **Year view**: twelve month tiles in a 4-by-3 grid. Each tile has the month's short name and, below it, a soft bloom of heat laid out where that month's days fall on a seven-column grid. There are no day cells and no numbers; the aim is a feel for each month's trend. The current month is outlined. Tapping a month opens it in month view.
 
 There is no line graph on this screen.
+
+**Day editor** (26.0.6). An `SLSheet` for one day of one task, opened from a day of the heat calendar (and the log, when it comes). Cancel on the left, Save on the right (enabled once the count has changed). Top to bottom: the task's name over the date ("Wednesday, November 18"); **Logged that day** (or **Logged today**), the count with a stepper and a **Set to 0** button; the status of the day's period before and after the change ("Missed → Done", or for a week "3/4 → Done"; a daily task with no limit has only the count); **Logs**, the day's records oldest first with their times ("8:02 AM", "+2"), "Added later" for a correction, "No time" for a count from before records were kept, and what saving will do to each (taken back, lowered, or a new "+1 when saved"); then notes, when they apply: how a raise is recorded, that lowering takes the newest logs first, why an "exactly" day stops where it does, and what a day before the first day does (6.10). The wording is `DayEditDraft` and `DayWording`, both plain values with unit tests. The rules are 5.5 (rule 7) and 6.10.
 
 ### 7.4 Add / Edit task
 
@@ -639,7 +652,7 @@ This behaviour is the `sweep` fill effect. It must sit behind `SLFillEffect` so 
 
 ### 8.3 Undo and direct entry
 
-Decided in 26.0.6 (12.4). There are two ways to take a log back. Entering a number larger than one in one go is still not designed (12.4).
+Decided in 26.0.6 (12.4). There are two ways to take a log back. Entering a number larger than one in one go from a card is still not designed (12.4); the day editor on Task details (7.3) sets any day's count, today's too, and a raise there is one log, which Undo last and a shake take back whole.
 
 **Undo last** on Task details (7.3) takes back that task's newest log of today.
 
@@ -834,9 +847,9 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 1. **Heat for Avoid tasks.** Should heat mean occurrences (hot is bad), or staying clear (hot is good)? Should it use a different colour? Default: occurrences, same ramp.
 2. **Best and worst groups with few tasks.** Accept identical lines, or cap each group at half the task count? Default: accept.
 3. **Filters on Track.** Decided in 26.0.6 (7.2): a filter button at the top right of Track; a tap steps through All, the periods, the categories, Incomplete, Complete and High priority; a double tap goes to High priority; a hold opens a page that combines them. Expiring, neglected and custom saved filters are not built (13).
-4. **Direct entry.** How to enter a number larger than one at once. Default: no direct entry. Where undo lives was decided in 26.0.6: Undo last on Task details, and shake to undo on every screen (8.3).
+4. **Direct entry.** How to enter a number larger than one at once. Default: no direct entry. Where undo lives was decided in 26.0.6: Undo last on Task details, and shake to undo on every screen (8.3). Also in 26.0.6, at the owner's request, the day editor on Task details (7.3, 6.10) sets the count of today or any earlier day; entering a number when logging from a card is still open.
 5. **Light theme.** Not designed. Default: dark only.
-6. **Holding past an "exactly" target.** Ignore, warn, or allow and mark as over? Default: ignore with a soft haptic.
+6. **Holding past an "exactly" target.** Ignore, warn, or allow and mark as over? Default: ignore with a soft haptic. The day editor (6.10) follows the default: it cannot take a period past N.
 7. **Tap versus double tap.** If the single-tap delay is annoying, alternatives are a visible details affordance or swapping the gestures. Track's filter button (26.0.6, 7.2) has no delay: each tap acts at once and a quick second tap takes it back. Cards still wait.
 8. **Reminder time for weekly and monthly tasks.** Decided in 26.0.4: one time per task, `reminderMinutes`, chosen in the form under Remind me; 9:00 AM until it is changed. See 5.1, 7.4 and 10.
 9. **Per-task colours.** Decided in 26.0.4 with the owner: a task's colour tints its card (surface, fill, faint icon); precedence is the task's own colour, then its category's, then the glass tint. Eight presets and None (9.1). See 7.2 and 7.4.
@@ -877,6 +890,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - No-limit tasks show totals for the last 30 and 90 days in place of the averages.
 - A task with no streak (no-limit Avoid) shows dashes in the streak row.
 - The heat calendar cannot move past the current month or year. On a wide screen its grid is at most 440 points wide.
+- (26.0.6) A day of the month view up to today opens the day editor (7.3); its cells are buttons named "day-yyyy-MM-dd" for the UI tests. The editor is `DayEditSheet`, routed as `SheetRoute.editDay(task, day)`, so it is drawn by the root view over the page and the page keeps its place.
 
 **Add / Edit**
 

@@ -75,8 +75,11 @@ struct TaskDetailView: View {
                 heat: calc.heat.heat(for: history, today: now.today),
                 today: now.today,
                 weekStart: weekStart,
-                initialMode: DebugLaunch.heatYearView ? .year : .month
+                initialMode: DebugLaunch.heatYearView ? .year : .month,
+                onSelectDay: { router.sheet = .editDay(task, $0) }
             )
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("detail-calendar")
 
             if !emphasis {
                 // With streaks de-emphasised the row moves to the bottom.

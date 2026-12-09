@@ -68,6 +68,8 @@ struct RootView: View {
                 TaskEditSheet(task: nil, appDay: clock.appDay)
             case .editTask(let task):
                 TaskEditSheet(task: task, appDay: clock.appDay)
+            case .editDay(let task, let day):
+                DayEditSheet(task: task, day: day, clock: clock, weekStart: settings?.weekStart ?? 1)
             case .trendGraph:
                 TrendSheet()
             case .eraseData:
@@ -148,6 +150,13 @@ struct RootView: View {
                 let named = DebugLaunch.editTask.flatMap { name in tasks.first { $0.name == name } }
                 if let task = named ?? tasks.first {
                     router.sheet = .editTask(task)
+                }
+            case "day":
+                let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+                let named = DebugLaunch.editTask.flatMap { name in tasks.first { $0.name == name } }
+                if let task = named ?? tasks.first {
+                    let today = RootView.clock(for: settings).today
+                    router.sheet = .editDay(task, DebugLaunch.editDay(DebugLaunch.editDay, today: today))
                 }
             case "trend": router.sheet = .trendGraph
             case "erase": router.sheet = .eraseData

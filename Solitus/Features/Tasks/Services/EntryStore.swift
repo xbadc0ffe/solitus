@@ -180,6 +180,51 @@ struct EntryStore {
         return true
     }
 
+    /// The day editor (DESIGN.md 5.5, rule 7, and 7.3): sets what a day
+    /// holds, today or any earlier day.
+    ///
+    /// - Raising writes one record of the difference, stamped now (or just
+    ///   after the day's newest record), with no value. For a past day that
+    ///   moment is after the day has ended, which is how it reads as "added
+    ///   later" (`LogRecord.isAddedLater`); for today it is an ordinary log,
+    ///   which Undo last and shake to undo take back whole.
+    /// - Lowering takes back the newest records first, as Undo last does,
+    ///   then the untimed count (`DayEditPlan.lowering`).
+    /// - Raising a day before the task's first day makes that day its first
+    ///   day (`createdAt` becomes the day's start), in the same save, so the
+    ///   log counts; the days between count as days with nothing logged.
+    /// - A future day is refused, and so is raising an "exactly N" task's
+    ///   day past what its period leaves room for (12.6).
+    // OPEN: 12.4 entering a number when logging from a card is not
+    // designed; this is Task details' correction of a day, which the owner
+    // asked for (DESIGN.md 6.10).
+    @discardableResult
+    func setCount(_ requested: Int, for task: TaskItem, on day: DayKey) throws -> DayEditOutcome {
+        guard day <= clock.today else { return .refused(.future) }
+        let wanted = max(requested, 0)
+        let current = count(for: task, on: day)
+        guard wanted != current else { return .unchanged }
+
+        guard wanted > current else {
+            try take(current - wanted, from: task, on: day)
+            return .saved(movedFirstDay: false)
+        }
+        let rules = task.rules(in: clock.appDay)
+        let others = periods.count(containing: day, period: task.period, counts: task.dayCounts) - current
+        // OPEN: 12.6 as a hold past an "exactly" target is ignored, the
+        // editor cannot take the period past N either.
+        if rules.kind == .do && rules.goalMode == .exactly
+            && wanted > DayEditPlan.maxCount(rules: rules, current: current, others: others) {
+            return .refused(.aboveExactTarget)
+        }
+        let movesFirstDay = day < rules.createdDay
+        if movesFirstDay {
+            task.createdAt = clock.appDay.start(of: day)
+        }
+        try record(amount: wanted - current, value: nil, for: task, on: day, at: stamp(on: day), id: nil)
+        return .saved(movedFirstDay: movesFirstDay)
+    }
+
     /// Changes a day's untimed count by `delta`: logs with no record behind
     /// them. Only history from before records were kept is like that, so
     /// this is for undoing it, the sample tasks, the debug launch arguments
@@ -262,6 +307,37 @@ struct EntryStore {
         }
         task.logs.removeAll { $0.id == event.id }
         context.delete(event)
+        refreshValue(for: task, on: day)
+        try save()
+    }
+
+    /// Takes `amount` off a day, newest records first, then the untimed
+    /// count, in one save. The entry goes when its count reaches zero.
+    private func take(_ amount: Int, from task: TaskItem, on day: DayKey) throws {
+        guard amount > 0, let existing = entry(for: task, on: day) else { return }
+        let dayRecords = records(for: task, on: day)
+        let plan = DayEditPlan.lowering(
+            records: dayRecords.map { (id: $0.id, amount: $0.amount) },
+            untimed: untimedCount(for: task, on: day),
+            by: amount
+        )
+        for event in dayRecords {
+            guard let kept = plan.kept[event.id] else { continue }
+            if kept > 0 {
+                event.amount = kept
+            } else {
+                task.logs.removeAll { $0.id == event.id }
+                context.delete(event)
+            }
+        }
+        let updated = existing.count - min(amount, existing.count)
+        if updated <= 0 {
+            task.entries.removeAll { $0.id == existing.id }
+            context.delete(existing)
+        } else {
+            existing.count = updated
+            existing.updatedAt = clock.now
+        }
         refreshValue(for: task, on: day)
         try save()
     }

@@ -1,0 +1,148 @@
+import XCTest
+
+/// Task details' history (DESIGN.md 7.3): the day editor opened from the
+/// heat calendar.
+///
+/// The clock is frozen at Friday 2026-11-20, 11:17, so the sample history
+/// falls on known days: Walk has nothing on the 19th, Medication 3 on the
+/// 18th.
+final class TaskHistoryUITests: SolitusUITestCase {
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-fixedNow", "2026-11-20T11:17"]
+    }
+
+    /// Launches on the named task's details.
+    private func open(_ task: String, _ extra: [String] = []) {
+        app.launchArguments += ["-openTask", task] + extra
+        app.launch()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10), "\(task)'s details did not open")
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func fillCard(_ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label + ":")).firstMatch
+    }
+
+    /// Scrolls the page until the element stands clear of the tab bar.
+    private func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 5), "\(element) is not on the page", file: file, line: line)
+        let window = app.windows.firstMatch.frame
+        for _ in 0..<12 {
+            let frame = element.frame
+            if element.isHittable && frame.minY > window.minY + 100 && frame.maxY < window.maxY * 0.78 {
+                return
+            }
+            if frame.maxY >= window.maxY * 0.78 {
+                app.swipeUp(velocity: .slow)
+            } else {
+                app.swipeDown(velocity: .slow)
+            }
+        }
+        XCTFail("could not bring \(element) into view", file: file, line: line)
+    }
+
+    private func waitForChange(_ element: XCUIElement, from old: String, timeout: TimeInterval = 5) -> Bool {
+        let predicate = NSPredicate(format: "label != %@", old)
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout) == .completed
+    }
+
+    /// Opens the day editor from the calendar.
+    private func editDay(_ date: String) -> XCUIElement {
+        let cell = element("day-" + date)
+        reveal(cell)
+        cell.tap()
+        let title = element("day-editor-date")
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "the day editor did not open")
+        return cell
+    }
+
+    // MARK: The day editor
+
+    /// Logging an empty past day from the calendar: the day, the 30-day
+    /// average and the editor's status all follow.
+    func testRaisingAPastDayFromTheCalendar() {
+        open("Walk")
+        let average = fillCard("Last 30 days")
+        XCTAssertTrue(average.waitForExistence(timeout: 5))
+        let averageBefore = average.label
+
+        let cell = editDay("2026-11-19")
+        let cellBefore = cell.label
+        XCTAssertTrue(element("day-editor-date").label.contains("November 19"), element("day-editor-date").label)
+        let status = element("day-status")
+        XCTAssertTrue(status.label.contains("Missed"), status.label)
+
+        app.buttons["More"].tap()
+        XCTAssertTrue(waitForLabel(status, containing: "becomes Done"), status.label)
+        app.buttons["Save"].tap()
+
+        XCTAssertTrue(element("day-editor-date").waitForNonExistence(timeout: 5), "Save did not close the editor")
+        XCTAssertTrue(waitForChange(cell, from: cellBefore), "the calendar did not change: " + cell.label)
+        XCTAssertTrue(waitForChange(average, from: averageBefore), "the 30-day card did not change: " + average.label)
+    }
+
+    /// Setting a logged day to zero.
+    func testSettingALoggedDayToZero() {
+        open("Medication")
+        let average = fillCard("Last 30 days")
+        XCTAssertTrue(average.waitForExistence(timeout: 5))
+        let averageBefore = average.label
+
+        let cell = editDay("2026-11-18")
+        let cellBefore = cell.label
+        let status = element("day-status")
+        XCTAssertTrue(status.label.contains("Done"), status.label)
+
+        element("day-clear").tap()
+        XCTAssertTrue(waitForLabel(status, containing: "becomes Missed"), status.label)
+        app.buttons["Save"].tap()
+
+        XCTAssertTrue(element("day-editor-date").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(waitForChange(cell, from: cellBefore), "the calendar did not change: " + cell.label)
+        XCTAssertTrue(waitForChange(average, from: averageBefore), "the 30-day card did not change: " + average.label)
+
+        // Opened again, the day holds nothing.
+        _ = editDay("2026-11-18")
+        XCTAssertTrue(waitForLabel(status, containing: "Missed"), status.label)
+        XCTAssertFalse(element("day-clear").exists, "a day of 0 still offers Set to 0")
+    }
+
+    /// Cancel leaves the day as it was.
+    func testCancelChangesNothing() {
+        open("Walk")
+        let cell = editDay("2026-11-19")
+        let cellBefore = cell.label
+        app.buttons["More"].tap()
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(element("day-editor-date").waitForNonExistence(timeout: 5))
+        XCTAssertEqual(cell.label, cellBefore)
+    }
+
+    /// Today's count raised in the editor is a log like a hold's: a shake
+    /// takes it back.
+    func testAShakeTakesBackTodaysEdit() {
+        open("Walk")
+        _ = editDay("2026-11-20")
+        app.buttons["More"].tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(element("day-editor-date").waitForNonExistence(timeout: 5))
+        let walk = card("Walk")
+        XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
+
+        shake()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Walk"), undoBanner.label)
+        XCTAssertTrue(waitForLabel(walk, containing: "0/1"), walk.label)
+    }
+
+    /// Days to come are not buttons.
+    func testADayToComeCannotBeOpened() {
+        open("Walk")
+        let tomorrow = element("day-2026-11-21")
+        XCTAssertFalse(tomorrow.exists, "a day to come can be opened")
+    }
+}

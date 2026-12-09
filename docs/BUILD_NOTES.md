@@ -97,6 +97,8 @@ Launch arguments for looking at a screen without tapping (debug builds only; see
 ```
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -startTab trends
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openFirstTask -heatYearView
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openTask Walk
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openTask Medication -openSheet day -editTask Medication -editDay -3
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet add
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Medication -editSlot 1
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask "Budget review" -editSlot 0 -slotRule weekday=5,ordinal=-1
@@ -165,9 +167,9 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 |---|---|
 | 12.1 Heat for Avoid tasks | `HeatCalculator.amount` |
 | 12.2 Groups with few tasks | `TrendAggregator.groups` |
-| 12.4 Direct entry (undo is decided, DESIGN.md 8.3) | `EntryStore.undoOne` |
+| 12.4 Direct entry (undo is decided, DESIGN.md 8.3; the day editor, 6.10) | `EntryStore.undoOne`, `EntryStore.setCount` |
 | 12.5 Light theme | `AppSettings`, `SLTheme`, `RootView`, `SettingsView` |
-| 12.6 Holding past an "exactly" target | `EntryStore.logOne` |
+| 12.6 Holding past an "exactly" target | `EntryStore.logOne`, `EntryStore.setCount`, `DayEditPlan.maxCount` |
 | 12.7 Tap versus double tap | `TaskCard` |
 | 12.11 Empty and first-run states | `SLEmptyState` |
 | 12.12 iPad layout | `TrackView` |

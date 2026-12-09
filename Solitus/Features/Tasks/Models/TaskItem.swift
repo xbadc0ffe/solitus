@@ -153,6 +153,26 @@ final class TaskItem {
         TaskHistory(id: id, name: name, rules: rules(in: appDay), counts: dayCounts)
     }
 
+    /// Every record (DESIGN.md 5.5) as plain values, per day, oldest first
+    /// within a day. Records with an unreadable key are skipped.
+    func recordsByDay(in appDay: AppDay) -> [DayKey: [LogRecord]] {
+        var byDay: [DayKey: [LogRecord]] = [:]
+        for event in logs {
+            guard let day = DayKey(string: event.dayKey) else { continue }
+            byDay[day, default: []].append(LogRecord(
+                id: event.id,
+                timestamp: event.timestamp,
+                amount: event.amount,
+                value: event.value,
+                isAddedLater: LogRecord.isAddedLater(event.timestamp, day: day, appDay: appDay)
+            ))
+        }
+        for day in byDay.keys {
+            byDay[day]?.sort { $0.timestamp < $1.timestamp }
+        }
+        return byDay
+    }
+
     /// The preferred slots as values, in index order.
     var slotRules: [SlotRule] {
         slots

@@ -7,9 +7,12 @@ import SwiftData
 ///
 ///     -startTab trends          open on a tab (track, trends, tasks, settings)
 ///     -openFirstTask            push the first Track card's details
+///     -openTask Walk            push that task's details
 ///     -heatYearView             heat calendars start in the year view
-///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter)
-///     -editTask Medication      the task `-openSheet edit` opens (default: the first)
+///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day)
+///     -editTask Medication      the task `-openSheet edit` or `day` opens (default: the first)
+///     -editDay -2               the day `-openSheet day` opens: days back from today, or a
+///                               date (yyyy-MM-dd); default today
 ///     -editSlot 1               the edit sheet opens with that repetition's picker; an empty
 ///                               one takes its default first
 ///     -slotRule weekday=5,ordinal=-1   what the `-editSlot` repetition is set to first
@@ -50,9 +53,11 @@ enum DebugLaunch {
 
     static let startTab: AppSection? = value(after: "-startTab").flatMap { AppSection(rawValue: $0) }
     static let openFirstTask = arguments.contains("-openFirstTask")
+    static let openTask: String? = value(after: "-openTask")
     static let heatYearView = arguments.contains("-heatYearView")
     static let openSheet: String? = value(after: "-openSheet")
     static let editTask: String? = value(after: "-editTask")
+    static let editDay: String? = value(after: "-editDay")
     static let editSlot: Int? = value(after: "-editSlot").flatMap { Int($0) }
     static let slotRule: String? = value(after: "-slotRule")
     static let editPicker: String? = value(after: "-editPicker")
@@ -70,9 +75,11 @@ enum DebugLaunch {
     #else
     static let startTab: AppSection? = nil
     static let openFirstTask = false
+    static let openTask: String? = nil
     static let heatYearView = false
     static let openSheet: String? = nil
     static let editTask: String? = nil
+    static let editDay: String? = nil
     static let editSlot: Int? = nil
     static let slotRule: String? = nil
     static let editPicker: String? = nil
@@ -202,6 +209,16 @@ enum DebugLaunch {
         let system = SystemClock(dayStart: dayStart)
         guard let fixedNow else { return system }
         return FixedClock(now: fixedNow, calendar: system.calendar, dayStart: dayStart)
+    }
+
+    /// The day `-openSheet day` opens: `-editDay` as days back from today
+    /// ("-2", "0") or a date ("2026-11-18"); today without it.
+    nonisolated static func editDay(_ text: String?, today: DayKey) -> DayKey {
+        guard let text else { return today }
+        if let back = Int(text) {
+            return today.adding(-abs(back))
+        }
+        return DayKey(string: text) ?? today
     }
 
     /// Reads `yyyy-MM-ddTHH:mm` as that date and time on the clock of

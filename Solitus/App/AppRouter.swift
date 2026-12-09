@@ -5,6 +5,8 @@ import Observation
 enum SheetRoute: Identifiable {
     case addTask
     case editTask(TaskItem)
+    /// The day editor (DESIGN.md 7.3): one day of one task.
+    case editDay(TaskItem, DayKey)
     case trendGraph
     case eraseData
     case categories
@@ -15,6 +17,7 @@ enum SheetRoute: Identifiable {
         switch self {
         case .addTask: return "add"
         case .editTask(let task): return "edit-" + task.id.uuidString
+        case .editDay(let task, let day): return "day-" + task.id.uuidString + "-" + day.string
         case .trendGraph: return "trend"
         case .eraseData: return "erase"
         case .categories: return "categories"
