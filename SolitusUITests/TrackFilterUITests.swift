@@ -1,0 +1,186 @@
+import XCTest
+
+/// Track's filter (DESIGN.md 7.2): the button's tap cycle, double tap and
+/// hold, the filter page, the empty Track's way back, and a card that stops
+/// matching. The clock is frozen at 11:17 on Friday Nov 20, so the sample
+/// tasks read as in the mockups: Medication 1/3 (priority), Gym 2/4 this
+/// week, Walk and Read 0/1, Journal 1 (no limit), Stretch, Water and Budget
+/// review done, Drinks 2 and Tobacco clear (Avoid).
+final class TrackFilterUITests: SolitusUITestCase {
+    private static let allTasks = ["Medication", "Drinks", "Gym", "Walk", "Read", "Journal", "Tobacco", "Budget review", "Stretch", "Water"]
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-fixedNow", "2026-11-20T11:17"]
+        app.launch()
+    }
+
+    private var filterButton: XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "track-filter").firstMatch
+    }
+
+    private var strip: XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "track-filter-strip").firstMatch
+    }
+
+    private enum XTCWait {
+        static func until(_ predicate: NSPredicate, timeout: TimeInterval) -> Bool {
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout) == .completed
+        }
+    }
+
+    private func waitForFilter(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let predicate = NSPredicate(format: "value == %@", name)
+        let found = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: filterButton)], timeout: 5) == .completed
+        XCTAssertTrue(found, "the filter reads \(String(describing: filterButton.value)), not \(name)", file: file, line: line)
+    }
+
+    /// Exactly these cards are on Track, once the change has settled.
+    private func expectCards(_ names: [String], file: StaticString = #filePath, line: UInt = #line) {
+        let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card-'"))
+        let settled = NSPredicate { _, _ in
+            cards.count == names.count && names.allSatisfy { self.card($0).exists }
+        }
+        let result = XTCWait.until(settled, timeout: 5)
+        XCTAssertTrue(result, "shown: \(cards.allElementsBoundByIndex.map(\.identifier)), expected \(names)", file: file, line: line)
+    }
+
+    /// A choice on the filter page. Track, behind the page, has cards and a
+    /// strip that may carry the same words.
+    private func sheetButton(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH 'card-')", title)).element(boundBy: 0)
+    }
+
+    /// More than a double tap's interval, so the next tap is a single one.
+    private func pause() {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+    }
+
+    func testTappingStepsThroughEveryFilterAndBackToAll() {
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 10))
+        XCTAssertEqual(filterButton.label, "Filter")
+        XCTAssertEqual(filterButton.value as? String, "All")
+        XCTAssertFalse(strip.exists, "the strip shows with no filter on")
+        // The date and the time stay beside the button.
+        XCTAssertTrue(app.staticTexts["track-date"].exists)
+        XCTAssertTrue(app.staticTexts["track-time"].exists)
+
+        let steps: [(String, [String], String)] = [
+            ("Daily", ["Medication", "Drinks", "Walk", "Read", "Journal", "Tobacco", "Stretch", "Water"], "8 of 10"),
+            ("Weekly", ["Gym"], "1 of 10"),
+            ("Monthly", ["Budget review"], "1 of 10"),
+            ("Health", ["Medication", "Gym", "Walk", "Stretch"], "4 of 10"),
+            ("Mind", ["Journal"], "1 of 10"),
+            ("Money", ["Budget review"], "1 of 10"),
+            ("Cut back", ["Drinks", "Tobacco"], "2 of 10"),
+            ("Incomplete", ["Medication", "Gym", "Walk", "Read"], "4 of 10"),
+            ("Complete", ["Journal", "Budget review", "Stretch", "Water"], "4 of 10"),
+            ("High priority", ["Medication"], "1 of 10"),
+        ]
+        for (name, cards, count) in steps {
+            filterButton.tap()
+            waitForFilter(name)
+            expectCards(cards)
+            XCTAssertTrue(waitForLabel(strip, containing: "Showing \(name), \(count)"), "strip: " + strip.label)
+            pause()
+        }
+        filterButton.tap()
+        waitForFilter("All")
+        expectCards(Self.allTasks)
+        XCTAssertTrue(strip.waitForNonExistence(timeout: 3), "the strip stays with no filter on")
+    }
+
+    func testDoubleTapGoesToHighPriorityAndBack() {
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 10))
+        filterButton.doubleTap()
+        waitForFilter("High priority")
+        expectCards(["Medication"])
+        pause()
+        filterButton.doubleTap()
+        waitForFilter("All")
+        expectCards(Self.allTasks)
+        pause()
+
+        // From another filter a double tap still goes to High priority,
+        // not two steps on.
+        filterButton.tap()
+        waitForFilter("Daily")
+        pause()
+        filterButton.doubleTap()
+        waitForFilter("High priority")
+    }
+
+    func testHoldingTheButtonOpensTheFilterPageToCombineFilters() {
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 10))
+        filterButton.press(forDuration: 1.0)
+        XCTAssertTrue(app.staticTexts["Filter"].waitForExistence(timeout: 5), "the filter page did not open")
+        XCTAssertEqual(filterButton.value as? String, "All", "the hold also stepped the filter")
+
+        sheetButton("Daily").tap()
+        sheetButton("Health").tap()
+        sheetButton("Incomplete").tap()
+        let count = app.descendants(matching: .any).matching(identifier: "filter-count").firstMatch
+        XCTAssertTrue(waitForLabel(count, containing: "Showing 2 of 10 tasks"), count.label)
+        app.buttons["sheet-leading"].tap()
+        XCTAssertTrue(app.staticTexts["Filter"].waitForNonExistence(timeout: 5))
+
+        waitForFilter("Daily · Health · Incomplete")
+        expectCards(["Medication", "Walk"])
+        XCTAssertTrue(waitForLabel(strip, containing: "2 of 10"), strip.label)
+
+        // The strip opens the page again; Clear goes back to All.
+        strip.tap()
+        XCTAssertTrue(app.staticTexts["Filter"].waitForExistence(timeout: 5))
+        app.buttons["Clear"].tap()
+        XCTAssertTrue(waitForLabel(count, containing: "Showing 10 of 10 tasks"), count.label)
+        app.buttons["sheet-leading"].tap()
+        waitForFilter("All")
+        expectCards(Self.allTasks)
+
+        // A tap after a combined filter goes back to All; here, from All,
+        // it steps on as usual.
+        filterButton.tap()
+        waitForFilter("Daily")
+    }
+
+    func testAnEmptyFilterSaysSoAndShowAllGoesBack() {
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 10))
+        filterButton.press(forDuration: 1.0)
+        XCTAssertTrue(app.staticTexts["Filter"].waitForExistence(timeout: 5))
+        sheetButton("Complete").tap()
+        app.buttons["filter-priority"].tap()
+        app.buttons["sheet-leading"].tap()
+
+        waitForFilter("Complete · High priority")
+        expectCards([])
+        XCTAssertTrue(app.staticTexts["No tasks match"].waitForExistence(timeout: 3))
+        app.buttons.matching(NSPredicate(format: "label == 'Show all' AND identifier != 'track-filter-clear'")).firstMatch.tap()
+        waitForFilter("All")
+        expectCards(Self.allTasks)
+        XCTAssertFalse(app.staticTexts["No tasks match"].exists)
+    }
+
+    /// Under Incomplete, Walk held until done finishes where it is and then
+    /// leaves; the strip's count follows. Undone by a shake, it comes back.
+    func testACardThatStopsMatchingLeavesAfterItLands() {
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 10))
+        for _ in 0..<8 {
+            filterButton.tap()
+            pause()
+        }
+        waitForFilter("Incomplete")
+        expectCards(["Medication", "Gym", "Walk", "Read"])
+
+        let walk = card("Walk")
+        walk.press(forDuration: 1.0)
+        XCTAssertTrue(walk.waitForNonExistence(timeout: 5), "Walk stayed under Incomplete once done")
+        XCTAssertTrue(waitForLabel(strip, containing: "3 of 10"), strip.label)
+        expectCards(["Medication", "Gym", "Read"])
+
+        shake()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
+        XCTAssertTrue(card("Walk").waitForExistence(timeout: 5), "Walk did not come back when undone")
+        XCTAssertTrue(waitForLabel(strip, containing: "4 of 10"), strip.label)
+    }
+}

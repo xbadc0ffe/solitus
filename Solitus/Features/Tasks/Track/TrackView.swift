@@ -14,10 +14,14 @@ struct TrackView: View {
     @Query(filter: #Predicate<TaskItem> { !$0.isArchived }, sort: \TaskItem.sortOrder)
     private var tasks: [TaskItem]
     @Query private var settingsQuery: [AppSettings]
+    @Query(sort: \TaskCategory.sortOrder) private var categoryModels: [TaskCategory]
+    /// The filter and the day it was set (DESIGN.md 7.2).
+    @AppStorage(AppPreferences.trackFilter, store: AppPreferences.store) private var storedFilter = ""
 
     @State private var path: [TaskItem] = []
     /// Moves the cards to a new order (DESIGN.md 7.2).
     @State private var choreographer = TrackChoreographer()
+    @State private var filterTaps = TrackFilterTaps()
 
     private struct Item: Identifiable {
         let task: TaskItem
@@ -25,20 +29,39 @@ struct TrackView: View {
         let snapshot: TaskSnapshot
         let group: TrackGroup
         var id: UUID { task.id }
+
+        var filterCard: TrackFilterCard {
+            TrackView.filterCard(id: task.id, rules: rules, categoryID: task.category?.id, snapshot: snapshot)
+        }
     }
 
     var body: some View {
         let metrics = theme.metrics
         let settings = settingsQuery.first
         let items = orderedItems(settings: settings)
-        let slots = items.map { TrackSlot(id: $0.id, group: $0.group) }
-        let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let cards = items.map(\.filterCard)
+        let categories = TrackFilter.categories(categoryModels.map(TrackView.filterCategory), in: cards)
+        let filter = TrackFilterMemory.decode(storedFilter, today: now.today).sanitized(categories: categories)
+        let matching = Set(filter.apply(cards).map(\.id))
+        // A card that stops matching finishes where it is before it leaves.
+        let members = choreographer.members(matching: matching, all: Set(items.map(\.id)), scope: filter, visible: path.isEmpty)
+        let shownItems = items.filter { members.contains($0.id) }
+        let slots = shownItems.map { TrackSlot(id: $0.id, group: $0.group) }
+        let byID = Dictionary(shownItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let filterName = TrackFilterWording.name(filter, categories: categories)
 
         NavigationStack(path: $path) {
             SLScreen(maxWidth: nil) {
-                header
-                // OPEN: 12.3 filters are wanted but their placement is
-                // undecided, so there are none.
+                header(filter: filter, name: filterName, cards: cards, categories: categories)
+                if !filter.isAll {
+                    TrackFilterStrip(
+                        name: filterName,
+                        count: TrackFilterWording.count(matching.count, of: items.count),
+                        onOpen: { router.sheet = .trackFilter },
+                        onClear: { setFilter(.all, cards: cards, categories: categories) }
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
                 if tasks.isEmpty {
                     SLEmptyState(
                         symbol: "checkmark.circle",
@@ -47,6 +70,16 @@ struct TrackView: View {
                         actionTitle: "Add a task",
                         action: { router.sheet = .addTask }
                     )
+                } else if shownItems.isEmpty {
+                    SLEmptyState(
+                        symbol: "line.3.horizontal.decrease",
+                        title: TrackFilterWording.emptyTitle(filter),
+                        message: TrackFilterWording.emptyMessage,
+                        actionTitle: TrackFilterWording.showAll,
+                        actionSymbol: nil,
+                        action: { setFilter(.all, cards: cards, categories: categories) }
+                    )
+                    .transition(.opacity)
                 }
                 // OPEN: 12.12 the iPad layout is not designed. The grid simply
                 // takes as many columns as fit.
@@ -70,6 +103,9 @@ struct TrackView: View {
                                     onLanded: { choreographer.landed() }
                                 )
                             }
+                            // Joining or leaving: a filter, or a task added
+                            // or removed.
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: TrackMotion.joinScale)))
                         }
                     }
                 }
@@ -80,8 +116,9 @@ struct TrackView: View {
                 .onGeometryChange(for: CGRect?.self) { $0.bounds(of: .scrollView) } action: { rect in
                     choreographer.visibleRectChanged(rect)
                 }
-                // A task added or removed: the others make room or close up.
-                .animation(.easeInOut(duration: 0.35), value: Set(slots.map(\.id)))
+                // A task added or removed, or another filter: the others
+                // make room or close up.
+                .animation(.easeInOut(duration: TrackMotion.filterChange), value: Set(slots.map(\.id)))
                 // A new order (an entry changed, the minute moved on) is
                 // the choreographer's to play.
                 .onChange(of: slots, initial: true) {
@@ -107,24 +144,68 @@ struct TrackView: View {
         }
     }
 
-    /// The date at top left and the live time at top right. No title.
+    /// The date at top left, the live time and the filter button at top
+    /// right. No title.
     ///
     /// The date is the app's day, the day the cards track: with a 4 AM day
     /// start, at 1:30 AM on Saturday it still says Friday, beside "1:30 AM".
-    private var header: some View {
+    private func header(filter: TrackFilter, name: String, cards: [TrackFilterCard], categories: [TrackFilterCategory]) -> some View {
         TimelineView(.everyMinute) { _ in
-            HStack {
+            HStack(spacing: 10) {
                 Text(TrackView.dateText(now.today, calendar: clock.calendar))
                     .accessibilityIdentifier("track-date")
-                Spacer()
+                Spacer(minLength: 0)
                 Text(clock.now.formatted(date: .omitted, time: .shortened))
                     .accessibilityIdentifier("track-time")
+                TrackFilterButton(
+                    filter: filter,
+                    name: name,
+                    onTap: {
+                        let cycle = TrackFilter.cycle(categories: categories)
+                        let next = filterTaps.tap(filter, at: ProcessInfo.processInfo.systemUptime, cycle: cycle)
+                        setFilter(next, cards: cards, categories: categories, byTap: true)
+                    },
+                    onDoubleTap: { setFilter(filter.doubleTapped, cards: cards, categories: categories) },
+                    onHold: { router.sheet = .trackFilter }
+                )
+                .padding(.trailing, -3)
             }
             .font(theme.font(.header))
             .foregroundStyle(theme.palette.textPrimary)
+            .lineLimit(1)
             .frame(height: theme.metrics.headerHeight)
-            .padding(.horizontal, 4)
+            .padding(.leading, 4)
         }
+    }
+
+    /// Shows another filter: the cards that leave fade and shrink away, the
+    /// rest close up, and those joining fade in (DESIGN.md 7.2).
+    private func setFilter(_ filter: TrackFilter, cards: [TrackFilterCard], categories: [TrackFilterCategory], byTap: Bool = false) {
+        if !byTap { filterTaps.reset() }
+        let text = TrackFilterMemory.encode(filter, on: now.today)
+        guard text != storedFilter else { return }
+        withAnimation(.snappy(duration: TrackMotion.filterChange)) {
+            storedFilter = text
+        }
+        let shown = filter.apply(cards).count
+        AccessibilityNotification.Announcement(
+            TrackFilterWording.announcement(filter, categories: categories, shown: shown, total: cards.count)
+        ).post()
+    }
+
+    /// A task as the filter sees it.
+    static func filterCard(id: UUID, rules: TaskRules, categoryID: UUID?, snapshot: TaskSnapshot) -> TrackFilterCard {
+        TrackFilterCard(id: id, rules: rules, categoryID: categoryID, periodCount: snapshot.periodCount, isMet: snapshot.isMet)
+    }
+
+    static func filterCard(for task: TaskItem, calc: TaskCalc, appDay: AppDay, today: DayKey) -> TrackFilterCard {
+        let history = task.history(in: appDay)
+        let snapshot = calc.snapshot(history, today: today)
+        return filterCard(id: task.id, rules: history.rules, categoryID: task.category?.id, snapshot: snapshot)
+    }
+
+    static func filterCategory(_ category: TaskCategory) -> TrackFilterCategory {
+        TrackFilterCategory(id: category.id, name: category.name)
     }
 
     /// "Fri, Nov 20".

@@ -118,7 +118,9 @@ Solitus/
                       MonthlySlotResolver (the day a monthly preferred day falls on), SampleData
       Track/          TrackView, TaskCard, HoldSequence (the hold as a state machine),
                       TrackGrid (the grid's layout), TrackReorder (the plan of a move when cards
-                      change places, and its timings, TrackMotion), TrackChoreographer (plays it)
+                      change places, and its timings, TrackMotion), TrackChoreographer (plays it),
+                      TrackFilter (which cards a filter shows, the tap cycle, its words and
+                      memory), TrackFilterViews (the button, the strip and the filter page)
       Detail/         TaskDetailView, HeatCalendar, YearHeatView
       Undo/           LogUndo (shake to undo and Redo, 8.3), UndoRules (its rules, wording and
                       timings), UndoBannerView
@@ -446,7 +448,7 @@ Mockups are in `design/mockups/` (reference only; see that folder's README). Siz
 
 The main screen. It answers one question: what is done, and what is left?
 
-- **Header**: the date at top left ("Fri, Nov 20") and the live time at top right. No title. The date is the app's day (6.1), the day the cards are tracking: with a 4 AM day start, at 1:30 AM on Saturday it reads "Fri, Nov 20" beside "1:30 AM".
+- **Header**: the date at top left ("Fri, Nov 20"), and at top right the live time and the filter button. No title. The date is the app's day (6.1), the day the cards are tracking: with a 4 AM day start, at 1:30 AM on Saturday it reads "Fri, Nov 20" beside "1:30 AM".
 - **Grid**: two columns of cards, each 108 high, filling the column width. Column gap 12, row gap 16. Ordered by 6.9.
 - **Card contents**:
   - Title, top left, one line. 17 semibold, shrinking to a minimum of 12 to fit. Never wraps. A priority task has a small flag after its name, in the secondary text colour (`SLPriorityMark`); VoiceOver reads the card as "Medication, priority, Daily, 1/3 today". The flag is a shape, so it does not rest on colour.
@@ -492,7 +494,19 @@ Only Done cards dim; the dimming is `SLCardEmphasis`. Until 26.0.4 the whole Don
     The beat is set against the pop (0.4 s), so the completion is seen before the card leaves.
   - How: the grid is a plain, non-lazy `Layout` (`TrackGrid`), so every card's place is known. Every row is as high as the tallest card, so with large text all cards grow together. A moving card keeps its old place and animates an offset to its new one, on its own spring and delay. When all have settled, the new order is laid out and the offsets cleared in one transaction without animation, which changes nothing on screen. Offsets animate as transforms with no layout per frame, so a list of 40 cards moves as smoothly as ten. A `LazyVGrid` with `withAnimation` was used until 26.0.4. It knows no places off screen and moves every card at once, and it cannot hold a move back under a finger. Where the cards go, which travel and their delays is `TrackReorder`'s, with unit tests; `TrackChoreographer` decides when and plays it.
 - **Gestures** (section 8): tap cycles the quick stat, double tap opens details, long press completes or adds one.
-- **Filters** are not on this screen yet (open question 12.3).
+- **Filter** (26.0.6, 12.3). A round button at the top right, after the time, chooses which cards Track shows. The date and the time stay where they were.
+  - **Tap** steps through: All, Daily, Weekly, Monthly, each category in the order of the Categories page, Incomplete, Complete, High priority, and back to All. Only categories with a card on Track are steps; with none, the cycle goes from Monthly to Incomplete. The periods are always steps, so the number of taps to reach one never changes.
+  - **Double tap** goes to High priority, and from High priority back to All. There is no single-tap delay (8.1 and 12.7): every tap steps at once, and a second tap within 0.28 s takes that step back and goes where the double tap goes, judged from the filter before the first tap. So a double tap shows the next step for an instant before High priority. The interval is shorter than the system's (about 0.35 s) so that tapping briskly through the cycle is not taken for a double tap.
+  - **Hold** (0.45 s) opens the filter page, an `SLSheet`: Repeats (Any, Daily, Weekly, Monthly), Category (Any, or one with a card on Track, with its colour), State (Any, Incomplete, Complete) and a High priority only switch, which combine; how many cards they show; and **Clear** in the bar. Changes show on Track at once, behind the page. A tap on a combined filter goes back to All.
+  - **Definitions**, in `TrackFilter` (no SwiftUI, unit tested). Daily, Weekly and Monthly are the task's period; a category is the task's category; High priority is the task's priority switch (6.9). **Complete** means nothing is left to do this period: a Do task with a target that is met (the card reads "Done"), or a no-limit Do task logged at least once this period, the meaning "complete" has for it in the Track order (6.9). **Incomplete** is the rest of the Do tasks: a target not yet met, or a no-limit task with nothing logged this period. An Avoid task has nothing to finish (6.9), so it is neither: it shows under All, its period, its category and High priority. The page says so under State. Filtered cards keep Track's order (6.9).
+  - **Always clear when on.** While a filter is on, the button is raised and bright, and a strip under the header names it and counts what it shows ("Weekly · Health  1 of 10"), with × to go back to All. Tapping the strip opens the filter page. With All there is no strip and the button is a quiet well.
+  - **Confirmation.** On every change the strip's name changes and it swells slightly (1.04, **v1 proposal**), a selection haptic plays, and VoiceOver announces "Weekly, 1 of 10 tasks". The hold plays a medium impact as the page opens.
+  - **Transition.** Cards that leave fade and shrink to 0.94, those that stay close up, and those that join fade and grow in, over 0.35 s (`TrackMotion.filterChange` and `joinScale`), as when a task is added or removed. With Reduce Motion they only fade.
+  - **With the choreography.** A card that stops matching because it changed (completed under Incomplete, logged under a no-limit task's Incomplete, undone under Complete) does not vanish under the finger: it finishes in place like any completed card, under the same rules (nothing moves while a finger is down; the beat after the landing; the beat after shake to undo), and then leaves while the others close up, rather than travelling to a place it no longer has. A card that starts matching (undone under Incomplete) joins at once. A change of filter, or a change made while Track is out of sight, applies at once.
+  - **Empty.** When a filter shows no card, Track says why ("No weekly tasks", "Nothing left to do", "Nothing complete yet", "No high-priority tasks", "No tasks in this category", "No tasks match"), "Every task is still there, under All.", and offers **Show all**, one tap back to All.
+  - **Kept for the day.** The filter is kept (in `UserDefaults`, with the app day it was set on) through leaving Track and closing the app, and Track starts each new app day (6.1) on All, also when the day changes with the app open: a new day begins with every task in view, so a filter set yesterday never hides today's work. A filter on a deleted category drops that part.
+  - **VoiceOver.** The button reads "Filter", its value the current filter ("Weekly"). Activating it steps the cycle; its actions are "Show high priority" (or "Show all" on High priority) and "Choose filters", which opens the page. The strip reads "Showing Weekly, 1 of 10" and opens the page; its × reads "Show all".
+  - Timings **(v1 proposal)**, in `TrackFilterTiming`: double tap within 0.28 s; hold 0.45 s.
 
 ### 7.3 Task details
 
@@ -772,7 +786,7 @@ This is the target look shown in the mockups with effects on. Do not build it in
 | Increase Contrast | Stronger borders (white at 30%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
 | Dynamic Type | Text scales, except one-line card titles. Cards grow taller rather than truncate status text. |
 | Low Power Mode | Motion updates pause. Track's cards change places on one plain spring, with no lift, stagger or blur (7.2). |
-| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". Heat cells read their date and level. Graph lines have text summaries. The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
+| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". Track's filter button reads its filter and offers "Show high priority" and "Choose filters" (7.2). Heat cells read their date and level. Graph lines have text summaries. The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
 | Shake to Undo | When off (Accessibility › Touch), shaking undoes nothing, whatever the app's own switch says; Settings › Tracking says so under the switch (8.3). |
 
 The app's own **Motion and effects** switch turns the same things off regardless of system settings.
@@ -817,11 +831,11 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 
 1. **Heat for Avoid tasks.** Should heat mean occurrences (hot is bad), or staying clear (hot is good)? Should it use a different colour? Default: occurrences, same ramp.
 2. **Best and worst groups with few tasks.** Accept identical lines, or cap each group at half the task count? Default: accept.
-3. **Filters on Track.** Wanted (daily, weekly, monthly, expiring, neglected, plus custom), but placement is undecided. Default: omit.
+3. **Filters on Track.** Decided in 26.0.6 (7.2): a filter button at the top right of Track; a tap steps through All, the periods, the categories, Incomplete, Complete and High priority; a double tap goes to High priority; a hold opens a page that combines them. Expiring, neglected and custom saved filters are not built (13).
 4. **Direct entry.** How to enter a number larger than one at once. Default: no direct entry. Where undo lives was decided in 26.0.6: Undo last on Task details, and shake to undo on every screen (8.3).
 5. **Light theme.** Not designed. Default: dark only.
 6. **Holding past an "exactly" target.** Ignore, warn, or allow and mark as over? Default: ignore with a soft haptic.
-7. **Tap versus double tap.** If the single-tap delay is annoying, alternatives are a visible details affordance or swapping the gestures.
+7. **Tap versus double tap.** If the single-tap delay is annoying, alternatives are a visible details affordance or swapping the gestures. Track's filter button (26.0.6, 7.2) has no delay: each tap acts at once and a quick second tap takes it back. Cards still wait.
 8. **Reminder time for weekly and monthly tasks.** Decided in 26.0.4: one time per task, `reminderMinutes`, chosen in the form under Remind me; 9:00 AM until it is changed. See 5.1, 7.4 and 10.
 9. **Per-task colours.** Decided in 26.0.4 with the owner: a task's colour tints its card (surface, fill, faint icon); precedence is the task's own colour, then its category's, then the glass tint. Eight presets and None (9.1). See 7.2 and 7.4.
 10. **Tasks and Settings screens.** Specified in text only; mock them before or after building.
@@ -835,7 +849,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 - A warm or fire effect on tasks in a streak, and a cold or ice effect on neglected ones (optional).
 - Surface styles beyond glass: wood, leaves, others.
 - Card shapes: circles and other outlines.
-- A customisable Track screen with saved filters and sorts.
+- A customisable Track screen with saved filters and sorts. Filters for expiring and neglected tasks (asked for with 12.3; the filter of 26.0.6 has neither).
 - A day view with Calendar events and Reminders (the Schedule area).
 - Widgets: a today list, a single-task card, a heat map, a trend.
 - A guided new-task mode. Creating a task first asks "Guided or manual". Manual is the current form. Guided is a question-and-answer walk-through that builds the task for you, explaining what each option means as it goes and letting you pick the styles. (Requested 2026-12-08; not designed.)
@@ -902,7 +916,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 
 - The form holds the category choice as a `CategoryChoice` in `TaskDraft`: none, an existing category by id, or a new one by name and colour. Save turns a new one into a `TaskCategory`, unless a category with that name now exists, in which case it uses that one.
 - The categories page is `CategoriesSheet` (`SheetRoute.categories`). Its drag follows the Tasks list's: rows are one height while dragging, so an open editor closes when a drag starts.
-- The category shows on Tasks rows and on Task details' tracker card, not on Track's cards, which keep their mocked two lines. Nothing on Track filters by category (12.3); `CategoryRules.tasks(_:in:categoryOf:)` picks a category's tasks for when it does.
+- The category shows on Tasks rows and on Task details' tracker card, not on Track's cards, which keep their mocked two lines. Since 26.0.6 Track's filter shows one category's tasks (7.2).
 - The sample tasks have four categories: Health (green: Medication, Gym, Walk, Stretch), Mind (purple: Journal), Money (yellow: Budget review) and Cut back (pink: Drinks, Tobacco). Walk has its own colour, teal, inside Health; Water has its own colour, blue, and no category; Read has neither. Loading the samples uses a category of the same name if one exists.
 
 **Trends**
@@ -918,6 +932,12 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - **Erase data** opens a sheet. Its first page suggests exporting a CSV (with the export button) and offers **Erase history** and **Erase everything**, each with a line saying how much it would delete; a choice with nothing to delete is disabled. Each opens a confirmation page: "This deletes" lists every kind of thing lost with its count ("10 tasks (2 archived)", "1555 logs over 121 days", "3 preferred times and days", categories and timed log records when there are any), "This keeps" lists what stays, and a line says it cannot be undone. Only holding **Hold to erase …** until its red fill crosses it erases (`SLHoldButton`, 1.5 seconds after the hold's 0.12-second rest, **v1 proposal**); a tap or an early lift does nothing but say "Keep holding until the button fills". VoiceOver activates it directly. A last page says what was erased.
 - Erase history deletes every `Entry` and `LogEvent` and keeps tasks, slots, categories and settings. It also sets each task's `createdAt` to the moment of erasing, so the tasks start again as if newly added; otherwise every erased day would count as missed in averages, streaks and heat. Erase everything deletes every `TaskItem`, `Slot`, `TaskCategory`, `Entry` and `LogEvent` and keeps `AppSettings`. The deleting is `DataEraser`; afterwards the pending reminders are rebuilt from what is left (none after erasing everything).
 - **Temporary:** while there are no tasks, a "Testing" group offers "Load sample tasks", which installs the ten mockup tasks with four months of invented history. It exists so TestFlight builds can be tried with data. Remove it before the public release.
+
+**Track's filter (26.0.6)**
+
+- The button is 38 points across inside a 44-point target: a `.well` surface with All, `.raised` with a filter on. The strip is `.raised`, 44 high, as wide as its words.
+- The filter is drawn from the cards Track already ranks, so filtered cards keep their order and the strip's count is of tasks on Track (archived ones are not counted).
+- Debug builds take `-startFilter weekly,Health,incomplete,priority` (any of a period, a category's name, a state and "priority") and `-openSheet filter`. The argument is not called `-trackFilter`, the key the filter is kept under: an argument named as a defaults key overrides that key for the run.
 
 **Shake to undo (26.0.6)**
 

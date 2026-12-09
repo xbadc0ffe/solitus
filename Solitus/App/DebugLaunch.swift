@@ -8,7 +8,7 @@ import SwiftData
 ///     -startTab trends          open on a tab (track, trends, tasks, settings)
 ///     -openFirstTask            push the first Track card's details
 ///     -heatYearView             heat calendars start in the year view
-///     -openSheet add            present a sheet (add, edit, trend, erase, categories)
+///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter)
 ///     -editTask Medication      the task `-openSheet edit` opens (default: the first)
 ///     -editSlot 1               the edit sheet opens with that repetition's picker; an empty
 ///                               one takes its default first
@@ -29,6 +29,10 @@ import SwiftData
 ///                               every third one done today, to see a long Track
 ///     -logTasks Walk,Read       log one for each named task after seeding, in that order, as
 ///                               a hold would (with its record), for shake to undo
+///     -startFilter weekly,Health,incomplete,priority
+///                               start Track with that filter: a period, a category's name,
+///                               a state and "priority", any of them. (Not "-trackFilter":
+///                               an argument named as a defaults key overrides that key.)
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
 ///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the
@@ -58,6 +62,7 @@ enum DebugLaunch {
     static let setTask: String? = value(after: "-setTask")
     static let extraTasks: Int? = value(after: "-extraTasks").flatMap { Int($0) }
     static let logTasks: String? = value(after: "-logTasks")
+    static let startFilter: String? = value(after: "-startFilter")
     static let inMemoryStore = arguments.contains("-inMemoryStore")
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
     static let fixedNow: Date? = value(after: "-fixedNow").flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
@@ -77,6 +82,7 @@ enum DebugLaunch {
     static let setTask: String? = nil
     static let extraTasks: Int? = nil
     static let logTasks: String? = nil
+    static let startFilter: String? = nil
     static let inMemoryStore = false
     static let simulateStoreFailure = false
     static let fixedNow: Date? = nil
@@ -90,6 +96,24 @@ enum DebugLaunch {
         let name = String(setIcon[..<colon])
         let icon = SLIcon(stored: String(setIcon[setIcon.index(after: colon)...]))
         tasks.first { $0.name == name }?.symbol = icon.stored
+    }
+
+    /// The filter `-startFilter` names, or nil without it.
+    static func startFilter(categories: [TaskCategory]) -> TrackFilter? {
+        guard let startFilter else { return nil }
+        var filter = TrackFilter.all
+        for word in startFilter.split(separator: ",").map(String.init) {
+            if let period = TaskPeriod(rawValue: word) {
+                filter.period = period
+            } else if let state = TrackTaskState(rawValue: word) {
+                filter.state = state
+            } else if word == "priority" {
+                filter.highPriorityOnly = true
+            } else if let category = categories.first(where: { $0.name == word }) {
+                filter.categoryID = category.id
+            }
+        }
+        return filter
     }
 
     /// Changes the tasks named in `-setTask`, adds `-extraTasks` and logs

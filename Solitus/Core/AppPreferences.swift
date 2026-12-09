@@ -7,6 +7,9 @@ enum AppPreferences {
     /// The app's own "Shake to undo" switch (DESIGN.md 7.8 and 8.3). On by
     /// default.
     static let shakeToUndo = "shakeToUndo"
+    /// Track's filter and the app day it was set on (DESIGN.md 7.2,
+    /// `TrackFilterMemory`).
+    static let trackFilter = "trackFilter"
 
     /// Where these choices are kept: the standard defaults; in debug builds
     /// started with `-inMemoryStore` (the UI tests), a suite that is emptied

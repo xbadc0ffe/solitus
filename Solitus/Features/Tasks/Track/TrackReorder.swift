@@ -20,6 +20,11 @@ nonisolated enum TrackMotion {
     /// From an undo or redo by shaking to the earliest moment the cards
     /// move: the banner comes in and the card changes before it travels.
     static let undoBeat: TimeInterval = 0.35
+    /// Cards joining or leaving the grid (a filter, a task added or
+    /// removed): the others close up or make room over this long.
+    static let filterChange: TimeInterval = 0.35
+    /// The scale a card joins from and leaves to.
+    static let joinScale: CGFloat = 0.94
 
     /// The travelling card's spring: response and damping fraction.
     static let travelResponse = 0.55

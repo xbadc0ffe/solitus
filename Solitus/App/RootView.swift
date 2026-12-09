@@ -74,6 +74,8 @@ struct RootView: View {
                 EraseDataSheet()
             case .categories:
                 CategoriesSheet()
+            case .trackFilter:
+                TrackFilterSheet()
             }
         }
         // Over every screen and sheet.
@@ -131,6 +133,12 @@ struct RootView: View {
                 DebugLaunch.applyIcon(to: (try? context.fetch(FetchDescriptor<TaskItem>())) ?? [])
                 try? context.save()
             }
+            if let filter = DebugLaunch.startFilter(categories: (try? context.fetch(FetchDescriptor<TaskCategory>())) ?? []) {
+                AppPreferences.store.set(
+                    TrackFilterMemory.encode(filter, on: RootView.clock(for: settings).today),
+                    forKey: AppPreferences.trackFilter
+                )
+            }
             refreshNow()
             rescheduleReminders()
             switch DebugLaunch.openSheet {
@@ -144,6 +152,7 @@ struct RootView: View {
             case "trend": router.sheet = .trendGraph
             case "erase": router.sheet = .eraseData
             case "categories": router.sheet = .categories
+            case "filter": router.sheet = .trackFilter
             default: break
             }
         }

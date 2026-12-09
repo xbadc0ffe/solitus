@@ -8,6 +8,8 @@ enum SheetRoute: Identifiable {
     case trendGraph
     case eraseData
     case categories
+    /// The filter page for Track (DESIGN.md 7.2).
+    case trackFilter
 
     var id: String {
         switch self {
@@ -16,6 +18,7 @@ enum SheetRoute: Identifiable {
         case .trendGraph: return "trend"
         case .eraseData: return "erase"
         case .categories: return "categories"
+        case .trackFilter: return "track-filter"
         }
     }
 }

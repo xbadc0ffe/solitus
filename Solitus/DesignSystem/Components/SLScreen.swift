@@ -119,6 +119,8 @@ struct SLEmptyState: View {
     let title: String
     let message: String
     var actionTitle: String?
+    /// The symbol on the action's button.
+    var actionSymbol: String? = "plus"
     var action: () -> Void = {}
 
     @Environment(\.slTheme) private var theme
@@ -138,7 +140,7 @@ struct SLEmptyState: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let actionTitle {
-                SLButton(title: actionTitle, symbol: "plus", action: action)
+                SLButton(title: actionTitle, symbol: actionSymbol, action: action)
                     .padding(.top, 6)
             }
         }

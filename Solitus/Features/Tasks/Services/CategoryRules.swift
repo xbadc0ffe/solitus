@@ -81,7 +81,8 @@ nonisolated enum CategoryRules {
     }
 
     /// The tasks in a category, keeping their order; nil keeps the tasks
-    /// with none. For a filter on Track, which is not built (12.3).
+    /// with none. Track's filter (DESIGN.md 7.2) does not use it: it
+    /// filters by category with `TrackFilter`, which has no "no category".
     static func tasks<T>(_ tasks: [T], in category: UUID?, categoryOf: (T) -> UUID?) -> [T] {
         tasks.filter { categoryOf($0) == category }
     }

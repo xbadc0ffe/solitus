@@ -16,6 +16,10 @@ import SwiftUI
 /// When: never while a finger holds a card (a card must not move out from
 /// under it), not until `completionBeat` after a landing, and not until
 /// `liftDelay` after the finger lifts.
+///
+/// With a filter on (DESIGN.md 7.2), a card that stops matching because it
+/// changed (completed under Incomplete) stays where it is, under the
+/// same rules, and then leaves while the others close up.
 @MainActor
 @Observable
 final class TrackChoreographer {
@@ -40,6 +44,9 @@ final class TrackChoreographer {
     /// Cards leaving for a place off screen: they fade as they go.
     private(set) var exiting: Set<UUID> = []
     private(set) var style: TrackMoveStyle = .choreographed
+    /// Goes up when cards kept for a filter are let go, so the view lays
+    /// out without them.
+    private(set) var membershipVersion = 0
 
     @ObservationIgnored private var target: [TrackSlot] = []
     @ObservationIgnored private var touching: Set<UUID> = []
@@ -51,12 +58,34 @@ final class TrackChoreographer {
     @ObservationIgnored private var timers: [Task<Void, Never>] = []
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private let metrics: SLMetrics
+    /// The filter the cards on screen were chosen by.
+    @ObservationIgnored private var membershipScope: AnyHashable?
+    @ObservationIgnored private var lastMembers: Set<UUID> = []
+    /// Cards that no longer match the filter, kept until they may move.
+    @ObservationIgnored private var leaving: Set<UUID> = []
 
     init(metrics: SLMetrics = .standard) {
         self.metrics = metrics
     }
 
     // MARK: What the view reads
+
+    /// The cards to show: those that match the filter (`scope`), plus any
+    /// that matched until they changed and may not leave yet. A new filter,
+    /// or Track out of sight, shows its cards at once. Gives the same
+    /// answer however often it is asked with the same values.
+    func members(matching: Set<UUID>, all: Set<UUID>, scope: AnyHashable, visible: Bool) -> Set<UUID> {
+        _ = membershipVersion
+        if scope != membershipScope || !visible {
+            membershipScope = scope
+            leaving = []
+        } else {
+            leaving = leaving.union(lastMembers.subtracting(matching)).intersection(all)
+        }
+        let members = matching.union(leaving)
+        lastMembers = members
+        return members
+    }
 
     /// The order to lay out: the order on screen, or the new one at once
     /// when tasks were added or removed.
@@ -99,6 +128,7 @@ final class TrackChoreographer {
             // Tasks added or removed, Track covered by Task details, or no
             // size yet: straight to the new order.
             commit()
+            if !leaving.isEmpty { schedule() }
             return
         }
         self.style = style
@@ -159,6 +189,7 @@ final class TrackChoreographer {
     // MARK: Moving
 
     private var needsMove: Bool {
+        if !leaving.isEmpty { return true }
         if let inFlight { return inFlight != target }
         return target.map(\.id) != shown || target.contains { shownGroups[$0.id] != $0.group }
     }
@@ -191,7 +222,17 @@ final class TrackChoreographer {
     }
 
     private func play() {
-        guard touching.isEmpty, needsMove, let geometry = geometry(count: shown.count) else { return }
+        guard touching.isEmpty else { return }
+        if !leaving.isEmpty {
+            // The cards that stopped matching leave, and the others close
+            // up and take their new order (the grid animates the change of
+            // cards). Nothing travels.
+            lastMembers.subtract(leaving)
+            leaving = []
+            membershipVersion += 1
+            return
+        }
+        guard needsMove, let geometry = geometry(count: shown.count) else { return }
         let move = TrackReorder.plan(
             from: shown,
             to: target,

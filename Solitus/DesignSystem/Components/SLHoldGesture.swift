@@ -16,6 +16,9 @@ struct SLHoldGesture: UIGestureRecognizerRepresentable {
     /// A finger that travels further than this is scrolling, not holding.
     private static let maxTravel: CGFloat = 18
 
+    /// How long the finger rests before `onBegan`: the hold's rest for a
+    /// card, longer for a control whose hold opens a page (the Track filter).
+    var minimumDuration: TimeInterval = SLHoldGesture.restTime
     let onBegan: () -> Void
     let onEnded: () -> Void
 
@@ -37,7 +40,7 @@ struct SLHoldGesture: UIGestureRecognizerRepresentable {
 
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let recognizer = UILongPressGestureRecognizer()
-        recognizer.minimumPressDuration = SLHoldGesture.restTime
+        recognizer.minimumPressDuration = minimumDuration
         recognizer.allowableMovement = SLHoldGesture.maxTravel
         recognizer.cancelsTouchesInView = false
         recognizer.delegate = context.coordinator
