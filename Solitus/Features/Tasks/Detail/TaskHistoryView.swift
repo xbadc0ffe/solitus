@@ -55,14 +55,20 @@ struct TaskHistoryView: View {
             SLScreen {
                 header(months: months, proxy: proxy)
             } content: {
-                LazyVStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
+                // Each section carries the gap above it, so a section that
+                // Go to scrolls to the top stops a gap below the title, clear
+                // of the fade under it; the list moves up by one gap to start
+                // where it would without.
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(sections) { section in
                         LogSectionView(log: log, section: section) { day in
                             router.sheet = .editDay(task, day)
                         }
+                        .padding(.top, theme.metrics.panelSpacing)
                         .id(section.id)
                     }
                 }
+                .padding(.top, -theme.metrics.panelSpacing)
                 .accessibilityIdentifier("history-list")
             }
         }
