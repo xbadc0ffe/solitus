@@ -89,6 +89,11 @@ final class TaskHistoryUITests: SolitusUITestCase {
         XCTAssertTrue(element("day-editor-date").waitForNonExistence(timeout: 5), "Save did not close the editor")
         XCTAssertTrue(waitForChange(cell, from: cellBefore), "the calendar did not change: " + cell.label)
         XCTAssertTrue(waitForChange(average, from: averageBefore), "the 30-day card did not change: " + average.label)
+
+        // The log's row for the day says so too.
+        let row = element("log-2026-11-19")
+        reveal(row)
+        XCTAssertTrue(waitForLabel(row, containing: "Done"), "the log did not change: " + row.label)
     }
 
     /// Setting a logged day to zero.
