@@ -17,7 +17,10 @@ import SwiftData
 ///                               fiveYears, all)
 ///     -heatYearView             heat calendars start in the year view
 ///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day,
-///                               value: the value sheet for `-editTask`, else the first value task)
+///                               value: the value sheet for `-editTask`, else the first value task;
+///                               import: the import sheet for the same)
+///     -importText "a,b\n…"     rows the import sheet opens with, already read; "\n" is a
+///                               line break
 ///     -editTask Medication      the task `-openSheet edit` or `day` opens (default: the first)
 ///     -editDay -2               the day `-openSheet day` opens: days back from today, or a
 ///                               date (yyyy-MM-dd); default today
@@ -73,6 +76,7 @@ enum DebugLaunch {
     static let weightYears: Int? = value(after: "-weightYears").flatMap { Int($0) }
     static let weightDaily = arguments.contains("-weightDaily")
     static let valueRange: ValueRange? = value(after: "-valueRange").flatMap { ValueRange(rawValue: $0) }
+    static let importText: String? = value(after: "-importText")?.replacingOccurrences(of: "\\n", with: "\n")
     static let heatYearView = arguments.contains("-heatYearView")
     static let openSheet: String? = value(after: "-openSheet")
     static let editTask: String? = value(after: "-editTask")
@@ -109,6 +113,7 @@ enum DebugLaunch {
     static let weightYears: Int? = nil
     static let weightDaily = false
     static let valueRange: ValueRange? = nil
+    static let importText: String? = nil
     static let heatYearView = false
     static let openSheet: String? = nil
     static let editTask: String? = nil

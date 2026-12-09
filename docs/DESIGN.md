@@ -115,7 +115,8 @@ Solitus/
                       CardStatus (the words and numbers on a card, and how far it dims),
                       TaskTint (which colour tints a card),
                       CategoryRules (names, colours and order of categories, and their words),
-                      MonthlySlotResolver (the day a monthly preferred day falls on), SampleData
+                      MonthlySlotResolver (the day a monthly preferred day falls on), SampleData,
+                      EntryStore+Import (writing an import and taking it back)
       Track/          TrackView, TaskCard, HoldSequence (the hold as a state machine),
                       TrackGrid (the grid's layout), TrackReorder (the plan of a move when cards
                       change places, and its timings, TrackMotion), TrackChoreographer (plays it),
@@ -134,7 +135,10 @@ Solitus/
       Values/         Value tasks (7.10): ValueFormat (how their numbers are written),
                       ValueInput and ValueEntryDraft (what the value sheet takes and says),
                       ValueEntrySheet, ValueStats (headline numbers), ValueGraphData and
-                      ValueGraph (the graph of readings)
+                      ValueGraph (the graph of readings), ValueImportParser (a file's text,
+                      rows, dates and numbers), ValueImport (which columns hold what, the
+                      readings, and the plan against the task), ValueImportPreview (its
+                      words), ValueImportSheet
       List/           TaskListView, CategoriesSheet
       Settings/       SettingsView, EraseDataSheet
   Resources/          Assets.xcassets
@@ -285,6 +289,8 @@ Records are written from 26.0.6 (the model came in 26.0.4; nothing wrote it befo
 7. **Corrections** (the day editor, 7.3; `EntryStore.setCount`). A correction sets what a day holds, in one save. Raising writes **one record of the difference**, stamped with the real moment of the correction (as in 5), with no value. For a past day that moment is after the day ended, and that is how the record is told apart: a record stamped at or after its day's end is shown as **added later**, with no time of its own (`LogRecord.isAddedLater`). Nothing new is stored. For today the record is an ordinary log, which Undo last and a shake take back whole, as one log. Lowering takes back the **newest records first** (a record that holds more than is taken keeps the rest), then the untimed count, as in 4; zero deletes the entry and all the day's records. So rules 1 to 6 hold after any correction. The rules on which days can be corrected are in 6.10.
 
 8. **Values in the day editor** (7.3, 7.10; `EntryStore.setCount(_:value:for:on:)`). The editor sets a value task's value for the day in the same save as its count. A raise writes its record carrying the value. Lowering takes the newest records with their values (as in 7), and the day's value becomes that of the newest record left. A value changed without raising goes on the day's newest record, which keeps its time and amount; on a day with an untimed count and no record, one of that count becomes a record of 1 carrying the value, stamped as a correction, so the count is unchanged and rule 6 still holds. Clearing the value leaves the newest record with none.
+
+9. **Imports** (7.10; `EntryStore.importValues`). An import writes a file's readings in one save. A day with nothing logged gets an entry of 1 and one record of 1 carrying the value, stamped at the reading's moment when the file gives a time, and otherwise at the end of its day, so it shows as added later (as in 7). A logged day takes the value on its newest record (as in 8); a day with an untimed count and no record has one of that count made a record of 1 carrying the value, stamped the same way, so the count is unchanged. A stamp another record of that day already has (of any task) moves on by `stampStep` (5). The task's first day moves back to the earliest reading, as a correction before it does (6.10). Undo import (`EntryStore.undoImport`) deletes the import's records with their counts, makes the records it made from untimed counts untimed again, puts changed values back and moves the first day forward again unless a day logged since needs it, in one save; what was logged since the import is left. Rules 1 to 6 hold after an import and after its undo (`ValueImportStoreTests`).
 
 The untimed count is changed directly only by Undo last (as in 4), a correction that lowers a day past its records (7), the sample tasks and the debug launch arguments (`EntryStore.add`), which never take a count below its records.
 
@@ -679,6 +685,38 @@ The value sheet answers direct entry (12.4) for value tasks only: their number i
 - The average cards, the streaks, the calendar and the log follow as for any task: completion is still worth seeing for a weekly weigh-in, and nothing about it changes.
 - **The log and the full history** show each day's value on the right, in place of its status ("184.6 lb"; a day with nothing still says "Missed"); a day with several readings lists each with its time ("7:02 AM 98, 12:15 PM 131").
 - **The day editor** has a **Value** field under the count, on the decimal pad, holding the day's value. Changing it changes the value of the day's newest reading, in the same save as any change to the count (5.5, rule 8); a raise carries it on the new reading; emptying it clears it. A far-off value is pointed out as in the value sheet, and a day with several readings says which one changes.
+
+**Import** (asked for by the owner: "a way to import my years of weights history"). Past readings come in from a CSV file or pasted rows. **Import values** sits under the graph on a value task's Task details; the form's Value group says it is there.
+
+- **The import sheet** (`ValueImportSheet`, an `SLSheet`) starts with where the rows come from: **Choose a file** (the system's file picker, for CSV, TSV and plain text; a Numbers or Excel file is exported to CSV first) or rows pasted into a text area, then **Read the rows**. The file is read away from the main thread.
+- **The preview**, before anything is written: how many readings, from when to when, lowest to highest; the first three and the last three as they were understood; any question the file leaves open; notes; what Import will do ("466 new days, 1 day updated, 3 kept as they are"); and the rows passed over, each with its line and why ("Line 9: “n/a” is not a number"), rows with no value counted together. Back returns to the rows.
+- **Import** writes everything in one save (5.5, rule 9) and returns to Task details, where the graph and the numbers now hold the history, a line says "Imported 467 readings." and **Undo import** takes the whole import back in one step. Nothing stored marks a record as imported, and the schema is not changed for it, so the undo is held in memory (`ValueImportReceipt`, on `AppRouter`) until the app quits or another import replaces it.
+
+**What a file can be** (`ValueImportText`, `ImportTable`, `ImportDateParser`, `ImportNumberParser`, `ValueImportFile`; every form below is a unit test, and so are exports in the shape Excel, Numbers, Google Sheets, Withings, Fitbit and Libra write them):
+
+- UTF-8 with or without a byte order mark, UTF-16 with a mark (Excel's Unicode text) or Windows-1252; any line ending.
+- Comma, semicolon or tab separated: the one whose count per line is steadiest over the first lines, or what Excel's `sep=` first line says. Quoted fields, with doubled quotes and line breaks inside. Blank lines, `#` comment lines and a title line above the header are passed over.
+- With or without a header; columns in any order; other columns left out. The date column is the one most of whose cells are dates. The value column is the one whose heading names the task, its unit or a value ("Weight (lb)", "Gewicht"), a neighbouring measure ("BMI", "Fat mass", "trend") least; without headings, the first column of numbers after the dates. When more than one column holds numbers, the preview lists them to choose from.
+- Dates: year first (2024-03-05, 2024/3/5, 20240305); ISO 8601 with a time and a zone; day or month first with slashes or dashes; day first with points (05.03.2024); month names in English and in the device's language ("Mar 5, 2024", "5. März 2024", "5-Mar-24", "Tue, Mar 5, 2024", "March 5th, 2024"); 12- and 24-hour times, in the date's cell or a column of their own; two-digit years (00 to 69 are 2000s, as spreadsheets read them); a spreadsheet's day numbers under a Date heading.
+- **Day or month first.** A file that writes 05/03/2024 and has no date past the 12th anywhere is asked about: "The file does not say which comes first, the day or the month: “05/03/2024” could be either.", answered with the example as each order reads it ("Day first: March 5, 2024", "Month first: May 3, 2024"). Until it is answered the preview shows only how many rows there are ("24 rows to read"), since most of the dates mean nothing yet, and Import waits. One date such as 13/03/2024 anywhere in the file settles it for the whole file, and is not asked.
+- Numbers: the decimal mark is decided once for the whole file from all its values (a cell with both marks, a mark used twice, a lone comma not followed by three digits), so 84,2 is 84.2 in a semicolon file and 1,850.5 is 1850.5; thousands grouped with points, commas, spaces or apostrophes; a unit or currency around the number ("185.4 lb", "84,2 kg", "$1,200", "18.5%"); a minus sign of either kind. A cell with more than a number and a unit ("12:30", "2 lb 3 oz") is not a value.
+- A reading's day is its date; with a time, the app's day of that moment, so with a 4 AM day start a 1:30 AM reading belongs to the day before (6.1); a zone in the file is honoured. A day with more than one reading keeps the latest, by time, or the lower row without times; the preview says how many shared a day. Days after today are passed over.
+
+**Days the app already has** (`ValueImportPlan`, tested):
+
+- A day with nothing logged takes the reading as a log of one.
+- A logged day with no value takes the file's value, on its newest log.
+- A logged day with the same value, as shown at the task's places, is left alone.
+- A logged day with a different value **keeps the app's** by default, since it was entered at the time; the preview offers "Use the file's values" instead.
+- **Readings before the task began** move its first day back to the earliest, as a correction before the first day does (6.10), and the preview says so. Decided: the readings are completions of the task, and a first day left where it was would leave them out of the calendar, the streaks and the averages while the graph showed them.
+- A file whose unit differs from the task's is pointed out ("The file gives kg and Weight records lb. Values are imported as they are, not converted."), and so is one whose middle value is half the task's latest or less, or twice or more.
+
+**What years of history do** to the rest of the app:
+
+- The 30- and 90-day cards, Trends' 30/90 figures, Most completed and Most neglected look at the last 30 or 90 days only, so history older than that changes nothing there.
+- Streaks count back through the imported periods: years of weekly weigh-ins make a long current and best streak, and a week with no reading in the file breaks one, as it did. Average streak follows.
+- The heat calendar and its year view show the imported days lit and the days between them as missed. Trends' all-tasks heat starts at the earliest first day of any task, so for the years before the others began it shows this task alone.
+- Times for ten years of weekly and of daily readings are in BUILD_NOTES; none is noticeable.
 
 **Trends** are unaffected: they are built from counts, and a value task counts like any other task. Nothing new is stored: `tracksValue`, `valueDecimals`, `unit`, `Entry.value` and `LogEvent.value` came with schema version 2.
 

@@ -16,6 +16,7 @@ struct TaskDetailView: View {
 
     /// The full history is pushed over this page (DESIGN.md 7.3).
     @State private var showsHistory = DebugLaunch.openHistory
+    @State private var importFailure: String?
 
     /// False once the task has been deleted from the edit sheet.
     private var exists: Bool {
@@ -80,6 +81,7 @@ struct TaskDetailView: View {
                     if sections.graph {
                         graphPanel(history: history, calc: calc)
                     }
+                    importRow
                 }
 
                 averages(history: history, snapshot: snapshot, calc: calc)
@@ -167,6 +169,44 @@ struct TaskDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Import values, and Undo import while this task's last import can be
+    /// taken back (DESIGN.md 7.10, Import).
+    private var importRow: some View {
+        let receipt = router.lastImport.flatMap { $0.taskID == task.id ? $0 : nil }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                SLButton(title: "Import values", symbol: "square.and.arrow.down", fillsWidth: true) {
+                    router.sheet = .importValues(task)
+                }
+                .accessibilityIdentifier("value-import")
+                if receipt != nil {
+                    SLButton(title: "Undo import", symbol: "arrow.uturn.backward", fillsWidth: true) {
+                        undoImport()
+                    }
+                    .accessibilityIdentifier("value-import-undo")
+                }
+            }
+            if let receipt {
+                SLNote(importFailure ?? ValueImportPreview.done(receipt))
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("value-import-note")
+            }
+        }
+    }
+
+    private func undoImport() {
+        guard let receipt = router.lastImport else { return }
+        let store = EntryStore(context: context, clock: clock)
+        do {
+            try store.undoImport(receipt)
+            router.lastImport = nil
+            importFailure = nil
+            router.dataChanged()
+        } catch {
+            importFailure = "The import could not be taken back, because the change could not be saved. Try again."
         }
     }
 

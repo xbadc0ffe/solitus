@@ -218,6 +218,7 @@ struct TaskEditSheet: View {
                     format: { TaskDraft.decimalsExample($0) }
                 )
                 .accessibilityIdentifier("value-decimals")
+                SLNote("Past readings can be imported from a file on the task's details page.")
             }
         }
     }

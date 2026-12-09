@@ -84,6 +84,8 @@ struct RootView: View {
                 TrackFilterSheet()
             case .enterValue(let request):
                 ValueEntrySheet(request: request, clock: clock)
+            case .importValues(let task):
+                ValueImportSheet(task: task, clock: clock)
             }
         }
         // Over every screen and sheet.
@@ -169,6 +171,12 @@ struct RootView: View {
                 let named = DebugLaunch.editTask.flatMap { name in tasks.first { $0.name == name } }
                 if let task = named ?? tasks.first(where: \.tracksValue) {
                     router.sheet = .enterValue(ValueEntryRequest(task: task, weekStart: settings.weekStart) { _ in })
+                }
+            case "import":
+                let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+                let named = DebugLaunch.editTask.flatMap { name in tasks.first { $0.name == name } }
+                if let task = named ?? tasks.first(where: \.tracksValue) {
+                    router.sheet = .importValues(task)
                 }
             case "trend": router.sheet = .trendGraph
             case "erase": router.sheet = .eraseData

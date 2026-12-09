@@ -233,4 +233,82 @@ final class ValueTaskUITests: SolitusUITestCase {
         XCTAssertTrue(latest.label.contains("179.5 lb"), latest.label)
         XCTAssertTrue(element("value-stat-lowest").label.contains("179.5 lb"), element("value-stat-lowest").label)
     }
+
+    // MARK: Import
+
+    /// Opens Read's details as a value task and the import sheet from there.
+    private func openImport(file: StaticString = #filePath, line: UInt = #line) {
+        launch(["-setTask", "Read:value=1,unit=lb,places=1", "-openTask", "Read"])
+        let button = element("value-import")
+        reveal(button, file: file, line: line)
+        button.tap()
+        XCTAssertTrue(element("import-text").waitForExistence(timeout: 5), "the import sheet did not open", file: file, line: line)
+    }
+
+    private func paste(_ rows: String) {
+        let text = element("import-text")
+        text.tap()
+        text.typeText(rows)
+        element("import-read").tap()
+    }
+
+    /// Pasted rows are previewed, imported in one go, shown in the log, the
+    /// headline numbers and the graph, and taken back by Undo import.
+    func testPastingRowsPreviewsAndImportsThem() {
+        openImport()
+        paste("Date,Weight (lb)\n2026-11-14,185.4\n2026-11-15,185.9\n2026-11-16,185.1\n")
+        let summary = element("import-summary")
+        XCTAssertTrue(summary.waitForExistence(timeout: 5), "no preview")
+        XCTAssertTrue(summary.label.contains("3 readings"), summary.label)
+        XCTAssertTrue(summary.label.contains("Nov 14, 2026 to Nov 16, 2026"), summary.label)
+        XCTAssertTrue(summary.label.contains("From 185.1 lb to 185.9 lb"), summary.label)
+        let importButton = app.buttons["Import"]
+        XCTAssertTrue(importButton.isEnabled)
+        importButton.tap()
+        XCTAssertTrue(summary.waitForNonExistence(timeout: 5), "the sheet did not close")
+
+        let readings = element("value-stat-readings")
+        reveal(readings)
+        XCTAssertEqual(readings.label, "Readings: 3")
+        let graph = element("value-graph")
+        reveal(graph)
+        XCTAssertTrue((graph.value as? String)?.hasPrefix("3 readings from") == true, String(describing: graph.value))
+        let note = element("value-import-note")
+        reveal(note)
+        XCTAssertEqual(note.label, "Imported 3 readings.")
+        let row = element("log-2026-11-16")
+        reveal(row)
+        XCTAssertTrue(row.label.contains("185.1 lb"), row.label)
+
+        let undo = element("value-import-undo")
+        reveal(undo)
+        undo.tap()
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
+        reveal(readings)
+        XCTAssertEqual(readings.label, "Readings: 0")
+    }
+
+    /// A file whose dates read either way asks which comes first, and
+    /// Import waits for the answer.
+    func testAnAmbiguousFileAsksHowItsDatesAreWritten() {
+        openImport()
+        paste("03/04/2026;185,5\n05/06/2026;185,1\n")
+        let dayFirst = element("import-order-dayFirst")
+        XCTAssertTrue(dayFirst.waitForExistence(timeout: 5), "the date question was not asked")
+        XCTAssertTrue(dayFirst.label.contains("April 3, 2026"), dayFirst.label)
+        XCTAssertTrue(element("import-order-monthFirst").label.contains("March 4, 2026"), element("import-order-monthFirst").label)
+        let importButton = app.buttons["Import"]
+        XCTAssertFalse(importButton.isEnabled)
+        XCTAssertTrue(element("import-action").label.contains("Choose how the dates are written"), element("import-action").label)
+
+        dayFirst.tap()
+        XCTAssertTrue(importButton.isEnabled)
+        let summary = element("import-summary")
+        XCTAssertTrue(summary.label.contains("Apr 3, 2026 to Jun 5, 2026"), summary.label)
+        importButton.tap()
+        XCTAssertTrue(summary.waitForNonExistence(timeout: 5), "the sheet did not close")
+        let readings = element("value-stat-readings")
+        reveal(readings)
+        XCTAssertEqual(readings.label, "Readings: 2")
+    }
 }

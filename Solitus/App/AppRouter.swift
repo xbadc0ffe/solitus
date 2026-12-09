@@ -15,6 +15,8 @@ enum SheetRoute: Identifiable {
     /// The value sheet (DESIGN.md 7.10): a value task's number, asked for
     /// when a hold lands or VoiceOver logs one.
     case enterValue(ValueEntryRequest)
+    /// Importing a value task's past readings (DESIGN.md 7.10, Import).
+    case importValues(TaskItem)
 
     var id: String {
         switch self {
@@ -26,6 +28,7 @@ enum SheetRoute: Identifiable {
         case .categories: return "categories"
         case .trackFilter: return "track-filter"
         case .enterValue(let request): return "value-" + request.id.uuidString
+        case .importValues(let task): return "import-" + task.id.uuidString
         }
     }
 
@@ -38,10 +41,15 @@ enum SheetRoute: Identifiable {
 }
 
 /// App-wide navigation state that is not owned by one screen: which sheet is
-/// up, and a counter that tells the root view the data changed.
+/// up, a counter that tells the root view the data changed, and the last
+/// value import, which Task details can take back until the app quits.
 @Observable
 final class AppRouter {
     var sheet: SheetRoute?
+
+    /// The last import of past values (DESIGN.md 7.10), for Undo import.
+    /// Kept in memory only: nothing stored marks a record as imported.
+    var lastImport: ValueImportReceipt?
 
     /// Goes up whenever a task or an entry changes, so reminders are rebuilt
     /// (DESIGN.md section 10).
