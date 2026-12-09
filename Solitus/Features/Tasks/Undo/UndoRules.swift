@@ -36,6 +36,8 @@ nonisolated enum ShakeUndoPolicy {
 nonisolated struct UndoMessage: Hashable, Sendable {
     enum Kind: Hashable, Sendable {
         case undid, redid, nothing
+        /// The undo was found but its save failed, so nothing changed.
+        case failed
     }
 
     var kind: Kind
@@ -59,6 +61,10 @@ nonisolated struct UndoMessage: Hashable, Sendable {
     }
 
     static let nothing = UndoMessage(kind: .nothing, title: "Nothing to undo today", detail: nil)
+
+    /// A shake found a log to undo, but taking it back could not be saved:
+    /// the store was rolled back, so the log is still there.
+    static let failed = UndoMessage(kind: .failed, title: "The undo could not be saved", detail: "Nothing was changed")
 
     /// A card's progress as words in a sentence: "0/1 today", "none
     /// today", "done today", "done, 9 today", "1/2 allowed today",

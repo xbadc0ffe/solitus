@@ -51,14 +51,6 @@ struct TaskEditSheet: View {
                     .transition(pageTransition(edge: .leading))
             }
         }
-        .confirmationDialog(
-            "Delete this task and everything logged for it?",
-            isPresented: $confirmsDelete,
-            titleVisibility: .visible
-        ) {
-            Button("Delete", role: .destructive, action: delete)
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
     /// The form's groups, scrolling under the bar.
@@ -272,8 +264,43 @@ struct TaskEditSheet: View {
                 action: toggleArchive
             )
             SLNote("An archived task leaves Track and Trends but keeps its history.")
-            SLButton(title: "Delete", symbol: "trash", tone: .destructive, fillsWidth: true) {
-                confirmsDelete = true
+            if confirmsDelete, let task {
+                deleteConfirmation(task)
+            } else {
+                SLButton(title: "Delete", symbol: "trash", tone: .destructive, fillsWidth: true) {
+                    withAnimation(.snappy(duration: 0.2)) { confirmsDelete = true }
+                }
+                .accessibilityIdentifier("task-delete")
+            }
+        }
+    }
+
+    /// Asked in the form, not in a system dialog, so it says in the app's
+    /// own words what goes with the task: how many days were logged, since
+    /// when, and a value task's readings (DESIGN.md 7.4).
+    private func deleteConfirmation(_ task: TaskItem) -> some View {
+        let counts = task.dayCounts.filter { $0.value > 0 }
+        // Days with a value, as Task details counts its readings.
+        let readings = task.entries.filter { $0.count > 0 && $0.value != nil }.count
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(TaskDeletion.question(task.name))
+                .font(theme.font(.body).weight(.semibold))
+                .foregroundStyle(theme.palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            SLNote(TaskDeletion.consequence(
+                loggedDays: counts.count,
+                readings: readings,
+                since: counts.keys.min(),
+                calendar: clock.calendar
+            ))
+            .accessibilityIdentifier("task-delete-consequence")
+            HStack(spacing: 8) {
+                SLButton(title: "Cancel", fillsWidth: true) {
+                    withAnimation(.snappy(duration: 0.2)) { confirmsDelete = false }
+                }
+                .accessibilityIdentifier("task-delete-cancel")
+                SLButton(title: "Delete", symbol: "trash", tone: .destructive, fillsWidth: true, action: delete)
+                    .accessibilityIdentifier("task-delete-confirm")
             }
         }
     }

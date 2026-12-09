@@ -36,6 +36,9 @@ import Testing
         #expect(UndoMessage.nothing.title == "Nothing to undo today")
         #expect(UndoMessage.nothing.detail == nil)
         #expect(UndoMessage.nothing.announcement == "Nothing to undo today.")
+        // A failed save is not "nothing to undo".
+        #expect(UndoMessage.failed.kind == .failed)
+        #expect(UndoMessage.failed.announcement == "The undo could not be saved. Nothing was changed.")
     }
 
     @Test func everyCardStatusReadsAsASentence() {

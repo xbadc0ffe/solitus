@@ -6,12 +6,17 @@ import SwiftUI
 ///
 /// A page may pin a header (its title and an action) to the top: the
 /// header stays put while the content scrolls below it, fading out at the
-/// header's lower edge.
+/// header's lower edge. A pushed page with no header, whose Back and other
+/// buttons float over the top of the screen (Task details), can have its
+/// content fade out the same way below them (`fadesUnderBar`).
 struct SLScreen<Header: View, Content: View>: View {
     /// Nil lets the content use the full width (the Track grid does).
     let maxWidth: CGFloat?
     let header: Header?
     let content: Content
+    /// The content fades out where the navigation bar's buttons begin,
+    /// instead of running behind them.
+    var fadesUnderBar = false
 
     @Environment(\.slTheme) private var theme
 
@@ -40,6 +45,13 @@ struct SLScreen<Header: View, Content: View>: View {
                     .mask { topFade(height: metrics.panelSpacing) }
             }
             .background(SLBackground())
+        } else if fadesUnderBar {
+            // The mask starts at the top of the safe area, which on a
+            // pushed page is the bottom of the navigation bar: content
+            // above it is hidden, and fades in over the first points below.
+            scrollView(topPadding: SLScreen.topPadding)
+                .mask { topFade(height: SLScreen.topPadding) }
+                .background(SLBackground())
         } else {
             scrollView(topPadding: SLScreen.topPadding)
                 .background(SLBackground())
@@ -84,10 +96,11 @@ struct SLScreen<Header: View, Content: View>: View {
 }
 
 extension SLScreen where Header == EmptyView {
-    init(maxWidth: CGFloat? = SLMetrics.standard.pageMaxWidth, @ViewBuilder content: () -> Content) {
+    init(maxWidth: CGFloat? = SLMetrics.standard.pageMaxWidth, fadesUnderBar: Bool = false, @ViewBuilder content: () -> Content) {
         self.maxWidth = maxWidth
         self.header = nil
         self.content = content()
+        self.fadesUnderBar = fadesUnderBar
     }
 }
 

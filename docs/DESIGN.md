@@ -126,6 +126,7 @@ Solitus/
       Undo/           LogUndo (shake to undo and Redo, 8.3), UndoRules (its rules, wording and
                       timings), UndoBannerView
       Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value),
+                      TaskDeletion (what Delete asks and says will be lost),
                       IconPickerPage, SymbolCatalog (the symbols, in sections, with keywords),
                       EmojiCatalog (emoji by Unicode name), IconSearch (how both are searched),
                       PreferredSlotsGroup (the form's preferred times or days and Remind me),
@@ -535,7 +536,7 @@ Only Done cards dim; the dimming is `SLCardEmphasis`. Until 26.0.4 the whole Don
 
 Pushed from a card. Top to bottom:
 
-1. **Bar**: back to Track on the left, Edit on the right (opens the Add/Edit sheet).
+1. **Bar**: back to Track on the left, Edit on the right (opens the Add/Edit sheet). The two float over the page with no bar behind them; the page's content fades out where they begin rather than running behind them (`SLScreen`'s `fadesUnderBar`), the same fade as under a pinned page title.
 2. **Tracker card** (112 high): the title, the period (with the category after it, "Daily · Health", when the task has one), and the status. The entire card fills in sections exactly like the Track card. A long press here also logs.
 3. **Undo control** **(not mocked)**: a small "Undo last" button under the tracker card that takes back this task's newest log of today: its newest record (5.5), or on a day from before records were kept, one of the day's count. Hidden when today's count is 0. See 8.3.
 4. **Last 30 days** and **Last 90 days**: two separate cards (58 high), stacked. Each shows its label on the left and the percentage on the right. The card's own background is the fill: a gradient that brightens toward the level and then fades out over a short distance. There is no hard line and no inner bar. Colour follows 6.5.
@@ -567,7 +568,7 @@ Until 26.0.6 there was no line graph on this screen.
 
 ### 7.4 Add / Edit task
 
-One form for both. Presented as a sheet (the mockup draws it as a full screen; build it as a sheet). Cancel on the left, Save on the right. Editing an existing task adds Archive and Delete at the bottom; Delete asks for confirmation.
+One form for both. Presented as a sheet (the mockup draws it as a full screen; build it as a sheet). Cancel on the left, Save on the right. Editing an existing task adds Archive and Delete at the bottom. Delete asks first, in the form rather than in a system dialog, and says what will be lost (`TaskDeletion`, tested): "Delete Walk?", then "Its 87 logged days since Jul 2, 2026 go with it. This cannot be undone; Archive keeps the history and takes the task off Track.", naming a value task's readings too ("…, and the 467 readings on them") and saying "Nothing has been logged for it yet." when nothing has, with Cancel and Delete side by side in place of the Delete button.
 
 | Group | Controls |
 |---|---|
@@ -761,7 +762,7 @@ Decided in 26.0.6 (12.4). There are two ways to take a log back. Entering a numb
 - **Scope: today, across tasks.** The shake undoes the newest record (5.5) of the app's day (6.1), on any task that is not archived. Yesterday is never reached, even for a weekly task in the same week: a shake is a reflex, and it must not quietly change a day that is over. The order is the order the logs were made, across tasks, as Edit › Undo is in other apps. Each shake reads the store, so it works the same after the app has been closed, and when today's logs came from Task details.
 - **Granularity: one log.** A shake takes back one landing. A continued hold that landed three repetitions is three logs, and takes three shakes. A landing is what was felt (a pop and a haptic) and saved, so it is what the person remembers doing; a hold that went one further than meant is put right with one shake, without losing the ones before it.
 - **Counts with no record are left alone.** A day logged before 26.0.6 has a total and no times (5.5); a shake cannot know such a log was the last thing done, so it never undoes it. Undo last on Task details can.
-- **Feedback.** A banner comes down at the top of the screen, over every screen and sheet: "Undid Walk", and under it what the card now reads, "Now 0/1 today". A firm haptic plays, VoiceOver announces the same words, and the banner offers **Redo**. Shaking with nothing recorded today shows "Nothing to undo today" with a soft haptic, briefly, and changes nothing.
+- **Feedback.** A banner comes down at the top of the screen, over every screen and sheet: "Undid Walk", and under it what the card now reads, "Now 0/1 today". A firm haptic plays, VoiceOver announces the same words, and the banner offers **Redo**. Shaking with nothing recorded today shows "Nothing to undo today" with a soft haptic, briefly, and changes nothing. If the undo cannot be saved (the store refuses the change and it is rolled back), the banner says so instead: "The undo could not be saved", "Nothing was changed", with the error haptic and a warning symbol, for the full banner time.
 - **Redo** puts back the log the banner names, exactly as it was (its time, amount and value), and says "Redid Walk". After several undos, Redo goes back through them, newest undone first, as long as the banner is up. Anything else that changes the data (a hold, an edit, erasing) ends Redo, since putting a log back is only safe while nothing else has moved.
 - **On Track** the undone card changes in place, the banner and the new state register for a beat, and then it travels back to its place with the same choreography as any change of order (7.2): a card that is no longer done rises out of the done cards and goes back among those still to do.
 - **When a shake is ignored.** When Shake to Undo is off in the system's settings (Settings › Accessibility › Touch), or the app's **Shake to undo** switch is off (Settings › Tracking, on by default). Also while a text field has focus: the shake belongs to the system's text undo ("Undo Typing"), and no log is undone behind the form. Two shakes within 0.7 s count as one, because a hard shake can be reported twice.
@@ -1060,7 +1061,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 **Shake to undo (26.0.6)**
 
 - The banner is `SLBanner` on the tab bar's surface (`.bar`), drawn above `SLSheet` in the root view, 6 points under the safe area at the top, at most 480 wide. While it is up it covers Track's header (the date and time) and the top of a sheet's bar; it is gone in 4 s, or at once on a new banner.
-- The haptics are `sensoryFeedback` impacts **(v1 proposal)**: rigid at 0.9 for an undo, rigid at 0.6 for a redo, soft at 0.4 for "Nothing to undo today", so none feels like a hold's landing (8.2).
+- The haptics are `sensoryFeedback` impacts **(v1 proposal)**: rigid at 0.9 for an undo, rigid at 0.6 for a redo, soft at 0.4 for "Nothing to undo today", so none feels like a hold's landing (8.2); a failed undo plays the system's error haptic.
 - Each undo and redo rebuilds the pending reminders, as any log does (section 10).
 - Debug builds take `-logTasks Walk,Read`, which logs one for each named task after seeding, as a hold would, with its record, so a shake has something to undo in screenshots and UI tests. The sample tasks' own counts for today have no records.
 

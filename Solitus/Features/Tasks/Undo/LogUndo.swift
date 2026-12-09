@@ -42,7 +42,16 @@ final class LogUndo {
         lastShake = now
 
         let store = EntryStore(context: context, clock: clock, weekStart: weekStart)
-        guard let undone = try? store.undoLatest(), let task = task(undone.taskID, in: context) else {
+        let found: UndoneLog?
+        do {
+            found = try store.undoLatest()
+        } catch {
+            // The save failed and was rolled back: the log is still there,
+            // and saying there was nothing to undo would be wrong.
+            show(.failed, canRedo: trail.canRedo, voiceOver: voiceOver)
+            return
+        }
+        guard let undone = found, let task = task(undone.taskID, in: context) else {
             // What was undone before can still be put back.
             show(.nothing, canRedo: trail.canRedo, voiceOver: voiceOver)
             return

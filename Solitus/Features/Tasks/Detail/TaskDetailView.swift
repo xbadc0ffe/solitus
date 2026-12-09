@@ -57,7 +57,9 @@ struct TaskDetailView: View {
         let sections = task.detailSections
 
         return ScrollViewReader { proxy in
-            SLScreen {
+            // Back and Edit float over the top of the page; the content
+            // fades out below them instead of running behind them.
+            SLScreen(fadesUnderBar: true) {
                 TaskCard(
                     task: task,
                     rules: history.rules,

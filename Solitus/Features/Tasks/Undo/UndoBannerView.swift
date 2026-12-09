@@ -44,6 +44,7 @@ struct UndoBannerView: View {
         case .undid: return "arrow.uturn.backward"
         case .redid: return "arrow.uturn.forward"
         case .nothing: return "minus"
+        case .failed: return "exclamationmark.triangle"
         }
     }
 
@@ -55,6 +56,7 @@ struct UndoBannerView: View {
         case .undid: return .impact(flexibility: .rigid, intensity: 0.9)
         case .redid: return .impact(flexibility: .rigid, intensity: 0.6)
         case .nothing: return .impact(flexibility: .soft, intensity: 0.4)
+        case .failed: return .error
         }
     }
 }

@@ -396,14 +396,27 @@ final class SolitusUITests: SolitusUITestCase {
         row.tap()
         XCTAssertTrue(app.staticTexts["Edit task"].waitForExistence(timeout: 5))
 
-        let delete = app.buttons["Delete"]
+        let delete = app.buttons["task-delete"]
         for _ in 0..<6 where !delete.isHittable {
             app.swipeUp()
         }
+        // The confirmation is in the form and names what goes with the
+        // task. Cancel puts the Delete button back.
         delete.tap()
-        // The confirmation.
-        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Delete'")).element(boundBy: app.buttons.matching(NSPredicate(format: "label == 'Delete'")).count - 1)
+        XCTAssertTrue(app.staticTexts["Delete Read?"].waitForExistence(timeout: 5))
+        let consequence = app.staticTexts["task-delete-consequence"]
+        XCTAssertTrue(consequence.label.contains("logged days since"), consequence.label)
+        XCTAssertTrue(consequence.label.contains("cannot be undone"), consequence.label)
+        app.buttons["task-delete-cancel"].tap()
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Delete Read?"].exists)
+
+        delete.tap()
+        let confirm = app.buttons["task-delete-confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !confirm.isHittable {
+            app.swipeUp()
+        }
         confirm.tap()
 
         XCTAssertTrue(app.staticTexts["Edit task"].waitForNonExistence(timeout: 5))
