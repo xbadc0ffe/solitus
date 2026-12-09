@@ -126,6 +126,13 @@ final class TrackChoreographer {
         earliestMove = max(earliestMove, .now + .seconds(TrackMotion.completionBeat))
     }
 
+    /// Something changed a card without a touch (shake to undo): nothing
+    /// moves for `seconds`, then the cards go to the newest order.
+    func beat(_ seconds: TimeInterval) {
+        earliestMove = max(earliestMove, .now + .seconds(seconds))
+        if needsMove { schedule() }
+    }
+
     func gridSizeChanged(_ size: CGSize) {
         guard size != gridSize else { return }
         let resized = gridSize != .zero && size.width != gridSize.width

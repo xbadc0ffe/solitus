@@ -17,6 +17,9 @@ nonisolated enum TrackMotion {
     static let completionBeat: TimeInterval = 0.45
     /// From the finger lifting to the earliest moment the cards move.
     static let liftDelay: TimeInterval = 0.12
+    /// From an undo or redo by shaking to the earliest moment the cards
+    /// move: the banner comes in and the card changes before it travels.
+    static let undoBeat: TimeInterval = 0.35
 
     /// The travelling card's spring: response and damping fraction.
     static let travelResponse = 0.55

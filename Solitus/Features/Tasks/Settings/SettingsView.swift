@@ -57,6 +57,10 @@ private struct SettingsContent: View {
     @Query(sort: \TaskItem.sortOrder) private var tasks: [TaskItem]
 
     @State private var permission: NotificationPermission = .notAsked
+    /// Shake to undo (DESIGN.md 8.3): the app's switch, and the system's
+    /// own, which comes first.
+    @AppStorage(AppPreferences.shakeToUndo, store: AppPreferences.store) private var shakeToUndo = true
+    @State private var systemShakeToUndo = UIAccessibility.isShakeToUndoEnabled
 
     private static let groupSizeRange = 1...10
     private static let repository = URL(string: "https://github.com/xbadc0ffe/solitus")
@@ -85,6 +89,9 @@ private struct SettingsContent: View {
         .onChange(of: settings.trendGroupSize) { save() }
         .task(id: scenePhase) {
             permission = await NotificationPermission.current()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.shakeToUndoDidChangeNotification)) { _ in
+            systemShakeToUndo = UIAccessibility.isShakeToUndoEnabled
         }
     }
 
@@ -146,6 +153,8 @@ private struct SettingsContent: View {
             )
             .accessibilityIdentifier("day-start")
             SLNote("What you log before this time counts for the day before. Nothing already logged moves.")
+            SLToggle(label: "Shake to undo", note: shakeNote, isOn: $shakeToUndo)
+                .accessibilityIdentifier("shake-to-undo")
         }
     }
 
@@ -235,6 +244,13 @@ private struct SettingsContent: View {
     }
 
     // MARK: Helpers
+
+    private var shakeNote: String {
+        if !systemShakeToUndo {
+            return "Shake to Undo is off in Settings › Accessibility › Touch, so shaking does nothing here either."
+        }
+        return "Shake the phone to take back the last thing you logged today. Shake again to go further back."
+    }
 
     private func save() {
         try? context.save()

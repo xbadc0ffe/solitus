@@ -9,6 +9,7 @@ struct TrackView: View {
     @Environment(\.appClock) private var clock
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppRouter.self) private var router
+    @Environment(LogUndo.self) private var logUndo
 
     @Query(filter: #Predicate<TaskItem> { !$0.isArchived }, sort: \TaskItem.sortOrder)
     private var tasks: [TaskItem]
@@ -85,6 +86,11 @@ struct TrackView: View {
                 // the choreographer's to play.
                 .onChange(of: slots, initial: true) {
                     choreographer.update(target: slots, visible: path.isEmpty, style: moveStyle(settings))
+                }
+                // Shake to undo changed a card: the banner and the card's
+                // new state register before it travels back (DESIGN.md 8.3).
+                .onChange(of: logUndo.changeCount) {
+                    choreographer.beat(TrackMotion.undoBeat)
                 }
             }
             .onDisappear { choreographer.stop() }

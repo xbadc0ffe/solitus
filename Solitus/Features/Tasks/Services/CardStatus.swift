@@ -117,6 +117,9 @@ nonisolated enum CardStatusFormatter {
     /// beside "today" (DESIGN.md 7.2).
     static let noneLogged = "None"
 
+    /// What a met Do card says (DESIGN.md 7.2).
+    static let done = "Done"
+
     /// The progress line from the table in DESIGN.md 6.2 and 7.2.
     ///
     /// Avoid cards: "None" while nothing is logged; then the count, or
@@ -134,7 +137,7 @@ nonisolated enum CardStatusFormatter {
             if snapshot.isMet {
                 // "At least" keeps counting past the target.
                 let extra = rules.goalMode == .atLeast && count > rules.doTarget ? "\(count) " : ""
-                return CardStatus(value: "Done", caption: extra + when)
+                return CardStatus(value: done, caption: extra + when)
             }
             return CardStatus(value: "\(count)/\(rules.doTarget)", caption: when)
         case .avoid:

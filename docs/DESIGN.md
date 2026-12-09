@@ -79,10 +79,12 @@ Solitus/
   App/                SolitusApp, RootView, AppSection, ModelContainerFactory,
                       StoreFailureView (shown instead of the app when the store cannot be opened), AppVersion,
                       AppNow (the clock and "now" in the environment), AppRouter (the open sheet),
-                      DebugLaunch (launch arguments for checking screens; debug builds only)
+                      DebugLaunch (launch arguments for checking screens; debug builds only),
+                      ShakeCatcher (hears a shake on every screen, 8.3)
   Core/               DayKey.swift, PeriodCalculator.swift, AppSettings.swift,
                       AppDay.swift (DayStart and AppDay: the app's day, 6.1),
-                      Clock.swift (AppClock, and AppNow: today, the time and the day start)
+                      Clock.swift (AppClock, and AppNow: today, the time and the day start),
+                      AppPreferences (choices kept in UserDefaults: Shake to undo)
   DesignSystem/
     Theme/            SLTheme.swift, SLPalette.swift, SLTypography.swift, SLMetrics.swift,
                       SLPaletteLevels (the palette's colours and opacities as plain values),
@@ -98,7 +100,8 @@ Solitus/
                       SLStatCard (and SLFillCard, SLButton, SLSwatch), SLChoiceRow (a row that opens
                       its picker beneath it), SLOptionRow (one choice in such a list),
                       SLTintPicker (and SLColorDot), SLIcon (a stored icon: symbol or emoji),
-                      SLIconView (draws either, including the faint icon on cards), SLEmojiField
+                      SLIconView (draws either, including the faint icon on cards), SLEmojiField,
+                      SLBanner (a brief message at the top, over everything, with an optional action)
   Features/
     Tasks/
       Models/         TaskItem.swift, Entry.swift, Slot.swift, LogEvent.swift, TaskCategory.swift,
@@ -117,6 +120,8 @@ Solitus/
                       TrackGrid (the grid's layout), TrackReorder (the plan of a move when cards
                       change places, and its timings, TrackMotion), TrackChoreographer (plays it)
       Detail/         TaskDetailView, HeatCalendar, YearHeatView
+      Undo/           LogUndo (shake to undo and Redo, 8.3), UndoRules (its rules, wording and
+                      timings), UndoBannerView
       Edit/           TaskEditSheet, TaskDraft (the form's rules, as a value),
                       IconPickerPage, SymbolCatalog (the symbols, in sections, with keywords),
                       EmojiCatalog (emoji by Unicode name), IconSearch (how both are searched),
@@ -482,6 +487,7 @@ Only Done cards dim; the dimming is `SLCardEmphasis`. Until 26.0.4 the whole Don
     - Dim: starts 0.3 s after it leaves and takes 0.35 s.
     - Off screen: 0.42 s to 24 points past the edge.
     - Fade: 0.15 s out, 0.25 s in.
+    - Beat after shake to undo or Redo: 0.35 s (8.3).
 
     The beat is set against the pop (0.4 s), so the completion is seen before the card leaves.
   - How: the grid is a plain, non-lazy `Layout` (`TrackGrid`), so every card's place is known. Every row is as high as the tallest card, so with large text all cards grow together. A moving card keeps its old place and animates an offset to its new one, on its own spring and delay. When all have settled, the new order is laid out and the offsets cleared in one transaction without animation, which changes nothing on screen. Offsets animate as transforms with no layout per frame, so a list of 40 cards moves as smoothly as ten. A `LazyVGrid` with `withAnimation` was used until 26.0.4. It knows no places off screen and moves every card at once, and it cannot hold a move back under a finger. Where the cards go, which travel and their delays is `TrackReorder`'s, with unit tests; `TrackChoreographer` decides when and plays it.
@@ -570,7 +576,7 @@ The management list.
 | Group | Controls |
 |---|---|
 | **Appearance** | Style (Flat now; 3D glass later). **Motion and effects** switch. Glass tint. Appearance (system, dark, light) once a light theme exists. |
-| **Tracking** | Week starts on (any weekday). **Day starts at**: a stepper in whole hours from Midnight to 6:00 AM, default Midnight (6.1), with the line "What you log before this time counts for the day before. Nothing already logged moves." |
+| **Tracking** | Week starts on (any weekday). **Day starts at**: a stepper in whole hours from Midnight to 6:00 AM, default Midnight (6.1), with the line "What you log before this time counts for the day before. Nothing already logged moves." **Shake to undo** (26.0.6): a switch, on by default, with the line "Shake the phone to take back the last thing you logged today. Shake again to go further back." When the system's Shake to Undo is off, the line says so instead: "Shake to Undo is off in Settings › Accessibility › Touch, so shaking does nothing here either." Kept in `UserDefaults` (`AppPreferences`), not the store, so it needs no schema change. |
 | **Streaks** | Emphasise streaks. Let streaks raise priority on Track. |
 | **Trends** | Tasks in the best and worst groups (default 5). |
 | **Notifications** | Status of the system permission, with a link to system Settings if denied. |
@@ -619,7 +625,21 @@ This behaviour is the `sweep` fill effect. It must sit behind `SLFillEffect` so 
 
 ### 8.3 Undo and direct entry
 
-Undo is on Task details (7.3). Entering an arbitrary number in one go is not designed yet (open question 12.4).
+Decided in 26.0.6 (12.4). There are two ways to take a log back. Entering a number larger than one in one go is still not designed (12.4).
+
+**Undo last** on Task details (7.3) takes back that task's newest log of today.
+
+**Shake to undo**, on every screen, takes back the newest log of today, on any task. Shake again and it goes on to the one before, and so on, newest first, until today has none left.
+
+- **Scope: today, across tasks.** The shake undoes the newest record (5.5) of the app's day (6.1), on any task that is not archived. Yesterday is never reached, even for a weekly task in the same week: a shake is a reflex, and it must not quietly change a day that is over. The order is the order the logs were made, across tasks, as Edit › Undo is in other apps. Each shake reads the store, so it works the same after the app has been closed, and when today's logs came from Task details.
+- **Granularity: one log.** A shake takes back one landing. A continued hold that landed three repetitions is three logs, and takes three shakes. A landing is what was felt (a pop and a haptic) and saved, so it is what the person remembers doing; a hold that went one further than meant is put right with one shake, without losing the ones before it.
+- **Counts with no record are left alone.** A day logged before 26.0.6 has a total and no times (5.5); a shake cannot know such a log was the last thing done, so it never undoes it. Undo last on Task details can.
+- **Feedback.** A banner comes down at the top of the screen, over every screen and sheet: "Undid Walk", and under it what the card now reads, "Now 0/1 today". A firm haptic plays, VoiceOver announces the same words, and the banner offers **Redo**. Shaking with nothing recorded today shows "Nothing to undo today" with a soft haptic, briefly, and changes nothing.
+- **Redo** puts back the log the banner names, exactly as it was (its time, amount and value), and says "Redid Walk". After several undos, Redo goes back through them, newest undone first, as long as the banner is up. Anything else that changes the data (a hold, an edit, erasing) ends Redo, since putting a log back is only safe while nothing else has moved.
+- **On Track** the undone card changes in place, the banner and the new state register for a beat, and then it travels back to its place with the same choreography as any change of order (7.2): a card that is no longer done rises out of the done cards and goes back among those still to do.
+- **When a shake is ignored.** When Shake to Undo is off in the system's settings (Settings › Accessibility › Touch), or the app's **Shake to undo** switch is off (Settings › Tracking, on by default). Also while a text field has focus: the shake belongs to the system's text undo ("Undo Typing"), and no log is undone behind the form. Two shakes within 0.7 s count as one, because a hard shake can be reported twice.
+- **How.** UIKit gives a shake to the first responder only, and drops it when there is none, as is usual in a SwiftUI app. An invisible view in the root view (`ShakeCatcher`) becomes first responder whenever nothing else is, and gives way to anything that asks, such as a text field. While a field has focus, the shake goes up the field's responder chain to the system's text undo and never reaches the catcher. The catcher offers no undo manager of its own, so the system's alert never appears for it. `LogUndo` does the undoing and holds the banner and the Redo trail; `EntryStore.undoLatest` and `restore` change the store (5.5). The rules, wording and timings (`ShakeUndoPolicy`, `UndoMessage`, `UndoTrail`, `LogUndoTiming`) have no SwiftUI and have unit tests. The UI tests shake the simulator as its Device › Shake menu does, by posting the notification UIKit listens for (`com.apple.UIKit.SimulatorShake`), so the app receives a real shake event through the responder chain.
+- Timings **(v1 proposal)**, in `LogUndoTiming`: the banner stays 4 s (10 s with VoiceOver running, to reach Redo), "Nothing to undo today" stays 1.8 s, and the card waits 0.35 s before it travels (`TrackMotion.undoBeat`).
 
 ### 8.4 Day rollover
 
@@ -752,7 +772,8 @@ This is the target look shown in the mockups with effects on. Do not build it in
 | Increase Contrast | Stronger borders (white at 30%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
 | Dynamic Type | Text scales, except one-line card titles. Cards grow taller rather than truncate status text. |
 | Low Power Mode | Motion updates pause. Track's cards change places on one plain spring, with no lift, stagger or blur (7.2). |
-| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". Heat cells read their date and level. Graph lines have text summaries. |
+| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". Heat cells read their date and level. Graph lines have text summaries. The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
+| Shake to Undo | When off (Accessibility › Touch), shaking undoes nothing, whatever the app's own switch says; Settings › Tracking says so under the switch (8.3). |
 
 The app's own **Motion and effects** switch turns the same things off regardless of system settings.
 
@@ -797,7 +818,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 1. **Heat for Avoid tasks.** Should heat mean occurrences (hot is bad), or staying clear (hot is good)? Should it use a different colour? Default: occurrences, same ramp.
 2. **Best and worst groups with few tasks.** Accept identical lines, or cap each group at half the task count? Default: accept.
 3. **Filters on Track.** Wanted (daily, weekly, monthly, expiring, neglected, plus custom), but placement is undecided. Default: omit.
-4. **Undo and direct entry.** Where undo lives, and how to enter a number larger than one at once. Default: "Undo last" on Task details; no direct entry.
+4. **Direct entry.** How to enter a number larger than one at once. Default: no direct entry. Where undo lives was decided in 26.0.6: Undo last on Task details, and shake to undo on every screen (8.3).
 5. **Light theme.** Not designed. Default: dark only.
 6. **Holding past an "exactly" target.** Ignore, warn, or allow and mark as over? Default: ignore with a soft haptic.
 7. **Tap versus double tap.** If the single-tap delay is annoying, alternatives are a visible details affordance or swapping the gestures.
@@ -897,6 +918,13 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - **Erase data** opens a sheet. Its first page suggests exporting a CSV (with the export button) and offers **Erase history** and **Erase everything**, each with a line saying how much it would delete; a choice with nothing to delete is disabled. Each opens a confirmation page: "This deletes" lists every kind of thing lost with its count ("10 tasks (2 archived)", "1555 logs over 121 days", "3 preferred times and days", categories and timed log records when there are any), "This keeps" lists what stays, and a line says it cannot be undone. Only holding **Hold to erase …** until its red fill crosses it erases (`SLHoldButton`, 1.5 seconds after the hold's 0.12-second rest, **v1 proposal**); a tap or an early lift does nothing but say "Keep holding until the button fills". VoiceOver activates it directly. A last page says what was erased.
 - Erase history deletes every `Entry` and `LogEvent` and keeps tasks, slots, categories and settings. It also sets each task's `createdAt` to the moment of erasing, so the tasks start again as if newly added; otherwise every erased day would count as missed in averages, streaks and heat. Erase everything deletes every `TaskItem`, `Slot`, `TaskCategory`, `Entry` and `LogEvent` and keeps `AppSettings`. The deleting is `DataEraser`; afterwards the pending reminders are rebuilt from what is left (none after erasing everything).
 - **Temporary:** while there are no tasks, a "Testing" group offers "Load sample tasks", which installs the ten mockup tasks with four months of invented history. It exists so TestFlight builds can be tried with data. Remove it before the public release.
+
+**Shake to undo (26.0.6)**
+
+- The banner is `SLBanner` on the tab bar's surface (`.bar`), drawn above `SLSheet` in the root view, 6 points under the safe area at the top, at most 480 wide. While it is up it covers Track's header (the date and time) and the top of a sheet's bar; it is gone in 4 s, or at once on a new banner.
+- The haptics are `sensoryFeedback` impacts **(v1 proposal)**: rigid at 0.9 for an undo, rigid at 0.6 for a redo, soft at 0.4 for "Nothing to undo today", so none feels like a hold's landing (8.2).
+- Each undo and redo rebuilds the pending reminders, as any log does (section 10).
+- Debug builds take `-logTasks Walk,Read`, which logs one for each named task after seeding, as a hold would, with its record, so a shake has something to undo in screenshots and UI tests. The sample tasks' own counts for today have no records.
 
 **The day start (6.1)**
 

@@ -27,6 +27,8 @@ import SwiftData
 ///                               count (today's count); tasks separated by semicolons
 ///     -extraTasks 30            add that many plain daily tasks after seeding (Extra 1, ...),
 ///                               every third one done today, to see a long Track
+///     -logTasks Walk,Read       log one for each named task after seeding, in that order, as
+///                               a hold would (with its record), for shake to undo
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
 ///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the
@@ -55,6 +57,7 @@ enum DebugLaunch {
     static let setIcon: String? = value(after: "-setIcon")
     static let setTask: String? = value(after: "-setTask")
     static let extraTasks: Int? = value(after: "-extraTasks").flatMap { Int($0) }
+    static let logTasks: String? = value(after: "-logTasks")
     static let inMemoryStore = arguments.contains("-inMemoryStore")
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
     static let fixedNow: Date? = value(after: "-fixedNow").flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
@@ -73,6 +76,7 @@ enum DebugLaunch {
     static let setIcon: String? = nil
     static let setTask: String? = nil
     static let extraTasks: Int? = nil
+    static let logTasks: String? = nil
     static let inMemoryStore = false
     static let simulateStoreFailure = false
     static let fixedNow: Date? = nil
@@ -88,8 +92,8 @@ enum DebugLaunch {
         tasks.first { $0.name == name }?.symbol = icon.stored
     }
 
-    /// Changes the tasks named in `-setTask` and adds `-extraTasks`. Debug
-    /// builds only; does nothing without the arguments.
+    /// Changes the tasks named in `-setTask`, adds `-extraTasks` and logs
+    /// `-logTasks`. Debug builds only; does nothing without the arguments.
     static func applyTaskChanges(context: ModelContext, clock: any AppClock) {
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         let store = EntryStore(context: context, clock: clock)
@@ -126,6 +130,11 @@ enum DebugLaunch {
                 if index % 3 == 2 {
                     try? store.add(task.target, to: task, on: clock.today)
                 }
+            }
+        }
+        for name in (logTasks ?? "").split(separator: ",") {
+            if let task = tasks.first(where: { $0.name == String(name) }) {
+                _ = try? store.logOne(for: task)
             }
         }
         try? context.save()

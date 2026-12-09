@@ -217,6 +217,109 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertEqual(card("Medication").frame.minY, stays, accuracy: 1, "a card above it moved")
     }
 
+    // MARK: Shake to undo
+
+    /// Shaking undoes today's logs newest first, across tasks, each with a
+    /// banner; the undone card travels back; Redo puts a log back; and with
+    /// nothing recorded left, the banner says so and counts from before
+    /// (the sample tasks' history) are left alone.
+    func testShakingStepsBackThroughTodaysLogsAndRedoPutsOneBack() {
+        let walk = card("Walk"), read = card("Read")
+        XCTAssertTrue(walk.waitForExistence(timeout: 10))
+        walk.press(forDuration: 1.0)
+        XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
+        read.press(forDuration: 1.0)
+        XCTAssertTrue(waitForLabel(read, containing: "Done"), read.label)
+        let settled = expectation(for: NSPredicate { _, _ in self.isBefore(self.card("Tobacco"), read) }, evaluatedWith: nil)
+        wait(for: [settled], timeout: 6)
+
+        shake()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Read"), "no banner for the undo: " + undoBanner.label)
+        XCTAssertTrue(undoBanner.label.contains("Now 0/1 today"), undoBanner.label)
+        XCTAssertTrue(waitForLabel(read, containing: "0/1"), read.label)
+        XCTAssertTrue(walk.label.contains("Done"), "the shake undid more than one: " + walk.label)
+        // Read travels back above the clear Avoid card.
+        let back = expectation(for: NSPredicate { _, _ in self.isBefore(read, self.card("Tobacco")) }, evaluatedWith: nil)
+        wait(for: [back], timeout: 6)
+
+        shake()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
+        XCTAssertTrue(waitForLabel(walk, containing: "0/1"), walk.label)
+
+        let redo = app.buttons["banner-action"]
+        XCTAssertTrue(redo.waitForExistence(timeout: 3), "no Redo on the banner")
+        redo.tap()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Redid Walk"), undoBanner.label)
+        XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
+
+        shake()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
+        XCTAssertTrue(waitForLabel(walk, containing: "0/1"), walk.label)
+        shake()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Nothing to undo today"), undoBanner.label)
+        XCTAssertTrue(card("Medication").label.contains("1/3"), "a count from before records was undone: " + card("Medication").label)
+        XCTAssertTrue(card("Drinks").label.contains("2 today"), card("Drinks").label)
+    }
+
+    /// A shake with the form open undoes a log, the banner over the sheet.
+    /// While a text field has focus the shake belongs to the system's text
+    /// undo and no log is undone. With "Shake to undo" off in Settings,
+    /// shaking does nothing.
+    func testShakeLeavesTypingToTheSystemAndCanBeTurnedOff() {
+        let walk = card("Walk"), read = card("Read")
+        XCTAssertTrue(walk.waitForExistence(timeout: 10))
+        walk.press(forDuration: 1.0)
+        XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
+        read.press(forDuration: 1.0)
+        XCTAssertTrue(waitForLabel(read, containing: "Done"), read.label)
+
+        openTab("Tasks")
+        app.buttons["Add a task"].tap()
+        XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
+        shake()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Read"), "no undo with the form open: " + undoBanner.label)
+        XCTAssertTrue(app.staticTexts["New task"].exists, "the form closed")
+
+        let name = app.textFields["Task name"]
+        name.tap()
+        name.typeText("Floss")
+        shake()
+        // The system's own Shake to Undo takes it: its "Undo Typing" alert,
+        // and on iOS 27 a one-time tip about the three-finger gesture.
+        let undoTyping = app.alerts.firstMatch
+        XCTAssertTrue(undoTyping.waitForExistence(timeout: 4), "the system's text undo did not answer the shake")
+        undoTyping.buttons["Cancel"].tap()
+        let tip = app.buttons["OK"]
+        if tip.waitForExistence(timeout: 2) {
+            tip.tap()
+        }
+        XCTAssertFalse(waitForLabel(undoBanner, containing: "Walk", timeout: 2), "a log was undone while typing: " + undoBanner.label)
+        XCTAssertEqual(name.value as? String, "Floss")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["New task"].waitForNonExistence(timeout: 5))
+
+        // With the field gone, shaking undoes logs again.
+        shake()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), "no undo after the form closed: " + undoBanner.label)
+        app.buttons["banner-action"].tap()
+        XCTAssertTrue(waitForLabel(undoBanner, containing: "Redid Walk"), undoBanner.label)
+
+        openTab("Settings")
+        let toggle = app.buttons["shake-to-undo"]
+        for _ in 0..<6 where !toggle.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertEqual(toggle.value as? String, "On")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "Off")
+        shake()
+        XCTAssertFalse(waitForLabel(undoBanner, containing: "Undid", timeout: 2), "a shake undid with the switch off: " + undoBanner.label)
+
+        openTab("Track")
+        XCTAssertTrue(waitForLabel(card("Walk"), containing: "Done"), card("Walk").label)
+        XCTAssertTrue(waitForLabel(card("Read"), containing: "0/1"), card("Read").label)
+    }
+
     // MARK: Tasks and the form
 
     func testAddingATaskShowsItOnTasksAndTrack() {

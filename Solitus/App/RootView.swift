@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// The app shell: the background, the current section's screen, and the
 /// floating tab bar (DESIGN.md 4.4 and 7.1).
@@ -19,6 +20,9 @@ struct RootView: View {
     @State private var motion = SLMotionProvider(source: .still)
     @State private var router = AppRouter()
     @State private var now = AppNow(clock: DebugLaunch.clock(dayStart: .midnight))
+    /// Shake to undo and its banner (DESIGN.md 8.3).
+    @State private var logUndo = LogUndo()
+    @AppStorage(AppPreferences.shakeToUndo, store: AppPreferences.store) private var shakeToUndo = true
 
     private let sections = AppSection.tasksSections
 
@@ -52,6 +56,11 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             SLTabBar(sections: sections, selection: $selection)
+
+            // Hears a shake on every screen (DESIGN.md 8.3).
+            ShakeCatcher(onShake: handleShake)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         }
         .slSheet(item: $router.sheet) { route in
             switch route {
@@ -67,12 +76,17 @@ struct RootView: View {
                 CategoriesSheet()
             }
         }
+        // Over every screen and sheet.
+        .overlay(alignment: .top) {
+            UndoBannerView(undo: logUndo, onRedo: redo)
+        }
         .slDesign(
             theme: theme,
             surfaceStyle: settings?.surfaceStyle ?? .flat,
             tilt: motion.tilt
         )
         .environment(router)
+        .environment(logUndo)
         .environment(\.appClock, clock)
         .environment(\.appNow, now)
         // "Now" moves on every minute, at the day start, when the clock or
@@ -110,7 +124,7 @@ struct RootView: View {
             // The settings just read, not the query, which may not have
             // caught up yet: sample data fills in the app's today.
             SampleData.installIfRequested(context: context, clock: RootView.clock(for: settings))
-            if DebugLaunch.setTask != nil || DebugLaunch.extraTasks != nil {
+            if DebugLaunch.setTask != nil || DebugLaunch.extraTasks != nil || DebugLaunch.logTasks != nil {
                 DebugLaunch.applyTaskChanges(context: context, clock: RootView.clock(for: settings))
             }
             if DebugLaunch.setIcon != nil {
@@ -142,12 +156,38 @@ struct RootView: View {
         }
         // Reminders are rebuilt whenever a task is saved or an entry changes
         // (DESIGN.md section 10).
-        .onChange(of: router.changeCount) { rescheduleReminders() }
+        .onChange(of: router.changeCount) {
+            rescheduleReminders()
+            logUndo.routerChanged(to: router.changeCount)
+        }
         .onChange(of: reduceMotion) { updateMotion() }
         .onChange(of: settings?.effectsEnabled) { updateMotion() }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             updateMotion()
         }
+    }
+
+    /// The phone was shaken. Ignored when Shake to Undo is off in the
+    /// system's settings (Accessibility › Touch) or in the app's.
+    private func handleShake() {
+        guard ShakeUndoPolicy.responds(systemAllows: UIAccessibility.isShakeToUndoEnabled, appSetting: shakeToUndo) else { return }
+        logUndo.shake(
+            context: context,
+            clock: clock,
+            weekStart: settings?.weekStart ?? 1,
+            router: router,
+            voiceOver: UIAccessibility.isVoiceOverRunning
+        )
+    }
+
+    private func redo() {
+        logUndo.redo(
+            context: context,
+            clock: clock,
+            weekStart: settings?.weekStart ?? 1,
+            router: router,
+            voiceOver: UIAccessibility.isVoiceOverRunning
+        )
     }
 
     /// Motion runs only in the foreground, and never with Reduce Motion,

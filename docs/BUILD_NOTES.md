@@ -11,8 +11,8 @@ State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are b
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 377 tests in 38 suites, all pass (2026-12-08, schema version 2) |
-| UI tests | 46 tests (41 in `SolitusUITests`, 5 in `SolitusSmokeTests`), all pass (2026-12-08) |
+| Unit tests | 383 tests in 39 suites, all pass (2026-12-08, schema version 2) |
+| UI tests | 48 tests (43 in `SolitusUITests`, 5 in `SolitusSmokeTests`); the shake tests pass, the full run is pending (2026-12-08) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -35,6 +35,7 @@ Verified by the UI tests, which drive the app in the simulator:
 - Settings: switches turn. First run: the three empty states, and "Load sample tasks".
 - Erase data: erasing history shows the counts, ignores a tap and a 0.6-second press, erases on a full hold, and leaves the tasks with nothing logged; erasing everything leaves the empty states and keeps a changed setting; Back leaves without erasing.
 - A store that cannot be opened: with `-simulateStoreFailure` the app shows only the failure screen, with the version and Core Data's error.
+- Shake to undo (26.0.6). The tests shake the simulator as its Device › Shake menu does, by posting `com.apple.UIKit.SimulatorShake` from the test runner (`notify_post`); UIKit in the app turns it into a real shake event for the first responder. With Walk then Read held until done, a shake shows "Undid Read" with "Now 0/1 today", leaves Walk done, and Read travels back above Tobacco; a second shake undoes Walk; Redo shows "Redid Walk" and Walk is done again; a shake with nothing recorded today shows "Nothing to undo today" and leaves Medication (1/3) and Drinks (2), which have no records, alone. With the form open a shake undoes a log and the banner is drawn over the sheet. With the name field focused, the system's "Undo Typing" alert answers the shake (and on iOS 27 a one-time tip about the three-finger gesture), the typed name stays and no log is undone; once the form closes, shaking undoes again. With **Shake to undo** off in Settings, a shake does nothing.
 - The day start: launched at 1:30 AM on Saturday Nov 21 (`-fixedNow`) with a 4 AM day start, Track's header reads "Fri, Nov 20" and "1:30 AM", and a hold logs Walk. Moving "Day starts at" back to Midnight in Settings shows "Sat, Nov 21" with Walk at 0/1; moving it to 4:00 AM again shows Friday with Walk done.
 
 Verified by recording the simulator (`xcrun simctl io booted recordVideo` while a UI test runs, frames taken every 0.05 or 0.1 s), 26.0.4, iPhone 17. Track's move:
@@ -42,6 +43,8 @@ Verified by recording the simulator (`xcrun simctl io booted recordVideo` while 
 - Tobacco, logged, rises to the top over Walk, Read and Journal, which make room in turn.
 - On 40 cards the completed card accelerates past the bottom edge and fades out while the others close up, with no scroll.
 - With Reduce Motion on (`defaults write com.apple.Accessibility ReduceMotionEnabled` in the simulator), the cards that change places fade out and in at their new places with no travel, and a hold's sections cross-fade in.
+- 26.0.6, shake to undo: the banner drops in, Walk's card turns from "Done" to "0/1" in place, and after the 0.35 s beat it rises out of the done cards and travels back up to its place, the cards it passes making room.
+- With the system's Shake to Undo off (`defaults write com.apple.Accessibility ShakeToUndoDisabled -bool true` in the simulator), a shake does nothing and Settings › Tracking says so under the switch; with it on again, the same shake undoes.
 - Every recorded move ran at a steady 60 frames a second in the simulator (worst gap between frames 20 ms, 40 cards included).
 
 Verified by calculation (`TintContrastTests`): card text keeps 4.5:1 on every glass tint and task colour in every card state (DESIGN.md 9.5), with a symbol or an emoji as the faint icon. `TaskTintTests` check which colour a card takes and that the presets can be told apart.
@@ -115,6 +118,7 @@ xcrun simctl io booted screenshot shot.png
 ## 4. Still unverified
 
 - **Feel on a device.** The hold's timing (0.12 s rest, 0.6 s in all), the pop, the haptics, and the delay a double tap adds to a single tap (open question 12.7) can only be judged in the hand. Since 26.0.4 also the continued hold (`SLHoldTiming`): whether the 0.5 s pause and 0.48 s fill per further repetition feel deliberate rather than slow, and whether someone who meant one ever gets two; whether the rising impact (intensity 0.7, 0.85, 1) reads as distinct landings and the success haptic as the end; the pops (1.035, and 1.05 for the completing landing). The simulator plays no haptics; the rhythm was checked frame by frame in recordings (with and without Reduce Motion). Also Track's move when a task is completed (`TrackMotion`): whether the 0.45 s beat after the landing reads as "done" before the card leaves, without feeling slow; the travel spring (0.55, damping 0.82) and the stagger (0.03 s) at 120 Hz; the rise (1.03) and the blur under the travelling card; the dim's timing (from 0.3 s after it leaves, over 0.35 s); the exit past the screen's edge on a long list; and Low Power Mode's plain spring, which the simulator cannot switch on. The simulator ran the moves at 60 frames a second; a phone runs at up to 120 and is slower to draw blur.
+- **Shake to undo on a device** (26.0.6). The simulator posts a perfect shake; whether an ordinary shake is recognised, whether walking or running with the phone sets it off, and whether 0.7 s keeps a hard shake from undoing two logs, are for a phone. Also: the banner's 4 s (enough to reach Redo?), its haptics (rigid 0.9, rigid 0.6, soft 0.4; the simulator plays none), the 0.35 s beat before the card travels back, the banner covering Track's header while it is up, and VoiceOver reading the banner and reaching Redo in 10 s. The system's Undo Typing alert while a field has focus was seen in the simulator only.
 - **Look on a device.** Only simulators have been seen. Only the tab bar and the sheet blur what is behind them; the mockups blur behind every surface. The flat shadow is an approximation.
 - **Reminders.** The planner is unit tested and the scheduling is wired in, but no notification has been seen to arrive. Since 26.0.4 a UI test answers the permission prompt with Allow when the simulator shows it (it is shown once per simulator); the Denied path and its "Open Settings" button are not driven by a test.
 - **CSV export.** The text is unit tested. The share sheet has not been opened in a test.
