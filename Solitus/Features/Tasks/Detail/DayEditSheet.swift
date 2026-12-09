@@ -33,7 +33,9 @@ struct DayEditSheet: View {
             today: clock.today,
             counts: task.dayCounts,
             records: task.recordsByDay(in: appDay)[day] ?? [],
-            periods: PeriodCalculator(weekStart: weekStart)
+            periods: PeriodCalculator(weekStart: weekStart),
+            values: task.tracksValue ? task.dayValues : [:],
+            valueFormat: task.tracksValue ? task.valueFormat : nil
         ))
     }
 
@@ -53,6 +55,9 @@ struct DayEditSheet: View {
                 VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
                     heading
                     countGroup
+                    if draft.tracksValue {
+                        valueGroup
+                    }
                     if showsStatus {
                         statusGroup
                     }
@@ -102,6 +107,39 @@ struct DayEditSheet: View {
                 }
                 .accessibilityIdentifier("day-clear")
             }
+        }
+    }
+
+    /// A value task's value for the day (DESIGN.md 7.10): its newest
+    /// reading's, typed on the decimal pad.
+    private var valueGroup: some View {
+        let palette = theme.palette
+        let format = draft.valueFormat ?? ValueFormat(places: 1, unit: nil)
+        return SLGroup("Value") {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                TextField(
+                    "Value",
+                    text: Binding(get: { draft.valueText }, set: { draft.typeValue($0) }),
+                    prompt: Text(draft.count > 0 ? "No value" : "Log it first").foregroundStyle(palette.textFaint)
+                )
+                .keyboardType(format.places > 0 ? .decimalPad : .numberPad)
+                .font(theme.font(.cardTitle))
+                .foregroundStyle(draft.valueIsEditable ? palette.textPrimary : palette.textSecondary)
+                .tint(palette.textPrimary)
+                .monospacedDigit()
+                .disabled(!draft.valueIsEditable)
+                .accessibilityLabel(format.unit.map { "Value, in \($0)" } ?? "Value")
+                .accessibilityIdentifier("day-value")
+                if let unit = format.unit {
+                    Text(unit)
+                        .font(theme.font(.body))
+                        .foregroundStyle(palette.textSecondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: theme.metrics.minTapTarget)
+            .background(SLSurface(role: .well))
         }
     }
 
@@ -157,7 +195,9 @@ struct DayEditSheet: View {
             ForEach(draft.records) { record in
                 logRow(
                     title: record.isAddedLater ? "Added later" : DayWording.time(record.timestamp, calendar: calendar),
-                    detail: record.value.map { $0.formatted(.number.precision(.fractionLength(0...2))) },
+                    detail: record.value.map { value in
+                        draft.valueFormat?.text(value) ?? value.formatted(.number.precision(.fractionLength(0...2)))
+                    },
                     amount: record.amount,
                     kept: draft.kept(record)
                 )
@@ -213,7 +253,7 @@ struct DayEditSheet: View {
     private func save() {
         let store = EntryStore(context: context, clock: clock, weekStart: weekStart)
         do {
-            switch try store.setCount(draft.count, for: task, on: day) {
+            switch try store.setCount(draft.count, value: draft.valueEdit, for: task, on: day) {
             case .saved:
                 router.dataChanged()
                 router.sheet = nil

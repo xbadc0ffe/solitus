@@ -55,6 +55,20 @@ nonisolated struct ValueFormat: Hashable, Sendable {
         return (rounded > 0 ? "up " : "down ") + amount
     }
 
+    /// How long ago a value was recorded, in a few words: "today",
+    /// "yesterday", "6 days ago", "3 weeks ago", "5 months ago", "2 years
+    /// ago".
+    static func ago(days: Int) -> String {
+        switch days {
+        case ...0: return "today"
+        case 1: return "yesterday"
+        case 2..<14: return "\(days) days ago"
+        case 14..<61: return "\(days / 7) weeks ago"
+        case 61..<730: return "\(days / 30) months ago"
+        default: return "\(days / 365) years ago"
+        }
+    }
+
     /// The value at these places, as a stored number would be shown.
     func rounded(_ value: Double) -> Double {
         let scale = pow(10, Double(places))

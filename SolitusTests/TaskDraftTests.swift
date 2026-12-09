@@ -451,6 +451,27 @@ struct TaskDraftValueTests {
         #expect(task.unit == "lb")
     }
 
+    /// A value task's card shows its latest value at first; turned off, it
+    /// goes back to progress. A stat chosen by tapping is otherwise kept.
+    @Test func theCardShowsTheValueOnceItRecordsOne() throws {
+        let fixture = try StoreFixture()
+        var draft = TaskDraft()
+        draft.name = "Weight"
+        draft.setTracksValue(true)
+        let task = draft.insert(into: fixture.context, now: clock.now)
+        #expect(task.quickStat == .value)
+
+        task.quickStat = .avg30
+        var edited = TaskDraft(task: task, appDay: clock.appDay)
+        edited.apply(to: task, context: fixture.context, now: clock.now)
+        #expect(task.quickStat == .avg30)
+
+        task.quickStat = .value
+        edited.setTracksValue(false)
+        edited.apply(to: task, context: fixture.context, now: clock.now)
+        #expect(task.quickStat == .progress)
+    }
+
     /// A unit stored on a task that records no value (the sample Water's
     /// "glasses") survives an edit in which the unit field is not shown.
     @Test func aUnitOfATaskWithoutValuesIsKept() throws {

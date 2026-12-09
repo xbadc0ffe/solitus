@@ -13,6 +13,13 @@ struct SolitusApp: App {
             store = ModelContainerFactory.openSimulatedFailure()
         } else if DebugLaunch.inMemoryStore, let scratch = try? ModelContainerFactory.makeInMemoryContainer() {
             store = .opened(scratch)
+        } else if let file = DebugLaunch.storeFile {
+            let folder = file.deletingLastPathComponent()
+            if DebugLaunch.resetStore {
+                try? FileManager.default.removeItem(at: folder)
+            }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            store = ModelContainerFactory.openStore(at: file)
         } else {
             store = ModelContainerFactory.openAppStore()
         }

@@ -312,7 +312,7 @@ struct ModelTests {
         SampleData.install(context: fixture.context, clock: clock)
 
         let tasks = try fixture.context.fetch(FetchDescriptor<TaskItem>()).sorted { $0.sortOrder < $1.sortOrder }
-        #expect(tasks.map { $0.name } == ["Drinks", "Medication", "Gym", "Walk", "Read", "Budget review", "Journal", "Tobacco", "Stretch", "Water"])
+        #expect(tasks.map { $0.name } == ["Drinks", "Medication", "Gym", "Walk", "Read", "Budget review", "Journal", "Tobacco", "Stretch", "Water", "Weight"])
 
         let store = EntryStore(context: fixture.context, clock: clock)
         func todayCount(_ name: String) -> Int? {
@@ -337,13 +337,13 @@ struct ModelTests {
         // Colours, so tinted cards can be checked; Read keeps the glass tint.
         #expect(tasks.first { $0.name == "Read" }?.tintHex == nil)
         #expect(tasks.first { $0.name == "Water" }?.tintHex == SLTintPreset.taskColor(hex: "#5E9EFF")?.hex)
-        #expect(tasks.filter { $0.tintHex != nil }.count == 9)
+        #expect(tasks.filter { $0.tintHex != nil }.count == 10)
 
         // Categories, in order; most tasks take their category's colour.
         let categories = try fixture.context.fetch(FetchDescriptor<TaskCategory>(sortBy: [SortDescriptor(\.sortOrder)]))
         #expect(categories.map(\.name) == ["Health", "Mind", "Money", "Cut back"])
         let health = try #require(categories.first)
-        #expect(Set(health.tasks.map(\.name)) == ["Medication", "Gym", "Walk", "Stretch"])
+        #expect(Set(health.tasks.map(\.name)) == ["Medication", "Gym", "Walk", "Stretch", "Weight"])
         let walk = try #require(tasks.first { $0.name == "Walk" })
         #expect(walk.colorHex != nil && walk.tintHex == walk.colorHex)
         #expect(tasks.first { $0.name == "Gym" }?.tintHex == health.colorHex)
@@ -352,9 +352,12 @@ struct ModelTests {
         // Medication is the one priority task.
         #expect(tasks.filter(\.isPriority).map(\.name) == ["Medication"])
 
-        // History starts 120 days back and never has two rows for one day.
+        // History starts 120 days back (Weight's two years) and never has
+        // two rows for one day.
+        let weight = try #require(tasks.first { $0.name == "Weight" })
         for task in tasks {
-            #expect(task.rules(in: clock.appDay).createdDay == today.adding(-SampleData.historyDays))
+            let back = task === weight ? SampleData.weightYears * 365 : SampleData.historyDays
+            #expect(task.rules(in: clock.appDay).createdDay == today.adding(-back))
             #expect(Set(task.entries.map { $0.dayKey }).count == task.entries.count)
         }
 
@@ -362,7 +365,7 @@ struct ModelTests {
         // day; earlier days and today have totals only (DESIGN.md 5.5).
         let problems = try LogRecordTests.problems(in: fixture.context)
         #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "; ")))
-        for task in tasks {
+        for task in tasks where task !== weight {
             for offset in 0...10 {
                 let day = today.adding(-offset)
                 let count = store.count(for: task, on: day)
@@ -374,6 +377,22 @@ struct ModelTests {
         }
         let medicationHours = store.records(for: medication, on: today.adding(-1)).map { clock.appDay.clockMinutes(at: $0.timestamp) / 60 }
         #expect(medicationHours == [8, 14, 21])
+
+        // Weight: a weekly value task with a reading on most Saturdays of
+        // two years, each a record with its value, and none this week.
+        #expect(weight.tracksValue)
+        #expect(weight.period == .weekly)
+        #expect(weight.unit == "lb")
+        #expect(weight.quickStat == .value)
+        let readings = weight.dayValues
+        #expect((88...104).contains(readings.count), "\(readings.count) readings")
+        #expect(readings.keys.allSatisfy { $0.weekday == 7 && $0 < today })
+        #expect(readings.keys.allSatisfy { $0 < nov(16) })
+        #expect(readings.values.allSatisfy { (180...196).contains($0) })
+        #expect(weight.logs.count == readings.count)
+        #expect(weight.logs.allSatisfy { $0.value != nil })
+        let stats = ValueStats(values: readings, today: today)
+        #expect((stats.readings.first?.value ?? 0) > (stats.latest?.value ?? 0) + 4)
     }
     #endif
 }

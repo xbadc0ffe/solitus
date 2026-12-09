@@ -12,6 +12,10 @@ nonisolated struct TaskSnapshot: Hashable, Sendable {
     var average30: Double?
     var average90: Double?
     var streak: StreakSummary
+    /// A value task's newest value up to today, and how many days ago it
+    /// was recorded (DESIGN.md 7.10). Nil for other tasks.
+    var latestValue: Double? = nil
+    var latestValueAge: Int? = nil
 }
 
 /// The calculation services for one week-start setting, built together so
@@ -37,13 +41,16 @@ nonisolated struct TaskCalc: Sendable {
 
     func snapshot(_ history: TaskHistory, today: DayKey) -> TaskSnapshot {
         let count = periods.count(containing: today, period: history.rules.period, counts: history.counts)
+        let latest = ValueStats.latest(in: history.values, onOrBefore: today)
         return TaskSnapshot(
             periodCount: count,
             todayCount: history.counts[today] ?? 0,
             isMet: scores.isMet(history.rules, count: count),
             average30: averages.average(for: history, window: RunningAverage.shortWindow, endingOn: today, today: today),
             average90: averages.average(for: history, window: RunningAverage.longWindow, endingOn: today, today: today),
-            streak: streaks.summary(for: history, today: today)
+            streak: streaks.summary(for: history, today: today),
+            latestValue: latest?.value,
+            latestValueAge: latest.map { $0.day.days(until: today) }
         )
     }
 

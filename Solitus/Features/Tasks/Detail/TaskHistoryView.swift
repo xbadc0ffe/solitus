@@ -46,7 +46,9 @@ struct TaskHistoryView: View {
             records: task.recordsByDay(in: appDay),
             today: now.today,
             periods: PeriodCalculator(weekStart: weekStart),
-            calendar: clock.calendar
+            calendar: clock.calendar,
+            values: task.tracksValue ? task.dayValues : [:],
+            valueFormat: task.tracksValue ? task.valueFormat : nil
         )
         let sections = log.history()
         let months = TaskLog.months(of: sections)

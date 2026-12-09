@@ -22,7 +22,30 @@ nonisolated struct DayEditDraft: Hashable, Sendable {
     /// What the day will hold.
     var count: Int
 
-    init(rules: TaskRules, day: DayKey, today: DayKey, counts: DayCounts, records: [LogRecord], periods: PeriodCalculator) {
+    /// How a value task's number is written; nil for other tasks (DESIGN.md
+    /// 7.10).
+    let valueFormat: ValueFormat?
+    /// The day's value as it is: its newest reading's.
+    let originalValue: Double?
+    /// The newest value before this day, for the far-off check.
+    let previousValue: Double?
+    let valueInput: ValueInput
+    /// What the value field holds.
+    private(set) var valueText: String
+    /// Whether the value field has been changed.
+    private(set) var valueTouched = false
+
+    init(
+        rules: TaskRules,
+        day: DayKey,
+        today: DayKey,
+        counts: DayCounts,
+        records: [LogRecord],
+        periods: PeriodCalculator,
+        values: DayValues = [:],
+        valueFormat: ValueFormat? = nil,
+        locale: Locale = .autoupdatingCurrent
+    ) {
         self.rules = rules
         self.day = day
         self.today = today
@@ -34,6 +57,17 @@ nonisolated struct DayEditDraft: Hashable, Sendable {
         self.records = records
         self.untimed = max(original - records.reduce(0) { $0 + $1.amount }, 0)
         self.count = original
+        self.valueFormat = valueFormat
+        let places = valueFormat?.places ?? 1
+        self.valueInput = ValueInput(places: places, locale: locale)
+        let originalValue = valueFormat == nil ? nil : values[day]
+        self.originalValue = originalValue
+        self.previousValue = valueFormat == nil ? nil : ValueStats.latest(in: values, onOrBefore: day.adding(-1))?.value
+        // The field holds the number as it can be typed: no grouping.
+        self.valueText = originalValue.map {
+            $0.formatted(.number.precision(.fractionLength(places)).grouping(.never).locale(locale))
+                .replacingOccurrences(of: "\u{2212}", with: "-")
+        } ?? ""
     }
 
     // MARK: The count
@@ -47,9 +81,49 @@ nonisolated struct DayEditDraft: Hashable, Sendable {
 
     var range: ClosedRange<Int> { 0...maxCount }
 
-    var hasChanged: Bool { count != original }
+    var hasChanged: Bool { count != original || valueEdit != .keep }
 
-    var canSave: Bool { isEditable && hasChanged && range.contains(count) }
+    var canSave: Bool { isEditable && hasChanged && range.contains(count) && valueIsValid }
+
+    // MARK: The value
+
+    var tracksValue: Bool { valueFormat != nil }
+
+    /// The value field takes a number once the day holds something.
+    var valueIsEditable: Bool { tracksValue && isEditable && count > 0 }
+
+    /// Keeps what the field may hold of a change to it (`ValueInput`).
+    mutating func typeValue(_ typed: String) {
+        let clean = valueInput.sanitised(typed)
+        if clean != valueText {
+            valueText = clean
+            valueTouched = true
+        }
+    }
+
+    /// The number in the field, if it is one.
+    var typedValue: Double? { valueInput.value(valueText) }
+
+    /// An empty field, or a number.
+    var valueIsValid: Bool {
+        !valueIsEditable || valueText.isEmpty || typedValue != nil
+    }
+
+    /// What saving does to the day's value (`EntryStore.setCount`): kept
+    /// unless the field was changed. A raise carries a typed value on its
+    /// new reading; otherwise a value equal to the day's (at the task's
+    /// places) changes nothing, and an emptied field clears it.
+    var valueEdit: DayValueEdit {
+        guard let valueFormat, valueTouched, count > 0 else { return .keep }
+        if valueText.isEmpty {
+            return originalValue == nil || count > original ? .keep : .set(nil)
+        }
+        guard let typed = typedValue else { return .keep }
+        if count <= original, let originalValue, valueFormat.rounded(typed) == valueFormat.rounded(originalValue) {
+            return .keep
+        }
+        return .set(typed)
+    }
 
     /// Whether the stepper stops at the count because of an "exactly"
     /// target rather than the editor's own limit.
@@ -141,6 +215,14 @@ nonisolated struct DayEditDraft: Hashable, Sendable {
                 lines.append("Exactly \(times) a \(unit), so this day cannot hold more.")
             } else {
                 lines.append("Exactly \(times) a \(unit), and the rest of that \(unit) holds \(others), so this day can hold \(maxCount) at most.")
+            }
+        }
+        if case .set(let value) = valueEdit {
+            if let value, let previousValue, let surprise = ValueInput.surprise(value, previous: previousValue), let valueFormat {
+                lines.append(ValueInput.surpriseNote(surprise, previous: valueFormat.text(previousValue, locale: locale)).replacingOccurrences(of: "your last value", with: "the value before"))
+            }
+            if count <= original && records.count + (untimed > 0 ? 1 : 0) > 1 {
+                lines.append("A day shows the value of its last log, so the new value goes on that one.")
             }
         }
         if count > original {

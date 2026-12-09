@@ -53,7 +53,8 @@ enum SampleData {
 
     // Most tasks take their category's colour. Walk has its own, inside a
     // category; Water has its own and no category; Read has neither and
-    // keeps the glass tint.
+    // keeps the glass tint. Weight, the value task, is added after these
+    // (`installWeight`).
     private static let seeds: [Seed] = [
         Seed(name: "Drinks", symbol: "wineglass", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 25, todayCount: 2, category: "Cut back"),
         Seed(name: "Medication", symbol: "pills", target: 3, slotMinutes: [8 * 60, 14 * 60, 21 * 60], chancePercent: 90, todayCount: 1, category: "Health", isPriority: true),
@@ -191,6 +192,70 @@ enum SampleData {
                 task.entries.append(entry)
             }
         }
+        installWeight(order: seeds.count, category: categoryNamed["Health"], context: context, clock: clock)
         try? context.save()
+    }
+
+    // MARK: Weight
+
+    /// Years of the sample weigh-ins: 2, or `-weightYears` in a debug build.
+    static var weightYears: Int { min(max(DebugLaunch.weightYears ?? 2, 1), 30) }
+
+    /// The sample value task (DESIGN.md 7.10): a weekly weigh-in in pounds,
+    /// on Saturdays, with two years of readings drifting from about 192
+    /// down to 184, a little higher each winter, and a week missed now and
+    /// then. Every reading is a record with its value, as the value sheet
+    /// writes one. It is added after the other tasks and with its own
+    /// generator, so their invented history is unchanged; and nothing is
+    /// due this week until Saturday, so Track's other cards keep their
+    /// places. `-weightDaily` makes it a daily weigh-in, for measuring.
+    private static func installWeight(order: Int, category: TaskCategory?, context: ModelContext, clock: any AppClock) {
+        let today = clock.today
+        let daily = DebugLaunch.weightDaily
+        let days = weightYears * 365
+        let firstDay = today.adding(-days)
+        let task = TaskItem(
+            name: "Weight",
+            symbol: "scalemass",
+            period: daily ? .daily : .weekly,
+            goalMode: .exactly,
+            target: 1,
+            unit: "lb",
+            sortOrder: order,
+            createdAt: clock.appDay.start(of: firstDay)
+        )
+        task.tracksValue = true
+        task.valueDecimals = 1
+        task.quickStat = .value
+        context.insert(task)
+        task.category = category
+
+        var generator = Generator(state: 20_261_208)
+        for offset in stride(from: days, through: 1, by: -1) {
+            let day = today.adding(-offset)
+            guard daily || day.weekday == 7 else { continue }
+            // About one week in twelve is missed.
+            guard generator.nextPercent() >= (daily ? 6 : 8) else { continue }
+            let progress = Double(days - offset) / Double(days)
+            let yearAngle = 2 * Double.pi * Double(day.ordinal % 365) / 365
+            let noise = Double(generator.nextPercent() - 50) / 50 * 0.7
+            let pounds = 192.4 - 8.2 * progress + 1.4 * cos(yearAngle - 0.6) + noise
+            let value = (pounds * 10).rounded() / 10
+            let entry = Entry(dayKey: day.string, count: 1, updatedAt: clock.now)
+            entry.value = value
+            context.insert(entry)
+            // The to-one side: appending to `task.entries` each time costs
+            // the whole list, and ten years of daily readings took seconds.
+            entry.task = task
+            let minutes = 7 * 60 + 10 + (offset * 7) % 40
+            let event = LogEvent(
+                dayKey: day.string,
+                timestamp: clock.appDay.start(of: day).addingTimeInterval(Double(minutes * 60 + order)),
+                amount: 1,
+                value: value
+            )
+            context.insert(event)
+            event.task = task
+        }
     }
 }

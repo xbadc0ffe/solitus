@@ -4,6 +4,9 @@ import SwiftUI
 struct SLStatCard: View {
     let value: String
     let label: String
+    /// What VoiceOver reads for the value when it reads badly as written
+    /// ("down 1.2 lb" for "−1.2 lb").
+    var spokenValue: String?
 
     @Environment(\.slTheme) private var theme
 
@@ -24,7 +27,7 @@ struct SLStatCard: View {
         .frame(maxWidth: .infinity, minHeight: theme.metrics.statCardHeight, alignment: .leading)
         .background(SLSurface(role: .statCard))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label): \(value)")
+        .accessibilityLabel("\(label): \(spokenValue ?? value)")
     }
 }
 

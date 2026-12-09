@@ -306,7 +306,8 @@ struct DayStartConsumerTests {
         #expect(medication.dayCounts[nov(20)] == 1)
         for task in tasks {
             #expect(task.dayCounts[nov(21)] == nil)
-            #expect(task.rules(in: lateFriday.appDay).createdDay == nov(20).adding(-SampleData.historyDays))
+            let back = task.name == "Weight" ? SampleData.weightYears * 365 : SampleData.historyDays
+            #expect(task.rules(in: lateFriday.appDay).createdDay == nov(20).adding(-back))
         }
     }
     #endif

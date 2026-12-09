@@ -62,6 +62,8 @@ Verified by screenshot, on the iPhone 17 and the iPad Pro 13-inch: every screen'
 
 Verified by screenshot (26.0.6), on the iPhone 17: Task details of Medication top to bottom (tracker card, averages, streaks, calendar, graph, log, View history), the day editor on a logged day with times and on an empty Avoid day, the graph of every sample task (Journal and Gym with no limit as bars, Budget review monthly), the log of a daily, a weekly (Gym) and a monthly task (Budget review), the full history of Walk, Medication and Budget review, the Go to panel (months with nothing dimmed) and a month reached by it, 1,500 days of history, and the form's On Task details chips lit and unlit. On the iPad Pro 13-inch: Task details, its log, the full history, the day editor and the form.
 
+Value tasks (after 26.0.6, not yet uploaded). By UI tests (`ValueTaskUITests`): a hold on a value task asks once, Save completes the card and shows the value, Cancel logs nothing, a far-off value is pointed out but saved; a weekly "Weigh-in" made in the form, read on Nov 20 and again a week later (relaunched with a later `-fixedNow` on a store file), shows "184.6 lb, 7 days ago" on its card, "Last: 184.6 lb, Fri, Nov 20 (7 days ago)" in the sheet, two readings in the headline numbers and "2 readings … from 184.6 lb to 183.9 lb, down 0.7 lb" in the graph; a past day's value set in the day editor shows in its log row and the Latest and Lowest cards. By screenshot on the iPhone 17: the Weight card on Track, Task details with two years of weekly readings (1Y), ten years weekly (1Y and All) and ten years daily (5Y), and the log with values. Timings in the simulator (Debug, a unit-test probe not kept), ten years of readings: weekly (521), the task's history 20 ms the first time (SwiftData loading the entries) and 1 ms after, the six headline numbers, graph points, trend, axis and summary under 1 ms for any range; daily (3,650), the history 127 ms the first time and 8 ms after, the log's records 130 ms, its recent rows 11 ms, the headline numbers 2 ms, the graph under 1 ms. Writing the sample readings by appending to `task.entries` took 10.4 s for 3,650 daily readings; setting each `entry.task` instead takes 0.43 s.
+
 Verified on a device: 26.0.2 launches (26.0.1 crashed; see section 3).
 
 ## 2. Commands
@@ -114,6 +116,9 @@ xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -setTask "Drinks:target=2,count=1;Tobacco:goal=noLimit"
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -extraTasks 30
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -setTask "Read:value=1,unit=lb,places=1" -openSheet value -editTask Read
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openTask Weight -weightYears 10
+xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openTask Weight -weightYears 10 -weightDaily -valueRange fiveYears -detailScroll graph
+xcrun simctl launch booted com.badc0ffe.solitus -storeFile values -resetStore -seedSampleData
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -openSheet edit -editTask Gym -editPicker reminder -reminderMinutes 60 -dayStartMinutes 240
 xcrun simctl launch booted com.badc0ffe.solitus -simulateStoreFailure
 xcrun simctl launch booted com.badc0ffe.solitus -inMemoryStore -seedSampleData -fixedNow 2026-11-21T01:30 -dayStartMinutes 240

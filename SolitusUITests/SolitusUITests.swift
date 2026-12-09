@@ -3,7 +3,7 @@ import XCTest
 /// Drives the app in the simulator: the gestures on a card, the form, the
 /// tabs. Run with `xcodebuild test -scheme SolitusUITests`.
 ///
-/// The start (ten sample tasks in an in-memory store) and the helpers are
+/// The start (eleven sample tasks in an in-memory store) and the helpers are
 /// in `SolitusUITestCase`. The quick subset run before every push is
 /// `SolitusSmokeTests`.
 final class SolitusUITests: SolitusUITestCase {
@@ -951,11 +951,12 @@ final class SolitusUITests: SolitusUITestCase {
         app.buttons["categories-button"].tap()
         let health = app.buttons["category-row-Health"]
         XCTAssertTrue(health.waitForExistence(timeout: 5))
-        XCTAssertTrue(health.label.contains("4 tasks"), health.label)
+        // Medication, Gym, Walk, Stretch and Weight.
+        XCTAssertTrue(health.label.contains("5 tasks"), health.label)
         health.tap()
         app.buttons["category-delete"].tap()
         XCTAssertTrue(app.staticTexts["Delete Health?"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["4 tasks will have no category. The tasks and their history are kept."].exists)
+        XCTAssertTrue(app.staticTexts["5 tasks will have no category. The tasks and their history are kept."].exists)
         app.buttons["category-delete-confirm"].tap()
         XCTAssertTrue(health.waitForNonExistence(timeout: 5))
         app.buttons["sheet-leading"].tap()
@@ -1050,7 +1051,7 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.staticTexts["Erase history?"].waitForExistence(timeout: 5))
         let logged = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ logs over [0-9]+ days'")).firstMatch
         XCTAssertTrue(logged.exists, "the confirmation does not say how much is logged")
-        XCTAssertTrue(app.staticTexts["Your 10 tasks, with their goals and preferred times"].exists)
+        XCTAssertTrue(app.staticTexts["Your 11 tasks, with their goals and preferred times"].exists)
 
         let hold = app.buttons["Hold to erase history"]
         hold.tap()
@@ -1083,7 +1084,7 @@ final class SolitusUITests: SolitusUITestCase {
         openEraseData()
         app.buttons["Erase everything…"].tap()
         XCTAssertTrue(app.staticTexts["Erase everything?"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["10 tasks"].exists)
+        XCTAssertTrue(app.staticTexts["11 tasks"].exists)
         app.buttons["Back"].tap()
         XCTAssertTrue(app.buttons["Erase everything…"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Everything erased"].exists)

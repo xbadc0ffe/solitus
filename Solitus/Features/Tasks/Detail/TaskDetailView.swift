@@ -73,6 +73,15 @@ struct TaskDetailView: View {
                     }
                 }
 
+                // A value task's numbers lead: the headline cards and the
+                // graph of its readings (DESIGN.md 7.10).
+                if history.rules.tracksValue {
+                    valueCards(history: history)
+                    if sections.graph {
+                        graphPanel(history: history, calc: calc)
+                    }
+                }
+
                 averages(history: history, snapshot: snapshot, calc: calc)
 
                 if emphasis {
@@ -94,12 +103,8 @@ struct TaskDetailView: View {
                     .id(DetailSection.calendar)
                 }
 
-                if sections.graph {
-                    TaskGraphPanel(
-                        model: TaskGraphData(calc: calc, today: now.today).model(for: history),
-                        calendar: clock.calendar
-                    )
-                    .id(DetailSection.graph)
+                if sections.graph && !history.rules.tracksValue {
+                    graphPanel(history: history, calc: calc)
                 }
 
                 if sections.log {
@@ -110,7 +115,9 @@ struct TaskDetailView: View {
                             records: task.recordsByDay(in: clock.appDay),
                             today: now.today,
                             periods: calc.periods,
-                            calendar: clock.calendar
+                            calendar: clock.calendar,
+                            values: history.values,
+                            valueFormat: history.rules.tracksValue ? task.valueFormat : nil
                         ),
                         onSelect: { router.sheet = .editDay(task, $0) },
                         onViewHistory: { showsHistory = true }
@@ -136,6 +143,31 @@ struct TaskDetailView: View {
     /// The sections a debug launch can scroll to.
     private enum DetailSection: String {
         case calendar, graph, log
+    }
+
+    private func graphPanel(history: TaskHistory, calc: TaskCalc) -> some View {
+        TaskGraphPanel(
+            model: TaskGraphData(calc: calc, today: now.today).model(for: history, valueFormat: task.valueFormat),
+            calendar: clock.calendar
+        )
+        .id(DetailSection.graph)
+    }
+
+    /// A value task's headline cards: Latest and the 30- and 90-day
+    /// changes, then Lowest, Highest and how many readings there are.
+    private func valueCards(history: TaskHistory) -> some View {
+        let cards = ValueStats(values: history.values, today: now.today)
+            .cards(format: task.valueFormat, calendar: clock.calendar)
+        return VStack(spacing: 12) {
+            ForEach([Array(cards.prefix(3)), Array(cards.dropFirst(3))], id: \.first?.id) { row in
+                HStack(spacing: 12) {
+                    ForEach(row) { card in
+                        SLStatCard(value: card.value, label: card.label, spokenValue: card.spokenValue)
+                            .accessibilityIdentifier("value-stat-" + card.id)
+                    }
+                }
+            }
+        }
     }
 
     /// "Last 30 days" and "Last 90 days": the running averages for scored

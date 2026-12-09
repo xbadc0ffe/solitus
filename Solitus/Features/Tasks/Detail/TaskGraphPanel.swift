@@ -10,6 +10,14 @@ struct TaskGraphPanel: View {
     @Environment(\.slTheme) private var theme
 
     var body: some View {
+        if let values = model.values {
+            ValueGraphPanel(model: values, title: model.title, calendar: calendar)
+        } else {
+            lines
+        }
+    }
+
+    private var lines: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.title)
                 .font(theme.font(.body).weight(.semibold))

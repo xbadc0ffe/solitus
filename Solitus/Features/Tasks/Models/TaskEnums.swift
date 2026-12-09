@@ -31,6 +31,9 @@ nonisolated enum GoalMode: String, CaseIterable, Sendable {
 }
 
 /// Which stat a Track card shows in its status line (DESIGN.md 8.1).
+/// Stored by its raw value, so a case can be added without a new schema.
 nonisolated enum QuickStat: String, CaseIterable, Sendable {
     case progress, avg30, avg90, streak
+    /// A value task's latest value (DESIGN.md 7.10).
+    case value
 }

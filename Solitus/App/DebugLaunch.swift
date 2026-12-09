@@ -11,6 +11,10 @@ import SwiftData
 ///     -detailScroll graph       Task details opens scrolled to a section (calendar, graph, log)
 ///     -openHistory              Task details opens its full history (with -openTask)
 ///     -historyDays 1500         sample tasks get that many days of history (default 120)
+///     -weightYears 10           the sample Weight task's years of weekly readings (default 2)
+///     -weightDaily              the sample Weight task is weighed daily instead, for measuring
+///     -valueRange all           the values graph opens at that range (threeMonths, year,
+///                               fiveYears, all)
 ///     -heatYearView             heat calendars start in the year view
 ///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day,
 ///                               value: the value sheet for `-editTask`, else the first value task)
@@ -36,6 +40,9 @@ import SwiftData
 ///                               and places; tasks separated by semicolons
 ///     -extraTasks 30            add that many plain daily tasks after seeding (Extra 1, ...),
 ///                               every third one done today, to see a long Track
+///     -storeFile values         keep the store in a named file in the temporary directory, so
+///                               a later launch (a UI test on a later day) finds it again;
+///                               with -resetStore it starts empty
 ///     -logTasks Walk,Read       log one for each named task after seeding, in that order, as
 ///                               a hold would (with its record), for shake to undo
 ///     -startFilter weekly,Health,incomplete,priority
@@ -63,6 +70,9 @@ enum DebugLaunch {
     static let detailScroll: String? = value(after: "-detailScroll")
     static let openHistory = arguments.contains("-openHistory")
     static let historyDays: Int? = value(after: "-historyDays").flatMap { Int($0) }
+    static let weightYears: Int? = value(after: "-weightYears").flatMap { Int($0) }
+    static let weightDaily = arguments.contains("-weightDaily")
+    static let valueRange: ValueRange? = value(after: "-valueRange").flatMap { ValueRange(rawValue: $0) }
     static let heatYearView = arguments.contains("-heatYearView")
     static let openSheet: String? = value(after: "-openSheet")
     static let editTask: String? = value(after: "-editTask")
@@ -78,6 +88,14 @@ enum DebugLaunch {
     static let logTasks: String? = value(after: "-logTasks")
     static let startFilter: String? = value(after: "-startFilter")
     static let inMemoryStore = arguments.contains("-inMemoryStore")
+    /// A store in a named file in the temporary directory, kept between
+    /// launches, so a UI test can come back to it on a later day.
+    static let storeFile: URL? = value(after: "-storeFile").map { name in
+        FileManager.default.temporaryDirectory
+            .appending(path: "DebugStores", directoryHint: .isDirectory)
+            .appending(path: name + ".store", directoryHint: .notDirectory)
+    }
+    static let resetStore = arguments.contains("-resetStore")
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
     static let fixedNow: Date? = value(after: "-fixedNow").flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
     static let dayStartMinutes: Int? = value(after: "-dayStartMinutes").flatMap { Int($0) }
@@ -88,6 +106,9 @@ enum DebugLaunch {
     static let detailScroll: String? = nil
     static let openHistory = false
     static let historyDays: Int? = nil
+    static let weightYears: Int? = nil
+    static let weightDaily = false
+    static let valueRange: ValueRange? = nil
     static let heatYearView = false
     static let openSheet: String? = nil
     static let editTask: String? = nil
@@ -103,6 +124,8 @@ enum DebugLaunch {
     static let logTasks: String? = nil
     static let startFilter: String? = nil
     static let inMemoryStore = false
+    static let storeFile: URL? = nil
+    static let resetStore = false
     static let simulateStoreFailure = false
     static let fixedNow: Date? = nil
     static let dayStartMinutes: Int? = nil

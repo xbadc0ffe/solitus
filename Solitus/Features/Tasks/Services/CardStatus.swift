@@ -35,9 +35,14 @@ nonisolated enum CardStatusFormatter {
     }
 
     /// What VoiceOver reads for a card: "Read, priority, Daily, 0/1 today".
-    static func accessibilityLabel(name: String, isPriority: Bool, periodLine: String, status: CardStatus) -> String {
+    /// A card showing a value task's latest value adds its progress, so the
+    /// task's state is heard too: "Weight, Weekly, 184.6 lb today, Done
+    /// this week".
+    static func accessibilityLabel(name: String, isPriority: Bool, periodLine: String, status: CardStatus, progress: CardStatus? = nil) -> String {
         let marker = isPriority ? ", priority" : ""
-        return "\(name)\(marker), \(periodLine), \(status.value) \(status.caption)"
+        let base = "\(name)\(marker), \(periodLine), \(status.value) \(status.caption)"
+        guard let progress, progress != status else { return base }
+        return base + ", \(progress.value) \(progress.caption)"
     }
 
     /// The line under a card's name: "Daily", or on the tracker card of
@@ -76,8 +81,13 @@ nonisolated enum CardStatusFormatter {
     /// for no-limit tasks, which have none. The streak is left out when
     /// streaks are not emphasised (DESIGN.md 8.1) and for no-limit Avoid
     /// tasks, which have no streak.
+    ///
+    /// A value task's latest value comes after progress (DESIGN.md 7.10).
     static func availableStats(rules: TaskRules, streakEmphasis: Bool) -> [QuickStat] {
         var stats: [QuickStat] = [.progress]
+        if rules.tracksValue {
+            stats.append(.value)
+        }
         if rules.isScored {
             stats.append(contentsOf: [.avg30, .avg90])
         }
@@ -99,8 +109,16 @@ nonisolated enum CardStatusFormatter {
         return stats[(index + 1) % stats.count]
     }
 
-    static func status(rules: TaskRules, snapshot: TaskSnapshot, stat: QuickStat) -> CardStatus {
+    static func status(
+        rules: TaskRules,
+        snapshot: TaskSnapshot,
+        stat: QuickStat,
+        valueFormat: ValueFormat = ValueFormat(places: 1, unit: nil),
+        locale: Locale = .autoupdatingCurrent
+    ) -> CardStatus {
         switch stat {
+        case .value:
+            return latestValue(snapshot: snapshot, format: valueFormat, locale: locale)
         case .progress:
             return progress(rules: rules, snapshot: snapshot)
         case .avg30:
@@ -111,6 +129,23 @@ nonisolated enum CardStatusFormatter {
             let current = snapshot.streak.current
             return CardStatus(value: String(current), caption: periodUnit(rules.period, count: current) + " streak")
         }
+    }
+
+    /// A value task's latest value: "184.6" beside "lb today", "lb
+    /// yesterday" or "lb, 6 days ago"; before the first, a dash beside "lb,
+    /// no value yet".
+    static func latestValue(snapshot: TaskSnapshot, format: ValueFormat, locale: Locale = .autoupdatingCurrent) -> CardStatus {
+        guard let value = snapshot.latestValue, let age = snapshot.latestValueAge else {
+            return CardStatus(value: dash, caption: format.unit.map { "\($0), no value yet" } ?? "no value yet")
+        }
+        let when = ValueFormat.ago(days: age)
+        let caption: String
+        if let unit = format.unit {
+            caption = age <= 1 ? "\(unit) \(when)" : "\(unit), \(when)"
+        } else {
+            caption = when
+        }
+        return CardStatus(value: format.number(value, locale: locale), caption: caption)
     }
 
     /// What an Avoid card with nothing logged this period says: "None",

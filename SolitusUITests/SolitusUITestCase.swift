@@ -3,8 +3,9 @@ import notify
 
 /// The start and helpers shared by the UI test classes.
 ///
-/// Every test starts from an empty in-memory store seeded with the ten
-/// sample tasks (Walk 0/1, Medication 1/3, Tobacco clear, and so on).
+/// Every test starts from an empty in-memory store seeded with the eleven
+/// sample tasks (Walk 0/1, Medication 1/3, Tobacco clear, Weight with two
+/// years of weekly weights, and so on).
 class SolitusUITestCase: XCTestCase {
     var app: XCUIApplication!
 

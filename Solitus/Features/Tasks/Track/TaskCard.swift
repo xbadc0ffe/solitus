@@ -62,7 +62,7 @@ struct TaskCard: View {
     }
 
     private var status: CardStatus {
-        CardStatusFormatter.status(rules: rules, snapshot: snapshot, stat: shownStat)
+        CardStatusFormatter.status(rules: rules, snapshot: snapshot, stat: shownStat, valueFormat: task.valueFormat)
     }
 
     /// No travel animation with Reduce Motion or with effects switched off
@@ -182,7 +182,8 @@ struct TaskCard: View {
             name: task.name,
             isPriority: rules.isPriority,
             periodLine: periodLine,
-            status: status
+            status: status,
+            progress: shownStat == .value ? CardStatusFormatter.progress(rules: rules, snapshot: snapshot) : nil
         ))
         .accessibilityIdentifier("card-" + task.name)
         .accessibilityAction(named: "Log one") {

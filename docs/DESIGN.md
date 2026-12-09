@@ -131,7 +131,10 @@ Solitus/
                       SlotWording ("The 28th", "Last Thursday"),
                       CategoryColourGroup (the form's category and colour choices)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
-      Values/         Value tasks (7.10): ValueFormat (how their numbers are written)
+      Values/         Value tasks (7.10): ValueFormat (how their numbers are written),
+                      ValueInput and ValueEntryDraft (what the value sheet takes and says),
+                      ValueEntrySheet, ValueStats (headline numbers), ValueGraphData and
+                      ValueGraph (the graph of readings)
       List/           TaskListView, CategoriesSheet
       Settings/       SettingsView, EraseDataSheet
   Resources/          Assets.xcassets
@@ -195,7 +198,7 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 | `streakGap` | Int | Periods a streak may skip, default 0 |
 | `fullAt` | Double | Running average that counts as full, default 0.85 |
 | `heatMax` | Int? | Top of the heat scale for count-based heat; nil means automatic |
-| `quickStat` | enum | Which stat the Track card shows: `progress`, `avg30`, `avg90`, `streak` |
+| `quickStat` | enum | Which stat the Track card shows: `progress`, `avg30`, `avg90`, `streak`, and for a value task `value` (7.10). Stored by its raw string, so a case is added without a schema change. |
 | `sortOrder` | Int | Manual order, used as a tiebreak |
 | `isArchived` | Bool | |
 | `createdAt` | Date | |
@@ -540,13 +543,15 @@ Pushed from a card. Top to bottom:
    - **A scored task**: its **30-day** and **90-day** running averages (6.5), 0% to 100%, 90 days in view. They end on the numbers in the two cards above. The 30-day line is white and 3 points thick, the 90-day line orange, 2 points and dashed, so they differ in more than colour.
    - **A task with no limit** has no score, so no average of one, and drawing a percentage would invent one. Its graph is what was logged: a bar per period (a day, a week or a month, the period under way up to today) on a count scale from 0 to a round number, the same wherever the graph is scrolled, and for a daily task the 30-day average per day as a white line over the bars, to show the trend. 90 days in view for a daily task, 26 weeks for a weekly one, 12 months for a monthly one. The legend gives today's (or this week's, this month's) count. Days before the first day are left out, as everywhere (6.10).
    - **VoiceOver** reads the graph as one element: "Running average, last 90 days", and a summary of where each line is and how it moved over the days in view ("30-day average 87%, up from 80% 89 days ago."); for counts, "Logged per day, last 90 days", the total, the most in a day, today's count and the average.
-   - **Values** (a value task's numbers, `Entry.value`) are not drawn yet. `TaskGraphData.model(for:)` is where a third kind of graph would be built, with `GraphValueFormat.decimal` and its own scale; nothing in the app records values yet.
+   - **A value task** (after 26.0.6) has a graph of its readings instead, placed higher on the page; see 7.10.
 
 8. **Log** (26.0.6): under the graph, headed "Log", what was logged lately, newest first; `TaskLog` decides it, a plain value with unit tests. Every row opens the day editor.
    - **A daily task**: the last 7 days (`TaskLog.recentDays`, **v1 proposal**), every day including empty ones, since an empty day has a status too. Each row: the day ("Today", "Yesterday", "Wed, Nov 18"), on the right its status ("Done", "1/3", "Missed", "None", "1/2", "Over"; a task with no limit shows the count), and under the day the times of its logs ("8:02 AM, 1:15 PM"; past four, "and 3 more"; a correction "+1 added later"). A day logged before records were kept says "No times"; one that holds a count from then and records since starts with "+2 with no time". An empty day says "Nothing logged".
    - **A weekly or monthly task**: its status belongs to the week or month, not to a day, so the log has two periods (`TaskLog.recentPeriods`: this one and the one before), each under a heading with the period on the left ("This week", "Last week", "Week of Nov 8"; "This month", "October 2026") and its status on the right ("2/4", "Done"), listing only the days that hold something, with the count on the right. A period with nothing logged says so. An empty day of such a task is logged from the calendar.
    - **View history**, under the rows, opens the full history.
 9. **Full history**: a page pushed over Task details, not a sheet: the day editor is a sheet (and the root view shows one sheet at a time), so from a page it opens over the history and closes back to the same place in it, and the page has the usual back button and swipe. Title "History" under the task's name. Every day from today back to the first day (or an earlier day that holds something, marked "before the first day"), newest first. A daily task's days are grouped by month, every day listed, each month headed with how many of its days met the goal ("16 of 20 days done", "18 of 20 days within limit"; today counts once it is met) or, with no limit, its count. A weekly or monthly task's are grouped by period as in the log. **Go to** opens a panel under the title: the year, with arrows to earlier and later years, and its twelve months; a month that holds nothing is dimmed. Choosing one scrolls to it. The list is a `LazyVStack` of month or period sections, so only what is on screen is built: years of days open at once (a UI test opens 1,500 days and finds under 200 rows built). The rows are the log's.
+
+**A value task** (7.10) has two more rows straight under Undo last, before the average cards: its headline numbers, and its graph of readings (which takes the place of the graph in 7, and is hidden by the same Graph switch). Its log rows show the day's value on the right.
 
 The calendar, the graph and the log can each be hidden for a task, from the form's **On Task details** group (7.4; stored as `showsCalendar`, `showsGraph`, `showsLog`, all shown by default). A hidden section is left out and the ones below close up; hiding the log hides View history with it. The tracker card, Undo last, the two average cards and the streak row are always shown.
 
@@ -663,7 +668,19 @@ A value task records a number each time it is completed: a weekly weight, hours 
 
 The value sheet answers direct entry (12.4) for value tasks only: their number is typed, not held. Entering a count larger than one from a card is still not designed.
 
-**Storage** is 5.5, rules 6 and 8. Nothing new is stored: `tracksValue`, `valueDecimals`, `unit`, `Entry.value` and `LogEvent.value` came with schema version 2.
+**Storage** is 5.5, rules 6 and 8.
+
+**On the card** (Track). A value task's card shows its latest value by default, in place of progress: the number large, the unit and how long ago beside it ("184.6" "lb today", "lb yesterday", "lb, 6 days ago", "lb, 3 weeks ago"), or a dash and "lb, no value yet". The fill still shows progress, so a week still to do reads as such at a glance. A tap steps through progress, the value, the averages and the streak as on any card. VoiceOver reads the value and then the progress: "Weight, Weekly, 184.6 lb, 6 days ago, 0/1 this week". Turning Records a value on sets the card to the value; turning it off puts it back to progress. Decided: the latest value is what a weigh-in task is for, and the fill already says whether this week is done.
+
+**On Task details.** Straight under the tracker card and Undo last, before the average cards, because the numbers are what the task is for:
+
+- **Headline numbers**, two rows of three stat cards: **Latest** (with its date, "Latest, Nov 14"), **30-day change** and **90-day change**, then **Lowest** and **Highest** (each with its date) and how many **Readings** there are. A change is the latest value less the value as it stood that many days ago (the newest reading on or before then), signed ("−1.4 lb"; VoiceOver reads "down 1.4 lb"); a dash when there is no reading that old or none since (`ValueStats`, tested).
+- **The graph of readings** (`ValueGraph`, from `TaskGraphData`'s `.values` model, `ValueGraphModel`): each reading a white dot, joined by a white line; a dashed orange **trend**, the mean of the readings over the last 7 days (daily), 28 days (weekly) or 91 days (monthly) up to each one, drawn once there are four readings and switched off with the **Trend** chip. The y-axis is fitted to the readings in view with round ticks (steps of 1, 2, 2.5 or 5 times a power of ten, never finer than the task's places), not from zero, so a pound or two shows on 185; it refits a moment after scrolling stops, so it does not jump under a finger. A range control, **3M**, **1Y**, **5Y**, **All**, sets how much is in view; it opens at 3 months for a daily task, a year for a weekly one, everything for a monthly one (**v1 proposal**), and the graph scrolls back through the rest of the history, however long. A gap of more than three weeks (daily), six weeks (weekly) or a hundred days (monthly) breaks the line (**v1 proposal**). Past about 300 points in view, readings are drawn as means of a week, a month or a quarter; past about 130, without dots. The dates under it are months (January shown as its year) or years. The lines differ in more than colour: solid with dots, and dashed. VoiceOver reads the graph as one element, "Readings, 1 year in view", with what is in view in words: "50 readings from Nov 21 to Nov 20, from 189.2 lb to 184.6 lb, down 4.6 lb. Lowest 184.2 lb on Oct 3, highest 191.0 lb on Jan 9."
+- The average cards, the streaks, the calendar and the log follow as for any task: completion is still worth seeing for a weekly weigh-in, and nothing about it changes.
+- **The log and the full history** show each day's value on the right, in place of its status ("184.6 lb"; a day with nothing still says "Missed"); a day with several readings lists each with its time ("7:02 AM 98, 12:15 PM 131").
+- **The day editor** has a **Value** field under the count, on the decimal pad, holding the day's value. Changing it changes the value of the day's newest reading, in the same save as any change to the count (5.5, rule 8); a raise carries it on the new reading; emptying it clears it. A far-off value is pointed out as in the value sheet, and a day with several readings says which one changes.
+
+**Trends** are unaffected: they are built from counts, and a value task counts like any other task. Nothing new is stored: `tracksValue`, `valueDecimals`, `unit`, `Entry.value` and `LogEvent.value` came with schema version 2.
 
 ## 8. Interaction
 
@@ -671,7 +688,7 @@ The value sheet answers direct entry (12.4) for value tasks only: their number i
 
 | Gesture | Action |
 |---|---|
-| Tap | Cycle the quick stat shown in the card's status line: progress, 30-day average, 90-day average, streak. The choice is saved per task (`quickStat`). The streak option is skipped when `streakEmphasis` is off. |
+| Tap | Cycle the quick stat shown in the card's status line: progress, a value task's latest value (7.10), 30-day average, 90-day average, streak. The choice is saved per task (`quickStat`). The streak option is skipped when `streakEmphasis` is off. |
 | Double tap | Open Task details. |
 | Long press | Log one. For a single-count task this completes it. Kept down, a Do task with a target goes on to its next repetition after a short pause, and so on until it is met; a no-limit Do task keeps counting until the finger lifts. For Avoid tasks it records one occurrence per hold, never more. |
 
@@ -994,7 +1011,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - The Appearance choice (system, dark, light) is left out until a light theme exists (12.5).
 - **Erase data** opens a sheet. Its first page suggests exporting a CSV (with the export button) and offers **Erase history** and **Erase everything**, each with a line saying how much it would delete; a choice with nothing to delete is disabled. Each opens a confirmation page: "This deletes" lists every kind of thing lost with its count ("10 tasks (2 archived)", "1555 logs over 121 days", "3 preferred times and days", categories and timed log records when there are any), "This keeps" lists what stays, and a line says it cannot be undone. Only holding **Hold to erase …** until its red fill crosses it erases (`SLHoldButton`, 1.5 seconds after the hold's 0.12-second rest, **v1 proposal**); a tap or an early lift does nothing but say "Keep holding until the button fills". VoiceOver activates it directly. A last page says what was erased.
 - Erase history deletes every `Entry` and `LogEvent` and keeps tasks, slots, categories and settings. It also sets each task's `createdAt` to the moment of erasing, so the tasks start again as if newly added; otherwise every erased day would count as missed in averages, streaks and heat. Erase everything deletes every `TaskItem`, `Slot`, `TaskCategory`, `Entry` and `LogEvent` and keeps `AppSettings`. The deleting is `DataEraser`; afterwards the pending reminders are rebuilt from what is left (none after erasing everything).
-- **Temporary:** while there are no tasks, a "Testing" group offers "Load sample tasks", which installs the ten mockup tasks with four months of invented history. It exists so TestFlight builds can be tried with data. Remove it before the public release.
+- **Temporary:** while there are no tasks, a "Testing" group offers "Load sample tasks", which installs the ten mockup tasks with four months of invented history, and (after 26.0.6) Weight, a weekly value task in pounds with two years of readings (7.10). It exists so TestFlight builds can be tried with data. Remove it before the public release.
 
 **Track's filter (26.0.6)**
 

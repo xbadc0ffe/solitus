@@ -239,7 +239,7 @@ private struct SettingsContent: View {
                 SampleData.install(context: context, clock: clock)
                 router.dataChanged()
             }
-            SLNote("Adds ten example tasks with four months of invented history. Shown only while there are no tasks.")
+            SLNote("Adds eleven example tasks with four months of invented history, and two years of weekly weights. Shown only while there are no tasks.")
         }
     }
 

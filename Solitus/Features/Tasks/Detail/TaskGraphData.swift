@@ -8,8 +8,6 @@ nonisolated enum GraphValueFormat: Hashable, Sendable {
     /// Logs: "3", or an average of them, "1.4".
     case count
     /// A number with its places and an optional unit, such as "72.5 kg".
-    /// Not drawn yet: the seam for a value task's numbers (`Entry.value`,
-    /// `LogEvent.value`; see `TaskGraphData.model(for:)`).
     case decimal(places: Int, unit: String?)
 
     func text(_ value: Double?, locale: Locale = .autoupdatingCurrent) -> String {
@@ -58,6 +56,9 @@ nonisolated struct GraphScale: Hashable, Sendable {
 nonisolated enum GraphAxisStride: Hashable, Sendable {
     case days(Int)
     case months(Int)
+    /// At the start of every so many years ("2024"): a value task's
+    /// history over years (7.10).
+    case years(Int)
 
     /// For a graph with this many days in view.
     static func fitting(visibleDays: Int) -> GraphAxisStride {
@@ -86,6 +87,8 @@ nonisolated struct TaskGraphModel: Sendable {
         case runningAverage
         /// A task with no limit: what was logged per period.
         case counts
+        /// A value task: its readings (DESIGN.md 7.10), in `values`.
+        case values
     }
 
     var kind: Kind
@@ -106,6 +109,8 @@ nonisolated struct TaskGraphModel: Sendable {
     /// VoiceOver: what the graph is, and what it shows.
     var accessibilityLabel: String
     var summary: String
+    /// A value task's readings, drawn by `ValueGraph` in place of lines.
+    var values: ValueGraphModel? = nil
 }
 
 /// Builds Task details' graph from a task's history. Pure values in and out.
@@ -127,16 +132,48 @@ nonisolated struct TaskGraphData: Sendable {
     let calc: TaskCalc
     let today: DayKey
 
-    /// What the graph shows for a task: running averages when it is scored,
-    /// counts when it has no limit.
-    ///
-    /// The seam for a value task's numbers (`Entry.value`, the newest
-    /// `LogEvent.value` of a day): a third `Kind`, `.values`, built here
-    /// when `rules.tracksValue` is on, as a `TrendLine` of each day's value
-    /// with `GraphValueFormat.decimal` on its own `GraphScale`. Nothing in
-    /// the app records values yet, so it is not built.
-    func model(for history: TaskHistory) -> TaskGraphModel {
-        history.rules.isScored ? averages(history) : counts(history)
+    /// What the graph shows for a task: a value task's readings (7.10);
+    /// otherwise running averages when it is scored, counts when it has no
+    /// limit.
+    func model(for history: TaskHistory, valueFormat: ValueFormat = ValueFormat(places: 1, unit: nil)) -> TaskGraphModel {
+        if history.rules.tracksValue {
+            return values(history, format: valueFormat)
+        }
+        return history.rules.isScored ? averages(history) : counts(history)
+    }
+
+    // MARK: Value tasks
+
+    /// A value task's readings. The graph's own range control sets how
+    /// much is in view; the model opens at `ValueRange.opening`.
+    private func values(_ history: TaskHistory, format: ValueFormat) -> TaskGraphModel {
+        let model = ValueGraphModel(
+            format: format,
+            period: history.rules.period,
+            values: history.values,
+            createdDay: history.rules.createdDay,
+            today: today
+        )
+        let range = ValueRange.opening(for: history.rules.period)
+        let visible = model.visibleDays(range)
+        let title = format.unit.map { "Readings in \($0)" } ?? "Readings"
+        return TaskGraphModel(
+            kind: .values,
+            title: title,
+            lines: [],
+            bars: [],
+            barLegend: nil,
+            scale: GraphScale(top: 1, ticks: [], format: .decimal(places: format.places, unit: format.unit)),
+            first: model.first,
+            today: today,
+            visibleDays: visible,
+            axisStride: ValueGraphModel.axisStride(visibleDays: visible),
+            accessibilityLabel: title,
+            // What is in view changes as the graph scrolls, so `ValueGraph`
+            // says it from `ValueGraphModel.summary`.
+            summary: "",
+            values: model
+        )
     }
 
     /// The first day the graph reaches back to: the task's first day, no

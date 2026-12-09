@@ -5,6 +5,9 @@ import SwiftUI
 struct SLSegmented<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     @Binding var selection: Value
+    /// What VoiceOver reads for an option whose title is short ("1Y" as
+    /// "1 year"). Options not in it are read by their title.
+    var spokenTitles: [Value: String] = [:]
 
     @Environment(\.slTheme) private var theme
     @Namespace private var namespace
@@ -35,6 +38,7 @@ struct SLSegmented<Value: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(spokenTitles[option.value] ?? option.title)
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }

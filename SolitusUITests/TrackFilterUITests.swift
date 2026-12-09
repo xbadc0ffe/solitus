@@ -5,9 +5,10 @@ import XCTest
 /// matching. The clock is frozen at 11:17 on Friday Nov 20, so the sample
 /// tasks read as in the mockups: Medication 1/3 (priority), Gym 2/4 this
 /// week, Walk and Read 0/1, Journal 1 (no limit), Stretch, Water and Budget
-/// review done, Drinks 2 and Tobacco clear (Avoid).
+/// review done, Drinks 2 and Tobacco clear (Avoid), and Weight (weekly, a
+/// value task) not yet weighed this week.
 final class TrackFilterUITests: SolitusUITestCase {
-    private static let allTasks = ["Medication", "Drinks", "Gym", "Walk", "Read", "Journal", "Tobacco", "Budget review", "Stretch", "Water"]
+    private static let allTasks = ["Medication", "Drinks", "Gym", "Walk", "Read", "Journal", "Tobacco", "Budget review", "Stretch", "Water", "Weight"]
 
     override func setUp() {
         continueAfterFailure = false
@@ -67,16 +68,16 @@ final class TrackFilterUITests: SolitusUITestCase {
         XCTAssertTrue(app.staticTexts["track-time"].exists)
 
         let steps: [(String, [String], String)] = [
-            ("Daily", ["Medication", "Drinks", "Walk", "Read", "Journal", "Tobacco", "Stretch", "Water"], "8 of 10"),
-            ("Weekly", ["Gym"], "1 of 10"),
-            ("Monthly", ["Budget review"], "1 of 10"),
-            ("Health", ["Medication", "Gym", "Walk", "Stretch"], "4 of 10"),
-            ("Mind", ["Journal"], "1 of 10"),
-            ("Money", ["Budget review"], "1 of 10"),
-            ("Cut back", ["Drinks", "Tobacco"], "2 of 10"),
-            ("Incomplete", ["Medication", "Gym", "Walk", "Read"], "4 of 10"),
-            ("Complete", ["Journal", "Budget review", "Stretch", "Water"], "4 of 10"),
-            ("High priority", ["Medication"], "1 of 10"),
+            ("Daily", ["Medication", "Drinks", "Walk", "Read", "Journal", "Tobacco", "Stretch", "Water"], "8 of 11"),
+            ("Weekly", ["Gym", "Weight"], "2 of 11"),
+            ("Monthly", ["Budget review"], "1 of 11"),
+            ("Health", ["Medication", "Gym", "Walk", "Stretch", "Weight"], "5 of 11"),
+            ("Mind", ["Journal"], "1 of 11"),
+            ("Money", ["Budget review"], "1 of 11"),
+            ("Cut back", ["Drinks", "Tobacco"], "2 of 11"),
+            ("Incomplete", ["Medication", "Gym", "Walk", "Read", "Weight"], "5 of 11"),
+            ("Complete", ["Journal", "Budget review", "Stretch", "Water"], "4 of 11"),
+            ("High priority", ["Medication"], "1 of 11"),
         ]
         for (name, cards, count) in steps {
             filterButton.tap()
@@ -121,19 +122,19 @@ final class TrackFilterUITests: SolitusUITestCase {
         sheetButton("Health").tap()
         sheetButton("Incomplete").tap()
         let count = app.descendants(matching: .any).matching(identifier: "filter-count").firstMatch
-        XCTAssertTrue(waitForLabel(count, containing: "Showing 2 of 10 tasks"), count.label)
+        XCTAssertTrue(waitForLabel(count, containing: "Showing 2 of 11 tasks"), count.label)
         app.buttons["sheet-leading"].tap()
         XCTAssertTrue(app.staticTexts["Filter"].waitForNonExistence(timeout: 5))
 
         waitForFilter("Daily · Health · Incomplete")
         expectCards(["Medication", "Walk"])
-        XCTAssertTrue(waitForLabel(strip, containing: "2 of 10"), strip.label)
+        XCTAssertTrue(waitForLabel(strip, containing: "2 of 11"), strip.label)
 
         // The strip opens the page again; Clear goes back to All.
         strip.tap()
         XCTAssertTrue(app.staticTexts["Filter"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
-        XCTAssertTrue(waitForLabel(count, containing: "Showing 10 of 10 tasks"), count.label)
+        XCTAssertTrue(waitForLabel(count, containing: "Showing 11 of 11 tasks"), count.label)
         app.buttons["sheet-leading"].tap()
         waitForFilter("All")
         expectCards(Self.allTasks)
@@ -170,17 +171,17 @@ final class TrackFilterUITests: SolitusUITestCase {
             pause()
         }
         waitForFilter("Incomplete")
-        expectCards(["Medication", "Gym", "Walk", "Read"])
+        expectCards(["Medication", "Gym", "Walk", "Read", "Weight"])
 
         let walk = card("Walk")
         walk.press(forDuration: 1.0)
         XCTAssertTrue(walk.waitForNonExistence(timeout: 5), "Walk stayed under Incomplete once done")
-        XCTAssertTrue(waitForLabel(strip, containing: "3 of 10"), strip.label)
-        expectCards(["Medication", "Gym", "Read"])
+        XCTAssertTrue(waitForLabel(strip, containing: "4 of 11"), strip.label)
+        expectCards(["Medication", "Gym", "Read", "Weight"])
 
         shake()
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
         XCTAssertTrue(card("Walk").waitForExistence(timeout: 5), "Walk did not come back when undone")
-        XCTAssertTrue(waitForLabel(strip, containing: "4 of 10"), strip.label)
+        XCTAssertTrue(waitForLabel(strip, containing: "5 of 11"), strip.label)
     }
 }

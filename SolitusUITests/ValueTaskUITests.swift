@@ -116,4 +116,121 @@ final class ValueTaskUITests: SolitusUITestCase {
         saveButton.tap()
         XCTAssertTrue(waitForLabel(tracker, containing: "3 today"), tracker.label)
     }
+
+    // MARK: Showing values
+
+    /// Scrolls until the element is in view and clear of the bars.
+    private func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 5), "\(element) is not on the page", file: file, line: line)
+        let window = app.windows.firstMatch.frame
+        for _ in 0..<12 {
+            let frame = element.frame
+            if element.isHittable && frame.minY >= window.minY + 100 && frame.maxY <= window.maxY - 120 {
+                return
+            }
+            if frame.maxY > window.maxY - 120 {
+                app.swipeUp(velocity: .slow)
+            } else {
+                app.swipeDown(velocity: .slow)
+            }
+        }
+        XCTFail("could not bring \(element) into view", file: file, line: line)
+    }
+
+    /// Holds a card and saves a value in the sheet.
+    private func log(_ card: XCUIElement, value: String, file: StaticString = #filePath, line: UInt = #line) {
+        card.press(forDuration: 1.0)
+        XCTAssertTrue(valueField.waitForExistence(timeout: 5), "the value sheet did not open", file: file, line: line)
+        valueField.typeText(value)
+        saveButton.tap()
+        XCTAssertTrue(valueField.waitForNonExistence(timeout: 3), "the sheet did not close", file: file, line: line)
+    }
+
+    /// A weekly weigh-in made in the form, weighed one Friday and again the
+    /// next: the card shows each value, and Task details plots two points.
+    /// The second week is a second launch on a later day, with the same
+    /// store (`-storeFile`).
+    func testAWeeklyValueTaskPlotsAReadingEachWeek() {
+        // An empty store in a file, kept for the second launch.
+        app.launchArguments = ["-storeFile", "values", "-resetStore", "-fixedNow", "2026-11-20T11:17"]
+        app.launch()
+        openTab("Tasks")
+        app.buttons["Add a task"].tap()
+        XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
+        let name = app.textFields["Task name"]
+        name.tap()
+        name.typeText("Weigh-in")
+        app.buttons["Weekly"].tap()
+        let valueSwitch = app.buttons["value-switch"]
+        reveal(valueSwitch)
+        valueSwitch.tap()
+        XCTAssertEqual(valueSwitch.value as? String, "On")
+        let unit = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "lb, kg, hours")).firstMatch
+        reveal(unit)
+        unit.tap()
+        unit.typeText("lb")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["New task"].waitForNonExistence(timeout: 5))
+
+        openTab("Track")
+        let weighIn = card("Weigh-in")
+        XCTAssertTrue(weighIn.waitForExistence(timeout: 5))
+        XCTAssertTrue(weighIn.label.contains("no value yet"), weighIn.label)
+        log(weighIn, value: "184.6")
+        XCTAssertTrue(waitForLabel(weighIn, containing: "184.6 lb today, Done this week"), weighIn.label)
+
+        // A week later.
+        app.terminate()
+        app.launchArguments = ["-storeFile", "values", "-fixedNow", "2026-11-27T08:05"]
+        app.launch()
+        XCTAssertTrue(weighIn.waitForExistence(timeout: 10))
+        XCTAssertTrue(weighIn.label.contains("184.6 lb, 7 days ago, 0/1 this week"), weighIn.label)
+        weighIn.press(forDuration: 1.0)
+        XCTAssertTrue(valueField.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("value-previous").label.contains("Last: 184.6 lb, Fri, Nov 20 (7 days ago)"), element("value-previous").label)
+        valueField.typeText("183.9")
+        saveButton.tap()
+        XCTAssertTrue(waitForLabel(weighIn, containing: "183.9 lb today"), weighIn.label)
+
+        weighIn.doubleTap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
+        let readings = element("value-stat-readings")
+        XCTAssertTrue(readings.waitForExistence(timeout: 5))
+        XCTAssertEqual(readings.label, "Readings: 2")
+        XCTAssertTrue(element("value-stat-latest").label.contains("183.9 lb"), element("value-stat-latest").label)
+        // A week of readings has nothing from thirty days back to compare
+        // with; the change waits rather than measuring a shorter span.
+        XCTAssertTrue(element("value-stat-change30").label.contains("no reading to compare"), element("value-stat-change30").label)
+        let graph = element("value-graph")
+        reveal(graph)
+        XCTAssertTrue((graph.value as? String)?.hasPrefix("2 readings from") == true, String(describing: graph.value))
+        XCTAssertTrue((graph.value as? String)?.contains("from 184.6 lb to 183.9 lb, down 0.7 lb") == true, String(describing: graph.value))
+    }
+
+    /// The sample Weight task: a past day's value is corrected from the log,
+    /// and the log, the headline numbers and the graph follow.
+    func testEditingAPastDaysValue() {
+        launch(["-openTask", "Weight", "-detailScroll", "log"])
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+        let row = element("log-2026-11-14")
+        reveal(row)
+        XCTAssertTrue(row.label.contains(" lb"), row.label)
+        let before = row.label
+        row.tap()
+        let field = app.textFields["day-value"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the day editor has no value field")
+        field.tap()
+        // Clear what is there, then type the correction.
+        let old = (field.value as? String) ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+        field.typeText("179.5")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the day editor did not close")
+        XCTAssertTrue(waitForLabel(row, containing: "179.5 lb"), "was \(before), now \(row.label)")
+
+        let latest = element("value-stat-latest")
+        reveal(latest)
+        XCTAssertTrue(latest.label.contains("179.5 lb"), latest.label)
+        XCTAssertTrue(element("value-stat-lowest").label.contains("179.5 lb"), element("value-stat-lowest").label)
+    }
 }

@@ -40,6 +40,13 @@ extension TaskDraft {
         task.showsCalendar = sections.calendar
         task.showsGraph = sections.graph
         task.showsLog = sections.log
+        // A value task's card shows its latest value at first (DESIGN.md
+        // 7.10); a tap still steps through the rest.
+        if tracksValue && !task.tracksValue {
+            task.quickStat = .value
+        } else if !tracksValue && task.quickStat == .value {
+            task.quickStat = .progress
+        }
         task.tracksValue = tracksValue
         task.unit = storedUnit
         task.valueDecimals = storedValueDecimals

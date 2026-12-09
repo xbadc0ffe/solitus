@@ -82,6 +82,10 @@ nonisolated struct TaskLog: Sendable {
     let periods: PeriodCalculator
     let calendar: Calendar
     let locale: Locale
+    /// A value task's values per day, and how they are written; nil for
+    /// other tasks (DESIGN.md 7.10).
+    let values: DayValues
+    let valueFormat: ValueFormat?
 
     init(
         rules: TaskRules,
@@ -90,7 +94,9 @@ nonisolated struct TaskLog: Sendable {
         today: DayKey,
         periods: PeriodCalculator,
         calendar: Calendar,
-        locale: Locale = .autoupdatingCurrent
+        locale: Locale = .autoupdatingCurrent,
+        values: DayValues = [:],
+        valueFormat: ValueFormat? = nil
     ) {
         self.rules = rules
         self.counts = counts
@@ -99,6 +105,8 @@ nonisolated struct TaskLog: Sendable {
         self.periods = periods
         self.calendar = calendar
         self.locale = locale
+        self.values = values
+        self.valueFormat = valueFormat
     }
 
     // MARK: Rows
@@ -258,9 +266,12 @@ nonisolated struct TaskLog: Sendable {
 
     // MARK: Words
 
-    /// What a row shows on the right: the day's status, or with none, its
-    /// count.
+    /// What a row shows on the right: a value task's value for the day;
+    /// else the day's status, or with none, its count.
     func trailing(_ row: LogDayRow) -> String {
+        if let valueFormat, let value = values[row.day] {
+            return valueFormat.text(value, locale: locale)
+        }
         if row.isBeforeFirstDay { return String(row.count) }
         guard let status = row.status, status.state != .unscored else { return String(row.count) }
         return status.word
@@ -271,7 +282,7 @@ nonisolated struct TaskLog: Sendable {
         let base: String
         if row.count == 0 {
             base = "Nothing logged"
-        } else if let line = DayWording.recordsLine(row.records, untimed: row.untimed, calendar: calendar, locale: locale) {
+        } else if let line = DayWording.recordsLine(row.records, untimed: row.untimed, calendar: calendar, locale: locale, values: valueFormat) {
             base = line
         } else {
             base = "No times"
@@ -287,7 +298,7 @@ nonisolated struct TaskLog: Sendable {
     /// "2 logged".
     func accessibilityLabel(_ row: LogDayRow) -> String {
         let trailing = trailing(row)
-        let status = Int(trailing) != nil ? "\(trailing) logged" : trailing
+        let status = Int(trailing) != nil && (valueFormat == nil || values[row.day] == nil) ? "\(trailing) logged" : trailing
         return "\(title(row)), \(status), \(detail(row))"
     }
 

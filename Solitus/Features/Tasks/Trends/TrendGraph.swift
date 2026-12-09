@@ -151,6 +151,7 @@ struct TrendGraph: View {
         switch axisStride {
         case .days(let count): return .stride(by: .day, count: count)
         case .months(let count): return .stride(by: .month, count: count)
+        case .years(let count): return .stride(by: .year, count: count)
         }
     }
 
@@ -158,6 +159,7 @@ struct TrendGraph: View {
         switch axisStride {
         case .days: return date.formatted(.dateTime.month(.abbreviated).day())
         case .months: return date.formatted(.dateTime.month(.abbreviated))
+        case .years: return date.formatted(.dateTime.year())
         }
     }
 

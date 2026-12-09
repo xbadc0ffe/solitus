@@ -72,13 +72,22 @@ nonisolated enum DayWording {
     /// past `timesShown`; with an untimed count as well, "+1 with no time"
     /// first, since it is older than any record. Nil when the day has no
     /// records (a total from before records were kept shows alone).
-    static func recordsLine(_ records: [LogRecord], untimed: Int, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String? {
+    ///
+    /// For a value task (`values`) whose day has more than one reading,
+    /// each time carries its own: "7:02 AM 98, 12:15 PM 131". A day's one
+    /// reading is the row's value already.
+    static func recordsLine(_ records: [LogRecord], untimed: Int, calendar: Calendar, locale: Locale = .autoupdatingCurrent, values: ValueFormat? = nil) -> String? {
         guard !records.isEmpty else { return nil }
         var parts: [String] = []
         if untimed > 0 {
             parts.append("+\(untimed) with no time")
         }
-        let shown = records.prefix(timesShown).map { record($0, calendar: calendar, locale: locale) }
+        let withValues = records.filter { $0.value != nil }.count > 1 ? values : nil
+        let shown = records.prefix(timesShown).map { entry in
+            let text = record(entry, calendar: calendar, locale: locale)
+            guard let withValues, let value = entry.value else { return text }
+            return text + " " + withValues.number(value, locale: locale)
+        }
         parts.append(contentsOf: shown)
         if records.count > timesShown {
             parts.append("and \(records.count - timesShown) more")
