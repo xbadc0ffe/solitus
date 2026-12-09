@@ -90,8 +90,8 @@ extension SLPalette {
         let white = Color.white
         let black = Color.black
         let alert = Color(Level.alert)
-        let lightNumber = Color(slHex: 0xF2F3F5)
-        let darkNumber = Color(slHex: 0x1A0E05)
+        let lightNumber = Color(Level.heatNumberLight)
+        let darkNumber = Color(Level.heatNumberDark)
 
         return SLPalette(
             tint: tint,
@@ -138,14 +138,7 @@ extension SLPalette {
             backgroundFieldB: Color(Level.backgroundFieldB).opacity(Level.backgroundFieldBOpacity),
             backgroundFieldC: Color(Level.backgroundFieldC).opacity(Level.backgroundFieldCOpacity),
             backgroundBand: white.opacity(Level.backgroundBandOpacity),
-            heatRamp: [
-                Color(red: 12 / 255, green: 12 / 255, blue: 14 / 255),
-                Color(red: 44 / 255, green: 22 / 255, blue: 6 / 255),
-                Color(red: 96 / 255, green: 44 / 255, blue: 8 / 255),
-                Color(red: 150 / 255, green: 70 / 255, blue: 8 / 255),
-                Color(red: 232 / 255, green: 120 / 255, blue: 16 / 255),
-                Color(red: 255 / 255, green: 164 / 255, blue: 44 / 255),
-            ],
+            heatRamp: Level.heatRamp.map { Color($0) },
             heatNumber: [lightNumber, lightNumber, lightNumber, lightNumber, darkNumber, darkNumber]
         )
     }
@@ -164,12 +157,10 @@ extension SLPalette {
     }
 
     /// The heat colour for a continuous level from 0 to 1, interpolated
-    /// between the stops of the ramp (DESIGN.md 9.3).
+    /// between the stops of the ramp in sRGB (DESIGN.md 9.3), as the
+    /// contrast checks calculate it.
     func heatColor(level: Double) -> Color {
-        guard let last = heatRamp.indices.last, last > 0 else { return ground }
-        let scaled = min(max(level, 0), 1) * Double(last)
-        let lower = min(Int(scaled), last - 1)
-        return heatRamp[lower].mix(with: heatRamp[lower + 1], by: scaled - Double(lower))
+        Color(SLPaletteLevels.heatColor(level: level))
     }
 
     /// The colour of a number drawn on a heat step.

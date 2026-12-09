@@ -69,4 +69,120 @@ nonisolated enum SLPaletteLevels {
     /// The two diagonal bands of light: white at this opacity along their
     /// middle (the second band at 70% of it).
     static let backgroundBandOpacity = 0.07
+
+    // MARK: Text contrast
+
+    /// Text keeps at least this contrast against whatever is behind it
+    /// (DESIGN.md 9.5).
+    static let minimumTextContrast = 4.5
+
+    // MARK: The heat ramp (DESIGN.md 9.3)
+
+    /// Steps 0 to 5, black to bright orange. There is no red.
+    static let heatRamp: [SLRGB] = [
+        SLRGB(12, 12, 14),
+        SLRGB(44, 22, 6),
+        SLRGB(96, 44, 8),
+        SLRGB(150, 70, 8),
+        SLRGB(232, 120, 16),
+        SLRGB(255, 164, 44),
+    ]
+    /// A number on steps 0 to 3.
+    static let heatNumberLight = SLRGB(hex: 0xF2F3F5)
+    /// A number on steps 4 and 5, which are too bright for light text.
+    static let heatNumberDark = SLRGB(hex: 0x1A0E05)
+
+    /// The ramp at a level from 0 to 1, between its stops: the continuous
+    /// uses (a fill card, the year view's bloom). Interpolated in sRGB, so
+    /// that what is drawn is what the contrast checks calculate.
+    static func heatColor(level: Double) -> SLRGB {
+        guard let last = heatRamp.indices.last, last > 0 else { return ground }
+        let scaled = min(max(level, 0), 1) * Double(last)
+        let lower = min(Int(scaled), last - 1)
+        return heatRamp[lower + 1].drawn(over: heatRamp[lower], opacity: scaled - Double(lower))
+    }
+}
+
+/// How a fill card (`SLFillCard`: the 30-day and 90-day cards on Task
+/// details and Trends, and the rows of Most completed and Most neglected)
+/// draws its fill (DESIGN.md 7.3 and 9.5): a gradient in the heat colour
+/// that brightens from the left toward the level and then fades out.
+///
+/// Its text is white, on the left (the label) and the right (the value).
+/// At the bright end of the ramp a fill at full strength left white text at
+/// about 3.2:1, so the fill's strongest point is held down to what keeps
+/// white text at 4.5:1 over it, calculated here and checked by
+/// `FillCardContrastTests`. Dark text was not an option: the gradient runs
+/// under the value, so a value near the level stands half on a bright fill
+/// and half on the bare card, and no one colour reads on both.
+nonisolated enum SLFillCardLevels {
+    /// The fill's opacity at the left edge.
+    static let startOpacity = 0.10
+    /// The fill's opacity at the level, when the colour allows it.
+    static let peakOpacity = 0.80
+    /// How far past the level the fill fades to nothing, as a fraction of
+    /// the card's width.
+    static let fadeWidth = 0.14
+    /// The fill's colour is never darker than this place on the ramp, so a
+    /// low average still shows.
+    static let minimumHeat = 0.25
+
+    /// The fill's colour for a place on the heat ramp, `min(RA / fullAt, 1)`
+    /// (DESIGN.md 6.5).
+    static func color(heat: Double) -> SLRGB {
+        SLPaletteLevels.heatColor(level: max(heat, minimumHeat))
+    }
+
+    /// The brightest things a fill card can lie on: the brightest point of
+    /// the background (the centre of light field A), under a card surface
+    /// at its strongest, in each glass tint. (Which one is worst depends on
+    /// the fill's colour, so the fill is held to all of them.)
+    static let backdrops: [SLRGB] = {
+        let behind = SLPaletteLevels.backgroundFieldA.drawn(
+            over: SLPaletteLevels.ground,
+            opacity: SLPaletteLevels.backgroundFieldAOpacity
+        )
+        return SLTintPreset.glassTints.map { $0.rgb.drawn(over: behind, opacity: SLPaletteLevels.surfaceTop) }
+    }()
+
+    /// The fill's opacity at its strongest point for a place on the ramp:
+    /// `peakOpacity`, or less where white text over that much of the colour
+    /// would fall under 4.5:1 on any of the backdrops.
+    static func strongestOpacity(heat: Double) -> Double {
+        let fill = color(heat: heat)
+        func keeps(_ opacity: Double) -> Bool {
+            backdrops.allSatisfy { backdrop in
+                SLRGB.white.contrastRatio(with: fill.drawn(over: backdrop, opacity: opacity)) >= SLPaletteLevels.minimumTextContrast
+            }
+        }
+        if keeps(peakOpacity) { return peakOpacity }
+        // White text loses contrast as the fill strengthens: find where.
+        var low = 0.0
+        var high = peakOpacity
+        for _ in 0..<32 {
+            let middle = (low + high) / 2
+            if keeps(middle) { low = middle } else { high = middle }
+        }
+        return low
+    }
+
+    /// Where the fill has faded to nothing: `fadeWidth` past the level, or
+    /// just past the right edge when the level is closer to it than that.
+    static func fadeEnd(level: Double) -> Double {
+        min(level + fadeWidth, 1.0001)
+    }
+
+    /// The fill's opacity at `position` across the card, 0 at the left
+    /// edge to 1 at the right, for a fill reaching `level`, as the gradient
+    /// of `SLFillCard` draws it.
+    static func opacity(at position: Double, level: Double, heat: Double) -> Double {
+        let level = min(max(level, 0), 1)
+        guard level > 0 else { return 0 }
+        let strongest = strongestOpacity(heat: heat)
+        if position <= level {
+            return startOpacity + (strongest - startOpacity) * (position / level)
+        }
+        let end = fadeEnd(level: level)
+        return position >= end ? 0 : strongest * (end - position) / (end - level)
+    }
 }

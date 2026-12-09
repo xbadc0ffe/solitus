@@ -33,7 +33,9 @@ struct SLStatCard: View {
 /// toward the level and then fades out. There is no hard line and no bar.
 ///
 /// `level` is where the fill ends, 0 to 1; `heat` is its place on the heat
-/// ramp, `min(RA / fullAt, 1)` (DESIGN.md 6.5). Nil draws no fill.
+/// ramp, `min(RA / fullAt, 1)` (DESIGN.md 6.5). Nil draws no fill. The
+/// fill's strength is `SLFillCardLevels`', which keeps the white text at
+/// 4.5:1 on the brightest colours.
 struct SLFillCard: View {
     let label: String
     let value: String
@@ -73,13 +75,13 @@ struct SLFillCard: View {
     }
 
     private func fill(level: Double) -> some View {
-        let color = theme.palette.heatColor(level: max(heat, 0.25))
-        let fade = min(level + 0.14, 1.0001)
+        typealias Levels = SLFillCardLevels
+        let color = theme.palette.heatColor(level: max(heat, Levels.minimumHeat))
         return LinearGradient(
             stops: [
-                .init(color: color.opacity(0.10), location: 0),
-                .init(color: color.opacity(0.80), location: level),
-                .init(color: color.opacity(0), location: fade),
+                .init(color: color.opacity(Levels.startOpacity), location: 0),
+                .init(color: color.opacity(Levels.strongestOpacity(heat: heat)), location: level),
+                .init(color: color.opacity(0), location: Levels.fadeEnd(level: level)),
             ],
             startPoint: .leading,
             endPoint: .trailing

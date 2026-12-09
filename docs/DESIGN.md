@@ -357,7 +357,7 @@ Averages and heat are computed per day, so each day needs a value.
 - The **30-day and 90-day cards** on Task details show `RA(30, today)` and `RA(90, today)`.
 - The **trend graph** plots `RA(W, d)` for each day `d`, so every point is the average of the W days ending on that day.
 
-**Fill colour.** A running-average fill is coloured by `min(RA / fullAt, 1)` on the heat ramp (section 9.3). At the default `fullAt` of 0.85, anything at or above 85% is at maximum.
+**Fill colour.** A running-average fill is coloured by `min(RA / fullAt, 1)` on the heat ramp (section 9.3). At the default `fullAt` of 0.85, anything at or above 85% is at maximum. The fill is at most 80% strong, and less at the bright end of the ramp, so the card's white text keeps 4.5:1 (9.5).
 
 ### 6.6 Trends aggregates
 
@@ -764,7 +764,7 @@ Black to bright orange, six steps. There is no red or burgundy.
 | 4 | 232, 120, 16 | `#1A0E05` |
 | 5 | 255, 164, 44 | `#1A0E05` |
 
-Cells at step 2 and above glow in their own colour; the glow's radius and strength grow with the step. Continuous uses (fill colour, year-view bloom) interpolate between the stops.
+Cells at step 2 and above glow in their own colour; the glow's radius and strength grow with the step. Continuous uses (fill colour, year-view bloom) interpolate between the stops in sRGB (`SLPaletteLevels.heatColor(level:)`), which is also how the contrast checks calculate them. Until 26.0.6 they were mixed by SwiftUI's perceptual blend, which the checks could not follow.
 
 ### 9.4 The 3D glass style (next stage, not the first build)
 
@@ -792,6 +792,8 @@ This is the target look shown in the mockups with effects on. Do not build it in
 The app's own **Motion and effects** switch turns the same things off regardless of system settings.
 
 Text contrast must stay at 4.5:1 or better against whatever is behind it, including on fills and heat cells. The number colours in 9.3 are chosen for this.
+
+**Fill cards** (the 30-day and 90-day cards on Task details and Trends, and the rows of Most completed and Most neglected) are checked by calculation too (`FillCardContrastTests`), from the levels the card is drawn with (`SLFillCardLevels`): white text at every point across the card, for every level and every place on the heat ramp, over the brightest point of the background under the card's surface in each glass tint. Until 26.0.6 the fill was 80% strong at its level whatever its colour, and at the bright end of the ramp (an average above about 73% of `fullAt`, 62% at the default) that left the white value under 4.5:1: about 3.2:1 as reported, and 2.6:1 at worst in the model. Dark text, as the heat cells use on steps 4 and 5, does not work here: the gradient runs under the value, so a value near the level stands partly on a bright fill and partly on the bare card, and no one colour reads on both. So the fill's strongest point is held down to what keeps white text at 4.5:1 in that colour: 80% up to about 73% of the ramp, falling to 43% at its top. The colour is unchanged; the brightest cards are a deeper amber than before rather than a glowing orange.
 
 On task cards this is checked by calculation (`TintContrastTests`), from the levels in `SLPaletteLevels`, for every glass tint and every task colour, in every card state (not started, partly and fully filled, done, Avoid with nothing logged, Avoid within an allowance, Avoid over its limit), for the title and status and for the period and caption. The model is conservative: behind the card is the brightest point of the background (the centre of light field A, `rgb(47, 53, 64)`, which a screenshot confirms); the surface is taken at its strongest; each line of text is measured at the top of its band, where the fill is strongest; the status and caption lie over the faint icon. An emoji as the faint icon is checked at every grey from black to white (each of its pixels is the tint scaled by the pixel's grey); white is exactly the symbol's case, so the emoji changes nothing. A full-colour emoji would not be bounded by the tint at all, which is why it is drawn grey. The lowest result is 4.55:1, the period or caption on a full fill of the pale green glass tint. The model is why an Avoid card over its allowance shows the red alone: red over the allowance's full fill measured 4.29:1 for the caption on the pale tints. Checking this in 26.0.4 found that the old levels failed: secondary text at 74% on a full fill of the default tint came to 3.8:1, and a Done card's text, dimmed with the card to 55%, to 3.6:1 or less. Hence the 92% secondary text on cards and the separate dimming of text and background (7.2).
 
