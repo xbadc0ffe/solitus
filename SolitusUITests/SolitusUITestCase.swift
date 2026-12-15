@@ -4,8 +4,8 @@ import notify
 /// The start and helpers shared by the UI test classes.
 ///
 /// Every test starts from an empty in-memory store seeded with the eleven
-/// sample tasks (Walk 0/1, Medication 1/3, Tobacco clear, Weight with two
-/// years of weekly weights, and so on).
+/// sample tasks (Walk to do, Medication with 2 of 3 left, Tobacco clear,
+/// Weight with two years of weekly weights, and so on).
 class SolitusUITestCase: XCTestCase {
     var app: XCUIApplication!
 
@@ -33,13 +33,55 @@ class SolitusUITestCase: XCTestCase {
         notify_post("com.apple.UIKit.SimulatorShake")
     }
 
-    /// Shake to undo's banner: what it says ("Undid Walk, Now 0/1 today").
+    /// Shake to undo's banner: what it says ("Undid Walk, To do again
+    /// today").
     var undoBanner: XCUIElement {
         app.descendants(matching: .any).matching(identifier: "banner-message").firstMatch
     }
 
     func openTab(_ name: String) {
         app.buttons[name].firstMatch.tap()
+    }
+
+    /// Scrolls the page until the element stands clear of the bars: its top
+    /// at least 100 points below the window's top, its bottom at least 120
+    /// above the window's bottom, or as far up as the page will go.
+    ///
+    /// Each step drags the page, from its right margin, by how far the
+    /// element is from the middle of that band (at most a third of the
+    /// window), and holds still before lifting, so the page moves that far
+    /// and no further. A swipe flicks instead, and how far the page then
+    /// coasts depends on how fast the synthesized touches went, which
+    /// varies with the load on the machine. In the full run a flick carried
+    /// the value graph (200 points high, its band 454 points) from below the
+    /// band to above it and the opposite flick carried it back, every time
+    /// (`testAWeeklyValueTaskPlotsAReadingEachWeek`, 26.0.7).
+    func scrollIntoView(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 5), "\(element) is not on the page", file: file, line: line)
+        let window = app.windows.firstMatch
+        let bounds = window.frame
+        let top = bounds.minY + 100
+        let bottom = bounds.maxY - 120
+        let reach = bounds.height / 3
+        var last = CGRect.null
+        for _ in 0..<10 {
+            let frame = element.frame
+            // Clear of the bars, or the page goes no further.
+            if element.isHittable && frame.minY >= top && (frame.maxY <= bottom || frame == last) {
+                return
+            }
+            last = frame
+            let shift = min(max(frame.midY - (top + bottom) / 2, -reach), reach)
+            let start = window.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: bounds.maxX - 6, dy: bounds.midY))
+            start.press(
+                forDuration: 0.05,
+                thenDragTo: start.withOffset(CGVector(dx: 0, dy: -shift)),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.3
+            )
+        }
+        XCTFail("could not bring \(element) into view", file: file, line: line)
     }
 
     /// A repetition's row in the Preferred times or days group of the form.

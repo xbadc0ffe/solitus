@@ -58,7 +58,7 @@ struct TaskCard: View {
 
     private var shownStat: QuickStat {
         guard style == .track else { return .progress }
-        return CardStatusFormatter.shownStat(task.quickStat, rules: rules, streakEmphasis: settings.streakEmphasis)
+        return CardStatusFormatter.shownStat(task.quickStat, rules: rules, snapshot: snapshot, streakEmphasis: settings.streakEmphasis)
     }
 
     private var status: CardStatus {
@@ -111,16 +111,13 @@ struct TaskCard: View {
                 .foregroundStyle(palette.cardTextSecondary)
                 .lineLimit(1)
             Spacer(minLength: 8)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(status.value)
-                    .font(theme.font(.status))
-                    .foregroundStyle(palette.textPrimary)
-                    .contentTransition(.numericText())
-                Text(status.caption)
-                    .font(theme.font(.secondary))
-                    .foregroundStyle(palette.cardTextSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            // A caption with a shorter form uses it where the whole one
+            // does not fit (a 375-point phone).
+            ViewThatFits(in: .horizontal) {
+                statusLine(caption: status.caption)
+                if let short = status.shortCaption {
+                    statusLine(caption: short)
+                }
             }
         }
         .opacity(emphasis.textOpacity)
@@ -207,6 +204,21 @@ struct TaskCard: View {
         .accessibilityAction(named: "Open details") { onOpen() }
     }
 
+    /// The status, large, with its caption beside it.
+    private func statusLine(caption: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(status.value)
+                .font(theme.font(.status))
+                .foregroundStyle(theme.palette.textPrimary)
+                .contentTransition(.numericText())
+            Text(caption)
+                .font(theme.font(.secondary))
+                .foregroundStyle(theme.palette.cardTextSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
     // MARK: Fill
 
     /// The layers come from `CardStatusFormatter.fillLayers`; the hold in
@@ -232,6 +244,7 @@ struct TaskCard: View {
         task.quickStat = CardStatusFormatter.nextStat(
             after: shownStat,
             rules: rules,
+            snapshot: snapshot,
             streakEmphasis: settings.streakEmphasis
         )
         try? context.save()

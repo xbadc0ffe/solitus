@@ -5,6 +5,37 @@ import Foundation
 nonisolated struct CardStatus: Hashable, Sendable {
     var value: String
     var caption: String
+    /// A shorter caption for a card too narrow for `caption` (a 375-point
+    /// phone): "30 days, down 12" for "last 30 days, down 12". Nil when the
+    /// caption always fits.
+    var shortCaption: String?
+    /// What VoiceOver reads for it. The two words on the card can leave
+    /// out what a number said before them, so this says it in full: "2
+    /// left today, 1 of 3 done".
+    var spoken: String
+
+    init(value: String, caption: String, shortCaption: String? = nil, spoken: String? = nil) {
+        self.value = value
+        self.caption = caption
+        self.shortCaption = shortCaption
+        self.spoken = spoken ?? "\(value) \(caption)"
+    }
+}
+
+/// What was logged over the last few days, today included, and over as many
+/// days just before them: a no-limit task's tap views (DESIGN.md 8.1).
+nonisolated struct RecentTotal: Hashable, Sendable {
+    /// The days counted, today included.
+    var days: Int
+    var total: Int
+    /// The total of the same number of days just before; nil when the
+    /// task's first day comes after the first of them, so the earlier span
+    /// is not all there.
+    var before: Int?
+
+    /// The two spans a card can show (DESIGN.md 8.1).
+    static let shortDays = 7
+    static let longDays = 30
 }
 
 /// One layer of progress drawn inside a card (DESIGN.md 7.2): what
@@ -34,15 +65,16 @@ nonisolated enum CardStatusFormatter {
         }
     }
 
-    /// What VoiceOver reads for a card: "Read, priority, Daily, 0/1 today".
-    /// A card showing a value task's latest value adds its progress, so the
-    /// task's state is heard too: "Weight, Weekly, 184.6 lb today, Done
-    /// this week".
+    /// What VoiceOver reads for a card: "Read, priority, Daily, To do
+    /// today", or for a task partly done, how many of how many: "Medication,
+    /// Daily, 2 left today, 1 of 3 done". A card showing a value task's
+    /// latest value adds its progress, so the task's state is heard too:
+    /// "Weight, Weekly, 184.6 lb today, Done this week".
     static func accessibilityLabel(name: String, isPriority: Bool, periodLine: String, status: CardStatus, progress: CardStatus? = nil) -> String {
         let marker = isPriority ? ", priority" : ""
-        let base = "\(name)\(marker), \(periodLine), \(status.value) \(status.caption)"
+        let base = "\(name)\(marker), \(periodLine), \(status.spoken)"
         guard let progress, progress != status else { return base }
-        return base + ", \(progress.value) \(progress.caption)"
+        return base + ", \(progress.spoken)"
     }
 
     /// The line under a card's name: "Daily", or on the tracker card of
@@ -77,19 +109,28 @@ nonisolated enum CardStatusFormatter {
         return "\(Int((min(max(value, 0), 1) * 100).rounded()))%"
     }
 
-    /// The stats a card can cycle through, in order. Averages are left out
-    /// for no-limit tasks, which have none. The streak is left out when
-    /// streaks are not emphasised (DESIGN.md 8.1) and for no-limit Avoid
-    /// tasks, which have no streak.
+    /// The stats a card can cycle through, in order (DESIGN.md 8.1).
     ///
-    /// A value task's latest value comes after progress (DESIGN.md 7.10).
-    static func availableStats(rules: TaskRules, streakEmphasis: Bool) -> [QuickStat] {
+    /// - A value task's latest value comes after progress (DESIGN.md 7.10),
+    ///   but only once the period is met (`showsValue`): until then the card
+    ///   shows its progress and the value is skipped.
+    /// - Scored tasks have their 30- and 90-day averages. No-limit tasks have
+    ///   none; they have what was logged in the last 7 and 30 days instead,
+    ///   with no 7-day view for a monthly task.
+    /// - The streak comes last. It is left out when streaks are not
+    ///   emphasised and for no-limit Avoid tasks, which have no streak.
+    static func availableStats(rules: TaskRules, snapshot: TaskSnapshot, streakEmphasis: Bool) -> [QuickStat] {
         var stats: [QuickStat] = [.progress]
-        if rules.tracksValue {
+        if showsValue(rules: rules, snapshot: snapshot) {
             stats.append(.value)
         }
         if rules.isScored {
             stats.append(contentsOf: [.avg30, .avg90])
+        } else {
+            if rules.period != .monthly {
+                stats.append(.total7)
+            }
+            stats.append(.total30)
         }
         if streakEmphasis && (rules.isScored || rules.kind == .do) {
             stats.append(.streak)
@@ -97,16 +138,37 @@ nonisolated enum CardStatusFormatter {
         return stats
     }
 
+    /// Whether a value task's card may show its latest value: once the
+    /// current period's goal is met, or for a task with no limit once
+    /// something is logged this period (what "complete" means for it, 6.9).
+    /// Until then the card says what is still to do, never an older reading
+    /// (DESIGN.md 7.10).
+    static func showsValue(rules: TaskRules, snapshot: TaskSnapshot) -> Bool {
+        guard rules.tracksValue else { return false }
+        return rules.isScored ? snapshot.isMet : snapshot.periodCount > 0
+    }
+
     /// The stat to show: the saved one if it is available, else progress.
-    static func shownStat(_ saved: QuickStat, rules: TaskRules, streakEmphasis: Bool) -> QuickStat {
-        availableStats(rules: rules, streakEmphasis: streakEmphasis).contains(saved) ? saved : .progress
+    /// The saved one is kept, so a value task set to show its value shows it
+    /// again once the period is met.
+    static func shownStat(_ saved: QuickStat, rules: TaskRules, snapshot: TaskSnapshot, streakEmphasis: Bool) -> QuickStat {
+        availableStats(rules: rules, snapshot: snapshot, streakEmphasis: streakEmphasis).contains(saved) ? saved : .progress
     }
 
     /// The stat a tap moves to.
-    static func nextStat(after current: QuickStat, rules: TaskRules, streakEmphasis: Bool) -> QuickStat {
-        let stats = availableStats(rules: rules, streakEmphasis: streakEmphasis)
+    ///
+    /// While a value task's value waits for the period to be met, the start
+    /// of the cycle is the value's place, read as progress: going all the way
+    /// round comes back to the value, so it shows again on the next log
+    /// (DESIGN.md 7.10).
+    static func nextStat(after current: QuickStat, rules: TaskRules, snapshot: TaskSnapshot, streakEmphasis: Bool) -> QuickStat {
+        let stats = availableStats(rules: rules, snapshot: snapshot, streakEmphasis: streakEmphasis)
         guard let index = stats.firstIndex(of: current) else { return .progress }
-        return stats[(index + 1) % stats.count]
+        let next = index + 1
+        guard next < stats.count else {
+            return rules.tracksValue && !showsValue(rules: rules, snapshot: snapshot) ? .value : stats[0]
+        }
+        return stats[next]
     }
 
     static func status(
@@ -128,7 +190,41 @@ nonisolated enum CardStatusFormatter {
         case .streak:
             let current = snapshot.streak.current
             return CardStatus(value: String(current), caption: periodUnit(rules.period, count: current) + " streak")
+        case .total7:
+            return recent(rules: rules, total: snapshot.recent7, days: RecentTotal.shortDays)
+        case .total30:
+            return recent(rules: rules, total: snapshot.recent30, days: RecentTotal.longDays)
         }
+    }
+
+    /// A no-limit task's total over the last 7 or 30 days, today included:
+    /// "5" beside "last 7 days". An Avoid task, which is being cut back,
+    /// is compared with the same number of days before, when its first day
+    /// is early enough for all of them: "last 7 days, down 3", "up 2" or
+    /// "same as before" (DESIGN.md 8.1). On a narrow card the comparison
+    /// drops "last" and "as before" ("7 days, down 3", "7 days, same").
+    static func recent(rules: TaskRules, total: RecentTotal?, days: Int) -> CardStatus {
+        let span = "last \(days) days"
+        guard let total else { return CardStatus(value: dash, caption: span) }
+        let value = String(total.total)
+        guard rules.kind == .avoid, let before = total.before else {
+            return CardStatus(value: value, caption: span, spoken: "\(value) in the \(span)")
+        }
+        let change = total.total - before
+        let words: (shown: String, short: String, spoken: String)
+        if change < 0 {
+            words = ("down \(-change)", "down \(-change)", "\(-change) fewer than the \(days) days before")
+        } else if change > 0 {
+            words = ("up \(change)", "up \(change)", "\(change) more than the \(days) days before")
+        } else {
+            words = ("same as before", "same", "the same as the \(days) days before")
+        }
+        return CardStatus(
+            value: value,
+            caption: "\(span), \(words.shown)",
+            shortCaption: "\(days) days, \(words.short)",
+            spoken: "\(value) in the \(span), \(words.spoken)"
+        )
     }
 
     /// A value task's latest value: "184.6" beside "lb today", "lb
@@ -155,34 +251,71 @@ nonisolated enum CardStatusFormatter {
     /// What a met Do card says (DESIGN.md 7.2).
     static let done = "Done"
 
-    /// The progress line from the table in DESIGN.md 6.2 and 7.2.
+    /// What a Do card with a target and nothing logged this period says,
+    /// beside "today" (DESIGN.md 7.2).
+    static let toDo = "To do"
+
+    /// The progress line from the table in DESIGN.md 6.2 and 7.2. Words,
+    /// not a count over a target: the Log, the history and the day editor
+    /// keep the numbers ("1/3").
     ///
-    /// Avoid cards: "None" while nothing is logged; then the count, or
-    /// with an allowance the count against it ("1/2", "allowed today"),
-    /// which keeps that form when it goes over ("3/2").
+    /// - Do with a target: "To do" while nothing is logged, then how many
+    ///   are left ("2 left"), then "Done"; past an "at least" target the
+    ///   count goes in the caption ("Done", "9 today").
+    /// - Avoid: "None" while nothing is logged; then the count. With an
+    ///   allowance the caption says where the count stands against it: "1
+    ///   more allowed", "at the limit", "1 over".
+    /// - No limit: the count ("None" for an Avoid task with nothing), beside
+    ///   the period alone.
+    ///
+    /// VoiceOver hears the numbers the words stand for ("2 left today, 1 of
+    /// 3 done"; "1 today, 1 more allowed").
     static func progress(rules: TaskRules, snapshot: TaskSnapshot) -> CardStatus {
         let count = snapshot.periodCount
         let when = periodCaption(rules.period)
         guard rules.isScored else {
             let value = rules.kind == .avoid && count == 0 ? noneLogged : String(count)
-            return CardStatus(value: value, caption: when + ", no limit")
+            return CardStatus(value: value, caption: when)
         }
         switch rules.kind {
         case .do:
+            let target = rules.doTarget
             if snapshot.isMet {
                 // "At least" keeps counting past the target.
-                let extra = rules.goalMode == .atLeast && count > rules.doTarget ? "\(count) " : ""
-                return CardStatus(value: done, caption: extra + when)
+                if rules.goalMode == .atLeast && count > target {
+                    return CardStatus(value: done, caption: "\(count) \(when)", spoken: "\(done), \(count) \(when)")
+                }
+                return CardStatus(value: done, caption: when)
             }
-            return CardStatus(value: "\(count)/\(rules.doTarget)", caption: when)
+            // How many of how many, for VoiceOver, wherever the words do
+            // not say it: a single repetition to do says it all.
+            let tally = target > 1 ? ", \(count) of \(target) done" : ""
+            if count <= 0 {
+                return CardStatus(value: toDo, caption: when, spoken: "\(toDo) \(when)\(tally)")
+            }
+            let left = "\(target - count) left"
+            return CardStatus(value: left, caption: when, spoken: "\(left) \(when)\(tally)")
         case .avoid:
             if count == 0 {
                 return CardStatus(value: noneLogged, caption: when)
             }
-            if rules.avoidLimit > 0 {
-                return CardStatus(value: "\(count)/\(rules.avoidLimit)", caption: "allowed " + when)
+            let limit = rules.avoidLimit
+            guard limit > 0 else {
+                return CardStatus(value: String(count), caption: when)
             }
-            return CardStatus(value: String(count), caption: when)
+            let standing: String
+            let spokenStanding: String
+            if count < limit {
+                standing = "\(limit - count) more allowed"
+                spokenStanding = standing
+            } else if count == limit {
+                standing = "at the limit"
+                spokenStanding = standing
+            } else {
+                standing = "\(count - limit) over"
+                spokenStanding = standing + " the limit"
+            }
+            return CardStatus(value: String(count), caption: standing, spoken: "\(count) \(when), \(spokenStanding)")
         }
     }
 
@@ -249,12 +382,13 @@ nonisolated enum CardStatusFormatter {
     }
 
     /// One line describing a task's goal, for the Tasks list:
-    /// "Daily, 3 times", "Weekly, at most 2", "Daily, no limit".
+    /// "Daily, 3 times", "Weekly, at most 2", and for a task with no limit
+    /// the period alone, "Daily" (DESIGN.md 7.7).
     static func summary(rules: TaskRules) -> String {
         let period = periodName(rules.period)
         switch rules.goalMode {
         case .noLimit:
-            return period + ", no limit"
+            return period
         case .exactly:
             return period + ", " + times(rules.doTarget)
         case .atLeast:

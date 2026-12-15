@@ -112,12 +112,76 @@ struct CardValueTests {
     }
 
     @Test func theValueComesAfterProgressInTheCycle() {
-        #expect(CardStatusFormatter.availableStats(rules: rules(), streakEmphasis: true) == [.progress, .value, .avg30, .avg90, .streak])
-        #expect(CardStatusFormatter.nextStat(after: .value, rules: rules(), streakEmphasis: true) == .avg30)
-        #expect(CardStatusFormatter.nextStat(after: .streak, rules: rules(), streakEmphasis: true) == .progress)
+        let met = snapshot(count: 1, value: 184.6, age: 0)
+        #expect(CardStatusFormatter.availableStats(rules: rules(), snapshot: met, streakEmphasis: true) == [.progress, .value, .avg30, .avg90, .streak])
+        #expect(CardStatusFormatter.nextStat(after: .value, rules: rules(), snapshot: met, streakEmphasis: true) == .avg30)
+        #expect(CardStatusFormatter.nextStat(after: .streak, rules: rules(), snapshot: met, streakEmphasis: true) == .progress)
         // Another task has no value to show.
-        #expect(!CardStatusFormatter.availableStats(rules: rules(tracksValue: false), streakEmphasis: true).contains(.value))
-        #expect(CardStatusFormatter.shownStat(.value, rules: rules(tracksValue: false), streakEmphasis: true) == .progress)
+        #expect(!CardStatusFormatter.availableStats(rules: rules(tracksValue: false), snapshot: met, streakEmphasis: true).contains(.value))
+        #expect(CardStatusFormatter.shownStat(.value, rules: rules(tracksValue: false), snapshot: met, streakEmphasis: true) == .progress)
+    }
+
+    /// Until the week's weigh-in is done the card says it is to do, never
+    /// last week's reading, and a tap skips the value (DESIGN.md 7.10).
+    @Test func anUnmetPeriodShowsProgressNotAnOldReading() {
+        let due = snapshot(count: 0, value: 185.1, age: 3)
+        #expect(!CardStatusFormatter.showsValue(rules: rules(), snapshot: due))
+        #expect(CardStatusFormatter.availableStats(rules: rules(), snapshot: due, streakEmphasis: true) == [.progress, .avg30, .avg90, .streak])
+        // The saved choice is kept: shown as progress until the log.
+        let shown = CardStatusFormatter.shownStat(.value, rules: rules(), snapshot: due, streakEmphasis: true)
+        #expect(shown == .progress)
+        #expect(CardStatusFormatter.status(rules: rules(), snapshot: due, stat: shown, valueFormat: lb, locale: us) == CardStatus(value: "To do", caption: "this week"))
+        // Once met, the same saved choice shows the value again.
+        let met = snapshot(count: 1, value: 184.6, age: 0)
+        #expect(CardStatusFormatter.shownStat(.value, rules: rules(), snapshot: met, streakEmphasis: true) == .value)
+        #expect(CardStatusFormatter.status(rules: rules(), snapshot: met, stat: .value, valueFormat: lb, locale: us) == CardStatus(value: "184.6", caption: "lb today"))
+    }
+
+    /// Partly done: "1 left this week", with no reading in sight.
+    @Test func aPartlyDonePeriodSaysWhatIsLeft() {
+        let twice = TaskRules(kind: .do, period: .weekly, goalMode: .exactly, target: 2, createdDay: nov(1), tracksValue: true)
+        var partly = snapshot(count: 1, value: 184.6, age: 0)
+        partly.isMet = false
+        #expect(!CardStatusFormatter.showsValue(rules: twice, snapshot: partly))
+        let shown = CardStatusFormatter.shownStat(.value, rules: twice, snapshot: partly, streakEmphasis: true)
+        #expect(CardStatusFormatter.status(rules: twice, snapshot: partly, stat: shown, valueFormat: lb, locale: us)
+            == CardStatus(value: "1 left", caption: "this week", spoken: "1 left this week, 1 of 2 done"))
+    }
+
+    /// Tapping all the way round while the value waits comes back to the
+    /// value, so it shows again on the next log with nothing else done.
+    @Test func goingRoundTheCycleWhileUnmetComesBackToTheValue() {
+        let due = snapshot(count: 0, value: 185.1, age: 3)
+        var saved = QuickStat.value
+        var seen: [QuickStat] = []
+        for _ in 0..<4 {
+            let shown = CardStatusFormatter.shownStat(saved, rules: rules(), snapshot: due, streakEmphasis: true)
+            saved = CardStatusFormatter.nextStat(after: shown, rules: rules(), snapshot: due, streakEmphasis: true)
+            seen.append(saved)
+        }
+        #expect(seen == [.avg30, .avg90, .streak, .value])
+        #expect(CardStatusFormatter.shownStat(saved, rules: rules(), snapshot: due, streakEmphasis: true) == .progress)
+        let met = snapshot(count: 1, value: 183.9, age: 0)
+        #expect(CardStatusFormatter.shownStat(saved, rules: rules(), snapshot: met, streakEmphasis: true) == .value)
+        // Without streaks the cycle is shorter and still comes back.
+        #expect(CardStatusFormatter.nextStat(after: .avg90, rules: rules(), snapshot: due, streakEmphasis: false) == .value)
+        // Stopping on an average keeps the average.
+        #expect(CardStatusFormatter.shownStat(.avg30, rules: rules(), snapshot: met, streakEmphasis: true) == .avg30)
+    }
+
+    /// A value task with no limit shows its value once something is logged
+    /// this period, the "complete" of a task with no limit (6.9).
+    @Test func aNoLimitValueTaskShowsItsValueOnceLogged() {
+        let open = TaskRules(kind: .do, period: .daily, goalMode: .noLimit, target: 1, createdDay: nov(1), tracksValue: true)
+        var none = snapshot(count: 0, value: 98, age: 1)
+        none.isMet = false
+        var logged = snapshot(count: 2, value: 131, age: 0)
+        logged.isMet = false
+        #expect(!CardStatusFormatter.showsValue(rules: open, snapshot: none))
+        #expect(CardStatusFormatter.showsValue(rules: open, snapshot: logged))
+        #expect(CardStatusFormatter.availableStats(rules: open, snapshot: logged, streakEmphasis: true) == [.progress, .value, .total7, .total30, .streak])
+        #expect(CardStatusFormatter.availableStats(rules: open, snapshot: none, streakEmphasis: true) == [.progress, .total7, .total30, .streak])
+        #expect(CardStatusFormatter.nextStat(after: .streak, rules: open, snapshot: none, streakEmphasis: true) == .value)
     }
 
     @Test func theValueSaysHowLongAgo() {
@@ -133,12 +197,13 @@ struct CardValueTests {
     }
 
     @Test func voiceOverHearsTheProgressToo() {
-        let value = CardStatus(value: "184.6", caption: "lb, 6 days ago")
-        let progress = CardStatus(value: "0/1", caption: "this week")
+        let value = CardStatus(value: "184.6", caption: "lb today")
+        let progress = CardStatusFormatter.progress(rules: rules(), snapshot: snapshot(count: 1, value: 184.6, age: 0))
         #expect(CardStatusFormatter.accessibilityLabel(name: "Weight", isPriority: false, periodLine: "Weekly", status: value, progress: progress)
-            == "Weight, Weekly, 184.6 lb, 6 days ago, 0/1 this week")
-        #expect(CardStatusFormatter.accessibilityLabel(name: "Walk", isPriority: false, periodLine: "Daily", status: progress, progress: progress)
-            == "Walk, Daily, 0/1 this week")
+            == "Weight, Weekly, 184.6 lb today, Done this week")
+        let toDo = CardStatusFormatter.progress(rules: rules(), snapshot: snapshot(count: 0))
+        #expect(CardStatusFormatter.accessibilityLabel(name: "Walk", isPriority: false, periodLine: "Weekly", status: toDo, progress: toDo)
+            == "Walk, Weekly, To do this week")
     }
 
     @Test func theSnapshotCarriesTheLatestValue() {

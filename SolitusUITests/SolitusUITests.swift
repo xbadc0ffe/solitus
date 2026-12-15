@@ -12,7 +12,7 @@ final class SolitusUITests: SolitusUITestCase {
     func testHoldingACardLogsOne() {
         let walk = card("Walk")
         XCTAssertTrue(walk.waitForExistence(timeout: 10))
-        XCTAssertTrue(walk.label.contains("0/1"), walk.label)
+        XCTAssertTrue(walk.label.contains("To do today"), walk.label)
         walk.press(forDuration: 1.0)
         XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
         // Lifting after the hold must not also count as a tap.
@@ -35,11 +35,11 @@ final class SolitusUITests: SolitusUITestCase {
     func testHoldingAMultiCountCardAddsOneStep() {
         let medication = card("Medication")
         XCTAssertTrue(medication.waitForExistence(timeout: 10))
-        XCTAssertTrue(medication.label.contains("1/3"), medication.label)
+        XCTAssertTrue(medication.label.contains("2 left today, 1 of 3 done"), medication.label)
         medication.press(forDuration: 1.0)
-        XCTAssertTrue(waitForLabel(medication, containing: "2/3"), medication.label)
+        XCTAssertTrue(waitForLabel(medication, containing: "1 left today, 2 of 3 done"), medication.label)
         XCTAssertFalse(waitForLabel(medication, containing: "Done", timeout: 2.5), "a 1-second hold logged two: " + medication.label)
-        XCTAssertTrue(medication.label.contains("2/3"), medication.label)
+        XCTAssertTrue(medication.label.contains("1 left today, 2 of 3 done"), medication.label)
     }
 
     // MARK: The continued hold
@@ -52,14 +52,14 @@ final class SolitusUITests: SolitusUITestCase {
         app.launch()
         let medication = card("Medication")
         XCTAssertTrue(medication.waitForExistence(timeout: 10))
-        XCTAssertTrue(medication.label.contains("0/3"), medication.label)
+        XCTAssertTrue(medication.label.contains("To do today, 0 of 3 done"), medication.label)
         medication.press(forDuration: 3.3)
         XCTAssertTrue(waitForLabel(medication, containing: "Done"), "one long hold did not complete all three: " + medication.label)
-        // Three, not more: Task details offers Undo, and undoing once leaves 2/3.
+        // Three, not more: Task details offers Undo, and undoing once leaves 2 of 3.
         medication.doubleTap()
         XCTAssertTrue(app.buttons["Undo last"].waitForExistence(timeout: 5))
         app.buttons["Undo last"].tap()
-        XCTAssertTrue(waitForLabel(card("Medication"), containing: "2/3"), card("Medication").label)
+        XCTAssertTrue(waitForLabel(card("Medication"), containing: "1 left today, 2 of 3 done"), card("Medication").label)
     }
 
     /// Lifting during the pause or the next fill keeps the one that landed
@@ -67,10 +67,10 @@ final class SolitusUITests: SolitusUITestCase {
     func testLiftingAfterTheFirstKeepsExactlyOne() {
         let medication = card("Medication")
         XCTAssertTrue(medication.waitForExistence(timeout: 10))
-        XCTAssertTrue(medication.label.contains("1/3"), medication.label)
+        XCTAssertTrue(medication.label.contains("2 left today, 1 of 3 done"), medication.label)
         // 1.4 s: the first lands at 0.6, the second starts to fill at 1.1.
         medication.press(forDuration: 1.4)
-        XCTAssertTrue(waitForLabel(medication, containing: "2/3"), medication.label)
+        XCTAssertTrue(waitForLabel(medication, containing: "1 left today, 2 of 3 done"), medication.label)
         XCTAssertFalse(waitForLabel(medication, containing: "Done", timeout: 2.5), "the cancelled one was logged: " + medication.label)
     }
 
@@ -81,7 +81,7 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "details did not open")
         undo.tap()
         let tracker = card("Medication")
-        XCTAssertTrue(waitForLabel(tracker, containing: "0/3"), tracker.label)
+        XCTAssertTrue(waitForLabel(tracker, containing: "To do today, 0 of 3 done"), tracker.label)
         tracker.press(forDuration: 3.3)
         XCTAssertTrue(waitForLabel(tracker, containing: "Done"), "the tracker card did not complete all three: " + tracker.label)
     }
@@ -131,6 +131,28 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(waitForLabel(read, containing: "90-day average"), read.label)
     }
 
+    /// A task with no limit has no averages, but a tap still changes its
+    /// card: what was logged in the last 7 days, then the last 30, each
+    /// against the days before for an Avoid task, then back. (Until 26.0.13
+    /// a no-limit Avoid card had only its count, and a tap did nothing.)
+    func testTappingANoLimitCardShowsItsRecentTotals() {
+        app.terminate()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-setTask", "Drinks:goal=noLimit,count=2"]
+        app.launch()
+        let drinks = card("Drinks")
+        XCTAssertTrue(drinks.waitForExistence(timeout: 10))
+        XCTAssertTrue(drinks.label.hasSuffix(", 2 today"), drinks.label)
+        XCTAssertFalse(drinks.label.contains("no limit"), drinks.label)
+        drinks.tap()
+        XCTAssertTrue(waitForLabel(drinks, containing: "in the last 7 days, "), drinks.label)
+        XCTAssertTrue(drinks.label.contains("the 7 days before"), drinks.label)
+        drinks.tap()
+        XCTAssertTrue(waitForLabel(drinks, containing: "in the last 30 days, "), drinks.label)
+        XCTAssertTrue(drinks.label.contains("the 30 days before"), drinks.label)
+        drinks.tap()
+        XCTAssertTrue(waitForLabel(drinks, containing: ", 2 today"), drinks.label)
+    }
+
     /// A drag that starts on a card must scroll the page, not start a hold.
     /// (Ten cards fit on Track without scrolling, so this uses the long
     /// Task details page, whose top card has the same hold gesture.)
@@ -146,7 +168,7 @@ final class SolitusUITests: SolitusUITestCase {
         // Scrolling back, the count is unchanged: the drag logged nothing.
         app.swipeDown()
         app.swipeDown()
-        XCTAssertTrue(waitForLabel(card("Medication"), containing: "1/3"), card("Medication").label)
+        XCTAssertTrue(waitForLabel(card("Medication"), containing: "2 left today, 1 of 3 done"), card("Medication").label)
     }
 
     func testDoubleTapOpensDetailsWithUndoAndEdit() {
@@ -204,7 +226,7 @@ final class SolitusUITests: SolitusUITestCase {
             app.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(extra.isHittable, "Extra 13 is not on screen")
-        XCTAssertTrue(extra.label.contains("0/1"), extra.label)
+        XCTAssertTrue(extra.label.contains("To do today"), extra.label)
         let date = app.staticTexts["track-date"]
         let before = date.frame.minY
         let stays = card("Medication").frame.minY
@@ -235,8 +257,8 @@ final class SolitusUITests: SolitusUITestCase {
 
         shake()
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Read"), "no banner for the undo: " + undoBanner.label)
-        XCTAssertTrue(undoBanner.label.contains("Now 0/1 today"), undoBanner.label)
-        XCTAssertTrue(waitForLabel(read, containing: "0/1"), read.label)
+        XCTAssertTrue(undoBanner.label.contains("To do again today"), undoBanner.label)
+        XCTAssertTrue(waitForLabel(read, containing: "To do today"), read.label)
         XCTAssertTrue(walk.label.contains("Done"), "the shake undid more than one: " + walk.label)
         // Read travels back above the clear Avoid card.
         let back = expectation(for: NSPredicate { _, _ in self.isBefore(read, self.card("Tobacco")) }, evaluatedWith: nil)
@@ -244,7 +266,7 @@ final class SolitusUITests: SolitusUITestCase {
 
         shake()
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
-        XCTAssertTrue(waitForLabel(walk, containing: "0/1"), walk.label)
+        XCTAssertTrue(waitForLabel(walk, containing: "To do today"), walk.label)
 
         let redo = app.buttons["banner-action"]
         XCTAssertTrue(redo.waitForExistence(timeout: 3), "no Redo on the banner")
@@ -254,10 +276,10 @@ final class SolitusUITests: SolitusUITestCase {
 
         shake()
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
-        XCTAssertTrue(waitForLabel(walk, containing: "0/1"), walk.label)
+        XCTAssertTrue(waitForLabel(walk, containing: "To do today"), walk.label)
         shake()
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Nothing to undo today"), undoBanner.label)
-        XCTAssertTrue(card("Medication").label.contains("1/3"), "a count from before records was undone: " + card("Medication").label)
+        XCTAssertTrue(card("Medication").label.contains("2 left today, 1 of 3 done"), "a count from before records was undone: " + card("Medication").label)
         XCTAssertTrue(card("Drinks").label.contains("2 today"), card("Drinks").label)
     }
 
@@ -317,7 +339,7 @@ final class SolitusUITests: SolitusUITestCase {
 
         openTab("Track")
         XCTAssertTrue(waitForLabel(card("Walk"), containing: "Done"), card("Walk").label)
-        XCTAssertTrue(waitForLabel(card("Read"), containing: "0/1"), card("Read").label)
+        XCTAssertTrue(waitForLabel(card("Read"), containing: "To do today"), card("Read").label)
     }
 
     // MARK: Tasks and the form
@@ -1067,7 +1089,7 @@ final class SolitusUITests: SolitusUITestCase {
     /// Erasing history asks again with counts, needs a hold (a tap or a
     /// short press does nothing), and keeps the tasks.
     func testErasingHistoryNeedsAHoldAndKeepsTheTasks() {
-        XCTAssertTrue(waitForLabel(card("Medication"), containing: "1/3"), card("Medication").label)
+        XCTAssertTrue(waitForLabel(card("Medication"), containing: "2 left today, 1 of 3 done"), card("Medication").label)
         openEraseData()
         app.buttons["Erase history…"].tap()
         XCTAssertTrue(app.staticTexts["Erase history?"].waitForExistence(timeout: 5))
@@ -1088,8 +1110,8 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.staticTexts["Erase data"].waitForNonExistence(timeout: 5))
 
         openTab("Track")
-        XCTAssertTrue(waitForLabel(card("Medication"), containing: "0/3"), card("Medication").label)
-        XCTAssertTrue(waitForLabel(card("Water"), containing: "0/8"), card("Water").label)
+        XCTAssertTrue(waitForLabel(card("Medication"), containing: "To do today, 0 of 3 done"), card("Medication").label)
+        XCTAssertTrue(waitForLabel(card("Water"), containing: "To do today, 0 of 8 done"), card("Water").label)
         openTab("Tasks")
         XCTAssertTrue(app.staticTexts["Walk"].waitForExistence(timeout: 5))
     }
@@ -1160,14 +1182,14 @@ final class SolitusUITests: SolitusUITestCase {
 
         let walk = card("Walk")
         XCTAssertTrue(walk.waitForExistence(timeout: 5))
-        XCTAssertTrue(walk.label.contains("0/1"), walk.label)
+        XCTAssertTrue(walk.label.contains("To do today"), walk.label)
         walk.press(forDuration: 1.0)
         XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
 
         moveDayStart("Less", times: 4, to: "Midnight")
         openTab("Track")
         XCTAssertTrue(waitForLabel(date, containing: "Sat, Nov 21"), date.label)
-        XCTAssertTrue(waitForLabel(card("Walk"), containing: "0/1"), card("Walk").label)
+        XCTAssertTrue(waitForLabel(card("Walk"), containing: "To do today"), card("Walk").label)
 
         moveDayStart("More", times: 4, to: "4:00")
         openTab("Track")

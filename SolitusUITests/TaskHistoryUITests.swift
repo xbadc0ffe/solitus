@@ -28,29 +28,6 @@ final class TaskHistoryUITests: SolitusUITestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label + ":")).firstMatch
     }
 
-    /// Scrolls the page until the element stands clear of the tab bar (or
-    /// the page will go no further).
-    private func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: 5), "\(element) is not on the page", file: file, line: line)
-        let window = app.windows.firstMatch.frame
-        let top = window.minY + 100
-        let bottom = window.maxY - 120
-        var last = CGRect.null
-        for _ in 0..<12 {
-            let frame = element.frame
-            if element.isHittable && frame.minY >= top && (frame.maxY <= bottom || frame == last) {
-                return
-            }
-            last = frame
-            if frame.maxY > bottom {
-                app.swipeUp(velocity: .slow)
-            } else {
-                app.swipeDown(velocity: .slow)
-            }
-        }
-        XCTFail("could not bring \(element) into view", file: file, line: line)
-    }
-
     private func waitForChange(_ element: XCUIElement, from old: String, timeout: TimeInterval = 5) -> Bool {
         let predicate = NSPredicate(format: "label != %@", old)
         return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout) == .completed
@@ -59,7 +36,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
     /// Opens the day editor from the calendar.
     private func editDay(_ date: String) -> XCUIElement {
         let cell = element("day-" + date)
-        reveal(cell)
+        scrollIntoView(cell)
         cell.tap()
         let title = element("day-editor-date")
         XCTAssertTrue(title.waitForExistence(timeout: 5), "the day editor did not open")
@@ -92,7 +69,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
 
         // The log's row for the day says so too.
         let row = element("log-2026-11-19")
-        reveal(row)
+        scrollIntoView(row)
         XCTAssertTrue(waitForLabel(row, containing: "Done"), "the log did not change: " + row.label)
     }
 
@@ -146,7 +123,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
 
         shake()
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Walk"), undoBanner.label)
-        XCTAssertTrue(waitForLabel(walk, containing: "0/1"), walk.label)
+        XCTAssertTrue(waitForLabel(walk, containing: "To do today"), walk.label)
     }
 
     // MARK: The graph
@@ -157,7 +134,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
         open("Walk")
         let calendar = element("detail-calendar")
         let graph = element("detail-graph")
-        reveal(graph)
+        scrollIntoView(graph)
         XCTAssertLessThan(calendar.frame.minY, graph.frame.minY, "the graph is not under the calendar")
         let plot = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Running average, last 90 days'")).firstMatch
         XCTAssertTrue(plot.waitForExistence(timeout: 5), "no running-average graph")
@@ -167,7 +144,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
     /// A task with no limit has no average to draw: its graph is its counts.
     func testATaskWithNoLimitGraphsItsCounts() {
         open("Journal")
-        reveal(element("detail-graph"))
+        scrollIntoView(element("detail-graph"))
         let plot = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Logged per day, last 90 days'")).firstMatch
         XCTAssertTrue(plot.waitForExistence(timeout: 5), "no counts graph")
         XCTAssertTrue((plot.value as? String)?.contains("logged in the last 90 days") == true, String(describing: plot.value))
@@ -180,7 +157,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
     func testTheLogShowsTodaysTimesAfterAHold() {
         open("Walk")
         let today = element("log-2026-11-20")
-        reveal(today)
+        scrollIntoView(today)
         XCTAssertTrue(today.label.contains("Nothing logged"), today.label)
         app.swipeDown(velocity: .fast)
         app.swipeDown(velocity: .fast)
@@ -190,7 +167,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
         walk.press(forDuration: 1.0)
         XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
 
-        reveal(today)
+        scrollIntoView(today)
         XCTAssertTrue(waitForLabel(today, containing: "11:17"), today.label)
         XCTAssertTrue(today.label.contains("Done"), today.label)
     }
@@ -200,7 +177,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
     func testALogRowOpensTheDayEditor() {
         open("Medication")
         let yesterday = element("log-2026-11-19")
-        reveal(yesterday)
+        scrollIntoView(yesterday)
         XCTAssertTrue(yesterday.label.contains("8:"), "yesterday has no times: " + yesterday.label)
         yesterday.tap()
         let title = element("day-editor-date")
@@ -217,7 +194,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
     func testViewHistoryOpensScrollsAndJumps() {
         open("Medication")
         let button = element("view-history")
-        reveal(button)
+        scrollIntoView(button)
         button.tap()
         let list = element("history-list")
         XCTAssertTrue(list.waitForExistence(timeout: 5), "View history did not open the history")

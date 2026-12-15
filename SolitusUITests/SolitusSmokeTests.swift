@@ -17,7 +17,7 @@ final class SolitusSmokeTests: SolitusUITestCase {
     func testHoldingACardLogsIt() {
         let walk = card("Walk")
         XCTAssertTrue(walk.waitForExistence(timeout: 10), "no Walk card")
-        XCTAssertTrue(walk.label.contains("0/1"), walk.label)
+        XCTAssertTrue(walk.label.contains("To do today"), walk.label)
         walk.press(forDuration: 1.0)
         XCTAssertTrue(waitForLabel(walk, containing: "Done"), "holding did not log: " + walk.label)
     }

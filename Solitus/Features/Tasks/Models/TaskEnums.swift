@@ -36,4 +36,7 @@ nonisolated enum QuickStat: String, CaseIterable, Sendable {
     case progress, avg30, avg90, streak
     /// A value task's latest value (DESIGN.md 7.10).
     case value
+    /// A no-limit task's total over the last 7 and the last 30 days,
+    /// today included (DESIGN.md 8.1).
+    case total7, total30
 }

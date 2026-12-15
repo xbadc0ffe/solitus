@@ -16,6 +16,11 @@ nonisolated struct TaskSnapshot: Hashable, Sendable {
     /// was recorded (DESIGN.md 7.10). Nil for other tasks.
     var latestValue: Double? = nil
     var latestValueAge: Int? = nil
+    /// A no-limit task's totals over the last 7 and 30 days, with the span
+    /// before each (DESIGN.md 8.1). Nil for scored tasks, which show
+    /// averages instead.
+    var recent7: RecentTotal? = nil
+    var recent30: RecentTotal? = nil
 }
 
 /// The calculation services for one week-start setting, built together so
@@ -42,6 +47,7 @@ nonisolated struct TaskCalc: Sendable {
     func snapshot(_ history: TaskHistory, today: DayKey) -> TaskSnapshot {
         let count = periods.count(containing: today, period: history.rules.period, counts: history.counts)
         let latest = ValueStats.latest(in: history.values, onOrBefore: today)
+        let scored = history.rules.isScored
         return TaskSnapshot(
             periodCount: count,
             todayCount: history.counts[today] ?? 0,
@@ -50,8 +56,21 @@ nonisolated struct TaskCalc: Sendable {
             average90: averages.average(for: history, window: RunningAverage.longWindow, endingOn: today, today: today),
             streak: streaks.summary(for: history, today: today),
             latestValue: latest?.value,
-            latestValueAge: latest.map { $0.day.days(until: today) }
+            latestValueAge: latest.map { $0.day.days(until: today) },
+            recent7: scored ? nil : recentTotal(history, days: RecentTotal.shortDays, today: today),
+            recent30: scored ? nil : recentTotal(history, days: RecentTotal.longDays, today: today)
         )
+    }
+
+    /// What was logged in the `days` days ending today, and in as many days
+    /// just before them when all of those are on or after the task's first
+    /// day (DESIGN.md 8.1).
+    func recentTotal(_ history: TaskHistory, days: Int, today: DayKey) -> RecentTotal {
+        let earlierStart = today.adding(-(2 * days - 1))
+        let before = history.rules.createdDay <= earlierStart
+            ? total(history, days: days, today: today.adding(-days))
+            : nil
+        return RecentTotal(days: days, total: total(history, days: days, today: today), before: before)
     }
 
     /// Everything logged in the `days` days ending today. No-limit tasks

@@ -43,21 +43,22 @@ nonisolated struct UndoMessage: Hashable, Sendable {
     var kind: Kind
     /// "Undid Walk".
     var title: String
-    /// "Now 0/1 today". Nil for "Nothing to undo today".
+    /// "To do again today", "Now 2 left today, 1 of 3 done". Nil for
+    /// "Nothing to undo today".
     var detail: String?
 
-    /// What VoiceOver announces: "Undid Walk. Now 0/1 today."
+    /// What VoiceOver announces: "Undid Walk. To do again today."
     var announcement: String {
         guard let detail else { return title + "." }
         return title + ". " + detail + "."
     }
 
     static func undid(_ name: String, now status: CardStatus) -> UndoMessage {
-        UndoMessage(kind: .undid, title: "Undid " + name, detail: "Now " + phrase(status))
+        UndoMessage(kind: .undid, title: "Undid " + name, detail: sentence(status))
     }
 
     static func redid(_ name: String, now status: CardStatus) -> UndoMessage {
-        UndoMessage(kind: .redid, title: "Redid " + name, detail: "Now " + phrase(status))
+        UndoMessage(kind: .redid, title: "Redid " + name, detail: sentence(status))
     }
 
     static let nothing = UndoMessage(kind: .nothing, title: "Nothing to undo today", detail: nil)
@@ -66,19 +67,18 @@ nonisolated struct UndoMessage: Hashable, Sendable {
     /// the store was rolled back, so the log is still there.
     static let failed = UndoMessage(kind: .failed, title: "The undo could not be saved", detail: "Nothing was changed")
 
-    /// A card's progress as words in a sentence: "0/1 today", "none
-    /// today", "done today", "done, 9 today", "1/2 allowed today",
-    /// "3 today, no limit".
-    static func phrase(_ status: CardStatus) -> String {
-        switch status.value {
-        case CardStatusFormatter.done:
-            // "At least" past its target says the count: "Done" beside "9 today".
-            return status.caption.first?.isNumber == true ? "done, " + status.caption : "done " + status.caption
-        case CardStatusFormatter.noneLogged:
-            return "none " + status.caption
-        default:
-            return status.value + " " + status.caption
+    /// What the card now reads, as a sentence, with the numbers VoiceOver
+    /// hears (`CardStatus.spoken`), so neither loses what the card's words
+    /// stand for: "To do again today" (nothing left logged), "Now 2 left
+    /// today, 1 of 3 done", "Now done today", "Now done, 9 today", "Now
+    /// none today", "Now 1 today, 1 more allowed", "Now 3 today".
+    static func sentence(_ status: CardStatus) -> String {
+        let spoken = status.spoken
+        if status.value == CardStatusFormatter.toDo, spoken.hasPrefix(CardStatusFormatter.toDo + " ") {
+            // Undoing took away everything logged: it is to do again.
+            return CardStatusFormatter.toDo + " again" + spoken.dropFirst(CardStatusFormatter.toDo.count)
         }
+        return "Now " + spoken.prefix(1).lowercased() + spoken.dropFirst()
     }
 }
 

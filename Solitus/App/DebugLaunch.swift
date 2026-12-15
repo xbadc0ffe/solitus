@@ -39,8 +39,10 @@ import SwiftData
 ///     -setIcon Walk:🚶          give a task an icon (a symbol name or an emoji) after seeding
 ///     -setTask "Drinks:target=2,count=1;Tobacco:goal=noLimit"
 ///                               change sample tasks after seeding: kind, goal, target,
-///                               count (today's count), and for a value task value=1, unit
-///                               and places; tasks separated by semicolons
+///                               count (today's count), stat (the card's quick stat:
+///                               progress, value, avg30, avg90, total7, total30, streak), and
+///                               for a value task value=1, unit and places; tasks separated
+///                               by semicolons
 ///     -extraTasks 30            add that many plain daily tasks after seeding (Extra 1, ...),
 ///                               every third one done today, to see a long Track
 ///     -storeFile values         keep the store in a named file in the temporary directory, so
@@ -182,6 +184,7 @@ enum DebugLaunch {
                 case "value": task.tracksValue = parts[1] == "1"
                 case "unit": task.unit = parts[1]
                 case "places": task.valueDecimals = Int(parts[1]) ?? task.valueDecimals
+                case "stat": task.quickStat = QuickStat(rawValue: parts[1]) ?? task.quickStat
                 case "count":
                     if let count = Int(parts[1]) {
                         try? store.add(count - store.count(for: task, on: clock.today), to: task, on: clock.today)

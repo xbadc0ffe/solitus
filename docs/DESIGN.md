@@ -203,7 +203,7 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 | `streakGap` | Int | Periods a streak may skip, default 0 |
 | `fullAt` | Double | Running average that counts as full, default 0.85 |
 | `heatMax` | Int? | Top of the heat scale for count-based heat; nil means automatic |
-| `quickStat` | enum | Which stat the Track card shows: `progress`, `avg30`, `avg90`, `streak`, and for a value task `value` (7.10). Stored by its raw string, so a case is added without a schema change. |
+| `quickStat` | enum | Which stat the Track card shows: `progress`, `avg30`, `avg90`, `streak`, for a value task `value` (7.10), and for a task with no limit `total7` and `total30` (8.1, since 26.0.13). Stored by its raw string, so a case is added without a schema change. |
 | `sortOrder` | Int | Manual order, used as a tiebreak |
 | `isArchived` | Bool | |
 | `createdAt` | Date | |
@@ -338,11 +338,13 @@ A period's **count** is the sum of its entries' counts.
 
 | Kind | Goal mode | Met when | Card shows |
 |---|---|---|---|
-| Do | exactly N | count = N | `count/N`, then "Done" |
-| Do | at least N | count >= N | `count/N`, then "Done"; further holds keep counting, one per hold |
+| Do | exactly N | count = N | "To do" while 0, then what is left ("2 left"), then "Done" |
+| Do | at least N | count >= N | "To do", what is left, then "Done"; further holds keep counting, one per hold, and the count goes in the caption ("Done", "9 today") |
 | Do | no limit | never "done" | the count |
-| Avoid | at most N | count <= N | "None" while 0; then the count, or with N above 0 the count against it ("1/2", "allowed today"), also once over ("3/2") |
+| Avoid | at most N | count <= N | "None" while 0; then the count. With N above 0 the caption says where the count stands against it: "1 more allowed", "at the limit", "1 over" |
 | Avoid | no limit | not scored | "None" while 0, then the count |
+
+A card shows words, never a count over its target: since 26.0.13, "To do" and "2 left" rather than "0/3" and "1/3". The caption beside them is the period ("today", "this week", "this month"), except for an allowance, whose caption says where the count stands. VoiceOver hears the numbers the words stand for ("2 left today, 1 of 3 done"; "1 today, 1 more allowed"). The Log, the full history and the day editor on Task details (7.3) keep the numbers ("1/3"), since there a row is a record to read across. The words are `CardStatusFormatter`'s, with unit tests.
 
 For `exactly`, a hold at the target does nothing except a soft haptic (open question 12.6).
 
@@ -475,9 +477,9 @@ The main screen. It answers one question: what is done, and what is left?
 - **Header**: the date at top left ("Fri, Nov 20"), and at top right the live time and the filter button. No title. The date is the app's day (6.1), the day the cards are tracking: with a 4 AM day start, at 1:30 AM on Saturday it reads "Fri, Nov 20" beside "1:30 AM".
 - **Grid**: two columns of cards, each 108 high, filling the column width. Column gap 12, row gap 16. Ordered by 6.9.
 - **Card contents**:
-  - Title, top left, one line. 17 semibold, shrinking to a minimum of 12 to fit. Never wraps. A priority task has a small flag after its name, in the secondary text colour (`SLPriorityMark`); VoiceOver reads the card as "Medication, priority, Daily, 1/3 today". The flag is a shape, so it does not rest on colour.
+  - Title, top left, one line. 17 semibold, shrinking to a minimum of 12 to fit. Never wraps. A priority task has a small flag after its name, in the secondary text colour (`SLPriorityMark`); VoiceOver reads the card as "Medication, priority, Daily, 2 left today, 1 of 3 done". The flag is a shape, so it does not rest on colour.
   - Period under the title: "Daily", "Weekly" or "Monthly".
-  - Status, bottom left: 22 semibold, with a small caption beside it ("today", "this week", "this month").
+  - Status, bottom left: 22 semibold, with a small caption beside it ("today", "this week", "this month"), on one line. A caption shrinks to 80% before it is cut short; one that has a shorter form (a no-limit task's totals, 8.1) uses it where the whole does not fit.
   - The task's icon, large and faint, behind the text at bottom right. An emoji is drawn in grey, multiplied by the card's colour, at the same faintness as a symbol, so it reads as a shape in the card's colour and never as a bright picture behind the text (9.5).
 - **Colour.** The card's surface, its progress fill, an Avoid card's outline and the faint icon are drawn in the task's colour in place of the glass tint: the task's own colour if it has one, otherwise its category's colour, otherwise the glass tint (`TaskTint`). Meaning-bearing colours do not change: an Avoid task over its limit has a red fill and edge on any colour. The tracker card on Task details is the same card and takes the same colour.
 - **Progress is the whole card.** The fill grows from the left edge to `count / N` of the card's width.
@@ -488,14 +490,16 @@ The main screen. It answers one question: what is done, and what is left?
 
 | State | Appearance |
 |---|---|
-| Not started | Empty surface, status `0/N` |
-| In progress | Partial fill, status `count/N` |
+| Not started | Empty surface, status "To do", caption "today" |
+| In progress | Partial fill, status what is left ("2 left"), caption "today" |
 | Done | Full fill, status "Done". The card recedes: its surface, fill and icon dim to 55%, its text to 85% |
-| No limit | No fill, status is the count, caption "today, no limit" |
+| No limit | No fill, status is the count, caption "today" |
 | Avoid, nothing logged | Empty surface with a thin outline in the card's colour, status "None", caption "today". Full brightness: it is still something to keep up, not something done |
-| Avoid, within an allowance (at most N, N above 0) | The outline stays; the allowance used fills the card in N sections like a Do card's progress; status `count/N`, caption "allowed today" |
-| Avoid, over the limit | Full red-tinted fill with a red edge in place of the outline (an allowance's fill is not drawn under the red); status the count, or `count/N` with an allowance ("3/2") |
-| Avoid, no limit | Outline, no fill, status "None" or the count, caption "today, no limit". Never red |
+| Avoid, within an allowance (at most N, N above 0) | The outline stays; the allowance used fills the card in N sections like a Do card's progress; status the count, caption "1 more allowed" (how many more), or "at the limit" once it is used up |
+| Avoid, over the limit | Full red-tinted fill with a red edge in place of the outline (an allowance's fill is not drawn under the red); status the count, caption "today", or with an allowance how far over ("1 over") |
+| Avoid, no limit | Outline, no fill, status "None" or the count, caption "today". Never red |
+
+Until 26.0.13 the status was a count over the target ("0/3", "1/3"; for an allowance "1/2", "allowed today", and "3/2" once over) and a task with no limit said "today, no limit". "No limit" is now said only by the form's Goal control (7.4).
 
 Only Done cards dim; the dimming is `SLCardEmphasis`. Until 26.0.4 the whole Done card, text included, dimmed to 55%, which left its text under 4.5:1 on a full fill (9.5); and a clear Avoid card had a faint full fill, read "0 clear today" and was dimmed to 80%, so it blended into the done cards. The outline is the surface's own border (`SLSurfaceBorder.tint`), not a line drawn by the card. The words, the dimming, the border and the fill layers of every state are `CardStatusFormatter`'s, with unit tests.
 
@@ -517,7 +521,7 @@ Only Done cards dim; the dimming is `SLCardEmphasis`. Until 26.0.4 the whole Don
 
     The beat is set against the pop (0.4 s), so the completion is seen before the card leaves.
   - How: the grid is a plain, non-lazy `Layout` (`TrackGrid`), so every card's place is known. Every row is as high as the tallest card, so with large text all cards grow together. A moving card keeps its old place and animates an offset to its new one, on its own spring and delay. When all have settled, the new order is laid out and the offsets cleared in one transaction without animation, which changes nothing on screen. Offsets animate as transforms with no layout per frame, so a list of 40 cards moves as smoothly as ten. A `LazyVGrid` with `withAnimation` was used until 26.0.4. It knows no places off screen and moves every card at once, and it cannot hold a move back under a finger. Where the cards go, which travel and their delays is `TrackReorder`'s, with unit tests; `TrackChoreographer` decides when and plays it.
-- **Gestures** (section 8): tap cycles the quick stat, double tap opens details, long press completes or adds one.
+- **Gestures** (section 8): tap cycles the quick stat (8.1), double tap opens details, long press completes or adds one.
 - **Filter** (26.0.6, 12.3). A round button at the top right, after the time, chooses which cards Track shows. The date and the time stay where they were.
   - **Tap** steps through: All, Daily, Weekly, Monthly, each category in the order of the Categories page, Incomplete, Complete, High priority, and back to All. Only categories with a card on Track are steps; with none, the cycle goes from Monthly to Incomplete. The periods are always steps, so the number of taps to reach one never changes.
   - **Double tap** goes to High priority, and from High priority back to All. There is no single-tap delay (8.1 and 12.7): every tap steps at once, and a second tap within 0.28 s takes that step back and goes where the double tap goes, judged from the filter before the first tap. So a double tap shows the next step for an instant before High priority. The interval is shorter than the system's (about 0.35 s) so that tapping briskly through the cycle is not taken for a double tap.
@@ -624,7 +628,7 @@ All pop-up pages share one presentation, `SLSheet`:
 
 The management list.
 
-- Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times"), in `sortOrder`. A row takes the task's colour as its card does (7.2). A task with a category has it at the end of the summary: "Daily, 3 times · ● Health", the dot in the category's colour. A priority task has the same flag after its name as on its card.
+- Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times", "Weekly, at least 2 times" or "Daily, none allowed"; a task with no limit has the period alone, "Daily", since 26.0.13, as "No limit" is said only in the form), in `sortOrder`. A row takes the task's colour as its card does (7.2). A task with a category has it at the end of the summary: "Daily, 3 times · ● Health", the dot in the category's colour. A priority task has the same flag after its name as on its card.
 - The category is a label on the row, not a group heading. Rows stay in one list in `sortOrder`, which also breaks ties on Track (6.9), so dragging means one thing; under groups, a drag across a heading would either be refused or quietly change the task's category, and tasks without a category would need a group of their own.
 - Drag to reorder.
 - An add button beside the title opens the Add sheet. A **Categories** button (a tag symbol; only the symbol when the header is too narrow for the word) opens the Categories page (7.9). The title and the buttons stay at the top while the rows scroll beneath them. Tapping a row opens the Edit sheet.
@@ -677,7 +681,7 @@ The value sheet answers direct entry (12.4) for value tasks only: their number i
 
 **Storage** is 5.5, rules 6 and 8.
 
-**On the card** (Track). A value task's card shows its latest value by default, in place of progress: the number large, the unit and how long ago beside it ("184.6" "lb today", "lb yesterday", "lb, 6 days ago", "lb, 3 weeks ago"), or a dash and "lb, no value yet". The fill still shows progress, so a week still to do reads as such at a glance. A tap steps through progress, the value, the averages and the streak as on any card. VoiceOver reads the value and then the progress: "Weight, Weekly, 184.6 lb, 6 days ago, 0/1 this week". Turning Records a value on sets the card to the value; turning it off puts it back to progress. Decided: the latest value is what a weigh-in task is for, and the fill already says whether this week is done.
+**On the card** (Track). A value task's card shows its latest value by default, in place of progress, once the current period's goal is met: the number large, the unit and how long ago beside it ("184.6" "lb today", "lb yesterday", "lb, 6 days ago", "lb, 3 weeks ago"), or a dash and "lb, no value yet" for a period met with no reading (logged before the switch was turned on, say). Until then it shows the progress words ("To do" "this week", "1 left" "this week"), never an older reading, so a weigh-in that is due reads as due; a task with no limit shows its value once something is logged this period. A tap steps through progress, the value (only once it can be shown; it is skipped until then), the averages and the streak as on any card. The choice to show the value is kept while it waits: the card goes back to the value on the next log with nothing else done, and tapping all the way round while the period is unmet comes back to the value too, because the start of the cycle is then the value's place, read as progress. (A value task set to progress that goes all the way round while unmet comes back to the value for the same reason; the two read the same until the period is met.) VoiceOver reads the value and then the progress: "Weight, Weekly, 184.6 lb today, Done this week". Turning Records a value on sets the card to the value; turning it off puts it back to progress. Decided: the latest value is what a weigh-in task is for, and until the week's reading is in, what matters is that it is due. Until 26.0.13 the card showed the latest value whatever the period, so last week's reading ("185.1", "lb, 3 days ago") stood on a card still to do. The value sheet's "Last: …" line and Task details are unchanged.
 
 **On Task details.** Straight under the tracker card and Undo last, before the average cards, because the numbers are what the task is for:
 
@@ -727,11 +731,17 @@ The value sheet answers direct entry (12.4) for value tasks only: their number i
 
 | Gesture | Action |
 |---|---|
-| Tap | Cycle the quick stat shown in the card's status line: progress, a value task's latest value (7.10), 30-day average, 90-day average, streak. The choice is saved per task (`quickStat`). The streak option is skipped when `streakEmphasis` is off. |
+| Tap | Cycle the quick stat shown in the card's status line, in this order: progress; a value task's latest value, once the period is met (7.10); the 30-day and 90-day averages, or for a task with no limit, which has no average, what was logged in the last 7 days and in the last 30 (no 7-day view for a monthly task); the streak. The choice is saved per task (`quickStat`). The streak option is skipped when `streakEmphasis` is off, and for a no-limit Avoid task, which has no streak. |
 | Double tap | Open Task details. |
 | Long press | Log one. For a single-count task this completes it. Kept down, a Do task with a target goes on to its next repetition after a short pause, and so on until it is met; a no-limit Do task keeps counting until the finger lifts. For Avoid tasks it records one occurrence per hold, never more. |
 
 Recognising a double tap delays the single tap slightly. If that feels sluggish on the device, see open question 12.7.
+
+**Totals for tasks with no limit** (26.0.13). Such a task has no score, so no average to show; until 26.0.13 a no-limit Avoid task had only its progress, and a tap on its card did nothing. Its tap views are what was logged in the last 7 days and in the last 30, each including today: the total large, the span beside it ("5" "last 7 days"). These are the same sums as the Last 30 days card on Task details (`TaskCalc.total`), kept in the task's snapshot as `RecentTotal`. Averages stay out.
+
+- **Avoid tasks** are being cut back, so the total is compared with the same number of days just before: "last 7 days, down 3", "last 30 days, up 2", "last 7 days, same as before". Only when the task's first day is early enough for all of those days (13 days back for the 7-day view, 59 for the 30-day one); before that, the span alone. Do tasks show the span alone.
+- **Narrow cards.** On a 375-point phone a card has about 137 points for the status and its caption, and the comparison does not always fit (a two-digit total with "last 30 days, down 12" needs about 158 at full size; "same as before" never fits). Where the whole caption does not fit, the card shows a shorter one that drops "last" and "as before": "30 days, down 12", "7 days, same" (`CardStatus.shortCaption`, chosen by `ViewThatFits`). Both still shrink to 80% before they are cut short, so a three-digit total fits too.
+- **VoiceOver** hears the comparison in full: "5 in the last 7 days, 3 fewer than the 7 days before".
 
 ### 8.2 Hold to fill
 
@@ -762,7 +772,7 @@ Decided in 26.0.6 (12.4). There are two ways to take a log back. Entering a numb
 - **Scope: today, across tasks.** The shake undoes the newest record (5.5) of the app's day (6.1), on any task that is not archived. Yesterday is never reached, even for a weekly task in the same week: a shake is a reflex, and it must not quietly change a day that is over. The order is the order the logs were made, across tasks, as Edit › Undo is in other apps. Each shake reads the store, so it works the same after the app has been closed, and when today's logs came from Task details.
 - **Granularity: one log.** A shake takes back one landing. A continued hold that landed three repetitions is three logs, and takes three shakes. A landing is what was felt (a pop and a haptic) and saved, so it is what the person remembers doing; a hold that went one further than meant is put right with one shake, without losing the ones before it.
 - **Counts with no record are left alone.** A day logged before 26.0.6 has a total and no times (5.5); a shake cannot know such a log was the last thing done, so it never undoes it. Undo last on Task details can.
-- **Feedback.** A banner comes down at the top of the screen, over every screen and sheet: "Undid Walk", and under it what the card now reads, "Now 0/1 today". A firm haptic plays, VoiceOver announces the same words, and the banner offers **Redo**. Shaking with nothing recorded today shows "Nothing to undo today" with a soft haptic, briefly, and changes nothing. If the undo cannot be saved (the store refuses the change and it is rolled back), the banner says so instead: "The undo could not be saved", "Nothing was changed", with the error haptic and a warning symbol, for the full banner time.
+- **Feedback.** A banner comes down at the top of the screen, over every screen and sheet: "Undid Walk", and under it what the card now reads, in the card's words with the numbers VoiceOver hears (6.2): "To do again today" when nothing is left logged, "Now 2 left today, 1 of 3 done", "Now none today", "Now 1 today, 1 more allowed" (`UndoMessage.sentence`; until 26.0.13, "Now 0/1 today"). A firm haptic plays, VoiceOver announces the same words, and the banner offers **Redo**. Shaking with nothing recorded today shows "Nothing to undo today" with a soft haptic, briefly, and changes nothing. If the undo cannot be saved (the store refuses the change and it is rolled back), the banner says so instead: "The undo could not be saved", "Nothing was changed", with the error haptic and a warning symbol, for the full banner time.
 - **Redo** puts back the log the banner names, exactly as it was (its time, amount and value), and says "Redid Walk". After several undos, Redo goes back through them, newest undone first, as long as the banner is up. Anything else that changes the data (a hold, an edit, erasing) ends Redo, since putting a log back is only safe while nothing else has moved.
 - **On Track** the undone card changes in place, the banner and the new state register for a beat, and then it travels back to its place with the same choreography as any change of order (7.2): a card that is no longer done rises out of the done cards and goes back among those still to do.
 - **When a shake is ignored.** When Shake to Undo is off in the system's settings (Settings › Accessibility › Touch), or the app's **Shake to undo** switch is off (Settings › Tracking, on by default). Also while a text field has focus: the shake belongs to the system's text undo ("Undo Typing"), and no log is undone behind the form. Two shakes within 0.7 s count as one, because a hard shake can be reported twice.
@@ -900,7 +910,7 @@ This is the target look shown in the mockups with effects on. Do not build it in
 | Increase Contrast | Stronger borders (white at 30%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
 | Dynamic Type | Text scales, except one-line card titles. Cards grow taller rather than truncate status text. |
 | Low Power Mode | Motion updates pause. Track's cards change places on one plain spring, with no lift, stagger or blur (7.2). |
-| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". On a value task "Log one" opens the value sheet, whose field is focused and labelled with the task and unit ("Weight, in lb"). Track's filter button reads its filter and offers "Show high priority" and "Choose filters" (7.2). Heat cells read their date and level. Each graph is one element with a text summary: its lines' values (Trends), or on Task details where each line is and how it moved over the days in view, or the counts (7.3). The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
+| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". The status is read with the numbers its words stand for: "2 left today, 1 of 3 done", "To do today, 0 of 3 done", "3 today, 1 over the limit" (6.2). On a value task "Log one" opens the value sheet, whose field is focused and labelled with the task and unit ("Weight, in lb"). Track's filter button reads its filter and offers "Show high priority" and "Choose filters" (7.2). Heat cells read their date and level. Each graph is one element with a text summary: its lines' values (Trends), or on Task details where each line is and how it moved over the days in view, or the counts (7.3). The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
 | Shake to Undo | When off (Accessibility › Touch), shaking undoes nothing, whatever the app's own switch says; Settings › Tracking says so under the switch (8.3). |
 
 The app's own **Motion and effects** switch turns the same things off regardless of system settings.
@@ -980,11 +990,11 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 **Track and the card**
 
 - The grid uses as many columns as fit cards at least 160 points wide: two on a phone, more on an iPad.
-- The quick stat cycles only through stats the task has. No-limit tasks have no averages; a no-limit Avoid task has no streak. A saved stat that no longer applies falls back to progress.
+- The quick stat cycles only through stats the task has. No-limit tasks have no averages (since 26.0.13 they have their 7- and 30-day totals instead, 8.1); a no-limit Avoid task has no streak. A saved stat that no longer applies is shown as progress and kept, so it comes back when it applies again (a value task's value, 7.10).
 - An "at least" task past its target shows "Done" with the count in the caption ("9 today").
 - The hold: the finger rests for 0.12 seconds, then the fill travels for the rest of the 0.6 seconds and the entry is saved when it arrives. Kept down, it continues as in 8.2 (until 26.0.4 nothing more happened until the finger lifted). Moving the finger more than 18 points turns the hold into a scroll and ends it like a lift. Lifting after a hold is not also a tap. A card that leaves the screen mid-hold (another finger on a tab) drops the hold at once and logs nothing more. VoiceOver's "Log one" logs one, with the landing's haptic.
 - For an Avoid card with none allowed the hold sweeps the red across the empty card. With an allowance it fills the next section in the card's colour until the allowance is used up; the hold after that sweeps the red across the whole card, and the allowance's fill is dropped as the red lands. For a no-limit card (Do or Avoid) the fill sweeps across and lands empty with the count one higher.
-- Avoid cards (26.0.4): "None" with the caption for the period ("today", "this week", "this month"), and for no limit "today, no limit". The outline is a parameter of the surface, `SLSurface(role: .card, border: .tint)`, drawn by the style (`FlatSurface`) in the palette's `surfaceBorderTint`; a style added later draws its own. `CardStatusFormatter` decides the words, `emphasis`, `border` and `fillLayers` (each layer's tone, fraction, sections, and whether the hold travels in it). The faint fill tone and the "quiet" emphasis are gone. The order on Track is unchanged (6.9).
+- Avoid cards (26.0.4): "None" with the caption for the period ("today", "this week", "this month"); for no limit "today, no limit" until 26.0.13, now "today" (7.2). The outline is a parameter of the surface, `SLSurface(role: .card, border: .tint)`, drawn by the style (`FlatSurface`) in the palette's `surfaceBorderTint`; a style added later draws its own. `CardStatusFormatter` decides the words, `emphasis`, `border` and `fillLayers` (each layer's tone, fraction, sections, and whether the hold travels in it). The faint fill tone and the "quiet" emphasis are gone. The order on Track is unchanged (6.9).
 - Track's cards move to a new order as in 7.2 (26.0.4): a completed card finishes in place, waits for the finger to lift, then travels to the done cards while the others close up. Until 26.0.4 the whole grid moved at once, as soon as the entry was saved, under the finger.
 
 **Task details**

@@ -4,7 +4,7 @@ import XCTest
 /// sheet, and what the card and Task details show of it.
 ///
 /// The clock is frozen at Friday 2026-11-20, 11:17. Read is made a value
-/// task in pounds with `-setTask`, so it starts at 0/1 with no value.
+/// task in pounds with `-setTask`, so it starts to do, with no value.
 final class ValueTaskUITests: SolitusUITestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -35,14 +35,14 @@ final class ValueTaskUITests: SolitusUITestCase {
         launch(["-setTask", "Read:value=1,unit=lb"])
         let read = card("Read")
         XCTAssertTrue(read.waitForExistence(timeout: 10))
-        XCTAssertTrue(read.label.contains("0/1"), read.label)
+        XCTAssertTrue(read.label.contains("To do today"), read.label)
         read.press(forDuration: 1.0)
 
         XCTAssertTrue(valueField.waitForExistence(timeout: 5), "the value sheet did not open")
         XCTAssertTrue(element("value-previous").label.contains("No value yet"), element("value-previous").label)
         // Nothing is logged while the number is asked for.
         XCTAssertFalse(saveButton.isEnabled)
-        XCTAssertTrue(read.label.contains("0/1"), "logged before the value was saved: " + read.label)
+        XCTAssertTrue(read.label.contains("To do today"), "logged before the value was saved: " + read.label)
 
         valueField.typeText("184.6")
         XCTAssertTrue(saveButton.isEnabled)
@@ -65,14 +65,14 @@ final class ValueTaskUITests: SolitusUITestCase {
         app.buttons["sheet-leading"].tap()
         XCTAssertFalse(valueField.waitForExistence(timeout: 1), "the sheet did not close")
         XCTAssertFalse(waitForLabel(read, containing: "Done", timeout: 2), read.label)
-        XCTAssertTrue(read.label.contains("0/1"), read.label)
+        XCTAssertTrue(read.label.contains("To do today"), read.label)
 
         // The strip above the sheet cancels too.
         read.press(forDuration: 1.0)
         XCTAssertTrue(valueField.waitForExistence(timeout: 5))
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         XCTAssertFalse(valueField.waitForExistence(timeout: 1), "the strip above did not close the sheet")
-        XCTAssertTrue(read.label.contains("0/1"), read.label)
+        XCTAssertTrue(read.label.contains("To do today"), read.label)
 
         read.doubleTap()
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
@@ -87,11 +87,11 @@ final class ValueTaskUITests: SolitusUITestCase {
         XCTAssertTrue(medication.waitForExistence(timeout: 10))
         medication.press(forDuration: 3.3)
         XCTAssertTrue(valueField.waitForExistence(timeout: 5))
-        XCTAssertTrue(medication.label.contains("0/3"), medication.label)
+        XCTAssertTrue(medication.label.contains("To do today, 0 of 3 done"), medication.label)
         valueField.typeText("98")
         saveButton.tap()
-        XCTAssertTrue(waitForLabel(medication, containing: "1/3"), medication.label)
-        XCTAssertFalse(waitForLabel(medication, containing: "2/3", timeout: 2), "one hold logged two: " + medication.label)
+        XCTAssertTrue(waitForLabel(medication, containing: "2 left today, 1 of 3 done"), medication.label)
+        XCTAssertFalse(waitForLabel(medication, containing: "1 left today, 2 of 3 done", timeout: 2), "one hold logged two: " + medication.label)
     }
 
     /// On Task details' tracker card too. A typo far from the last value
@@ -119,24 +119,6 @@ final class ValueTaskUITests: SolitusUITestCase {
 
     // MARK: Showing values
 
-    /// Scrolls until the element is in view and clear of the bars.
-    private func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: 5), "\(element) is not on the page", file: file, line: line)
-        let window = app.windows.firstMatch.frame
-        for _ in 0..<12 {
-            let frame = element.frame
-            if element.isHittable && frame.minY >= window.minY + 100 && frame.maxY <= window.maxY - 120 {
-                return
-            }
-            if frame.maxY > window.maxY - 120 {
-                app.swipeUp(velocity: .slow)
-            } else {
-                app.swipeDown(velocity: .slow)
-            }
-        }
-        XCTFail("could not bring \(element) into view", file: file, line: line)
-    }
-
     /// Holds a card and saves a value in the sheet.
     private func log(_ card: XCUIElement, value: String, file: StaticString = #filePath, line: UInt = #line) {
         card.press(forDuration: 1.0)
@@ -162,11 +144,11 @@ final class ValueTaskUITests: SolitusUITestCase {
         name.typeText("Weigh-in")
         app.buttons["Weekly"].tap()
         let valueSwitch = app.buttons["value-switch"]
-        reveal(valueSwitch)
+        scrollIntoView(valueSwitch)
         valueSwitch.tap()
         XCTAssertEqual(valueSwitch.value as? String, "On")
         let unit = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "lb, kg, hours")).firstMatch
-        reveal(unit)
+        scrollIntoView(unit)
         unit.tap()
         unit.typeText("lb")
         app.buttons["Save"].tap()
@@ -175,16 +157,25 @@ final class ValueTaskUITests: SolitusUITestCase {
         openTab("Track")
         let weighIn = card("Weigh-in")
         XCTAssertTrue(weighIn.waitForExistence(timeout: 5))
-        XCTAssertTrue(weighIn.label.contains("no value yet"), weighIn.label)
+        // Set to show its value, but nothing is done this week: it says so.
+        XCTAssertEqual(weighIn.label, "Weigh-in, Weekly, To do this week")
         log(weighIn, value: "184.6")
         XCTAssertTrue(waitForLabel(weighIn, containing: "184.6 lb today, Done this week"), weighIn.label)
 
-        // A week later.
+        // A week later the weigh-in is due again: the card says so rather
+        // than showing last week's reading (DESIGN.md 7.10).
         app.terminate()
         app.launchArguments = ["-storeFile", "values", "-fixedNow", "2026-11-27T08:05"]
         app.launch()
         XCTAssertTrue(weighIn.waitForExistence(timeout: 10))
-        XCTAssertTrue(weighIn.label.contains("184.6 lb, 7 days ago, 0/1 this week"), weighIn.label)
+        XCTAssertEqual(weighIn.label, "Weigh-in, Weekly, To do this week")
+        // Tapping skips the value while it waits, and going all the way
+        // round comes back to where it was.
+        for caption in ["30-day average", "90-day average", "week streak", "To do this week"] {
+            weighIn.tap()
+            XCTAssertTrue(waitForLabel(weighIn, containing: caption), weighIn.label)
+        }
+        XCTAssertFalse(weighIn.label.contains("184.6"), weighIn.label)
         weighIn.press(forDuration: 1.0)
         XCTAssertTrue(valueField.waitForExistence(timeout: 5))
         XCTAssertTrue(element("value-previous").label.contains("Last: 184.6 lb, Fri, Nov 20 (7 days ago)"), element("value-previous").label)
@@ -202,7 +193,7 @@ final class ValueTaskUITests: SolitusUITestCase {
         // with; the change waits rather than measuring a shorter span.
         XCTAssertTrue(element("value-stat-change30").label.contains("no reading to compare"), element("value-stat-change30").label)
         let graph = element("value-graph")
-        reveal(graph)
+        scrollIntoView(graph)
         XCTAssertTrue((graph.value as? String)?.hasPrefix("2 readings from") == true, String(describing: graph.value))
         XCTAssertTrue((graph.value as? String)?.contains("from 184.6 lb to 183.9 lb, down 0.7 lb") == true, String(describing: graph.value))
     }
@@ -213,7 +204,7 @@ final class ValueTaskUITests: SolitusUITestCase {
         launch(["-openTask", "Weight", "-detailScroll", "log"])
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
         let row = element("log-2026-11-14")
-        reveal(row)
+        scrollIntoView(row)
         XCTAssertTrue(row.label.contains(" lb"), row.label)
         let before = row.label
         row.tap()
@@ -229,7 +220,7 @@ final class ValueTaskUITests: SolitusUITestCase {
         XCTAssertTrue(waitForLabel(row, containing: "179.5 lb"), "was \(before), now \(row.label)")
 
         let latest = element("value-stat-latest")
-        reveal(latest)
+        scrollIntoView(latest)
         XCTAssertTrue(latest.label.contains("179.5 lb"), latest.label)
         XCTAssertTrue(element("value-stat-lowest").label.contains("179.5 lb"), element("value-stat-lowest").label)
     }
@@ -240,7 +231,7 @@ final class ValueTaskUITests: SolitusUITestCase {
     private func openImport(file: StaticString = #filePath, line: UInt = #line) {
         launch(["-setTask", "Read:value=1,unit=lb,places=1", "-openTask", "Read"])
         let button = element("value-import")
-        reveal(button, file: file, line: line)
+        scrollIntoView(button, file: file, line: line)
         button.tap()
         XCTAssertTrue(element("import-text").waitForExistence(timeout: 5), "the import sheet did not open", file: file, line: line)
     }
@@ -268,23 +259,23 @@ final class ValueTaskUITests: SolitusUITestCase {
         XCTAssertTrue(summary.waitForNonExistence(timeout: 5), "the sheet did not close")
 
         let readings = element("value-stat-readings")
-        reveal(readings)
+        scrollIntoView(readings)
         XCTAssertEqual(readings.label, "Readings: 3")
         let graph = element("value-graph")
-        reveal(graph)
+        scrollIntoView(graph)
         XCTAssertTrue((graph.value as? String)?.hasPrefix("3 readings from") == true, String(describing: graph.value))
         let note = element("value-import-note")
-        reveal(note)
+        scrollIntoView(note)
         XCTAssertEqual(note.label, "Imported 3 readings.")
         let row = element("log-2026-11-16")
-        reveal(row)
+        scrollIntoView(row)
         XCTAssertTrue(row.label.contains("185.1 lb"), row.label)
 
         let undo = element("value-import-undo")
-        reveal(undo)
+        scrollIntoView(undo)
         undo.tap()
         XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
-        reveal(readings)
+        scrollIntoView(readings)
         XCTAssertEqual(readings.label, "Readings: 0")
     }
 
@@ -308,7 +299,7 @@ final class ValueTaskUITests: SolitusUITestCase {
         importButton.tap()
         XCTAssertTrue(summary.waitForNonExistence(timeout: 5), "the sheet did not close")
         let readings = element("value-stat-readings")
-        reveal(readings)
+        scrollIntoView(readings)
         XCTAssertEqual(readings.label, "Readings: 2")
     }
 }

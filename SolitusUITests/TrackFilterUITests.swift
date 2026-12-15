@@ -3,10 +3,10 @@ import XCTest
 /// Track's filter (DESIGN.md 7.2): the button's tap cycle, double tap and
 /// hold, the filter page, the empty Track's way back, and a card that stops
 /// matching. The clock is frozen at 11:17 on Friday Nov 20, so the sample
-/// tasks read as in the mockups: Medication 1/3 (priority), Gym 2/4 this
-/// week, Walk and Read 0/1, Journal 1 (no limit), Stretch, Water and Budget
-/// review done, Drinks 2 and Tobacco clear (Avoid), and Weight (weekly, a
-/// value task) not yet weighed this week.
+/// tasks read as in the mockups: Medication 1 of 3 (priority), Gym 2 of 4
+/// this week, Walk and Read to do, Journal 1 (no limit), Stretch, Water and
+/// Budget review done, Drinks 2 and Tobacco clear (Avoid), and Weight
+/// (weekly, a value task) not yet weighed this week.
 final class TrackFilterUITests: SolitusUITestCase {
     private static let allTasks = ["Medication", "Drinks", "Gym", "Walk", "Read", "Journal", "Tobacco", "Budget review", "Stretch", "Water", "Weight"]
 
