@@ -100,6 +100,7 @@ struct TaskDetailView: View {
                         today: now.today,
                         weekStart: weekStart,
                         initialMode: DebugLaunch.heatYearView ? .year : .month,
+                        marksLoggedDays: history.rules.kind == .avoid,
                         onSelectDay: { router.sheet = .editDay(task, $0) }
                     )
                     .accessibilityElement(children: .contain)

@@ -407,12 +407,24 @@ k(d) = 0.6 * a(d) + 0.4 * m(d)          heat
 step = round(k * 5)                     0 to 5, mapped to the ramp in section 9.3
 ```
 
-The weights are a **v1 proposal**. Keep them as named constants.
+The weights are a **v1 proposal**. Keep them as named constants (`HeatWeights.standard`).
 
 - Do task with a target: `a(d)` is the daily value (6.4).
-- No-limit task: `a(d) = min(count / heatMax, 1)`. Automatic `heatMax` is the largest daily count in the last 90 days, with a floor of 3.
-- Avoid task: unresolved (open question 12.1). Default: `a(d) = min(count / heatMax, 1)`, so heat shows occurrences.
+- No-limit Do task: `a(d) = min(count / heatMax, 1)`. Automatic `heatMax` is the largest daily count in the last 90 days, with a floor of 3.
 - **All-tasks heat** on Trends: `a(d)` is the mean daily value across scored tasks.
+
+**Avoid tasks** (26.0.13; open question 12.1, answered by the owner). Heat shows occurrences, on the same ramp, and builds up: "spending several days in a row should show the heat map getting hot. If 1 day of spending gets full hot, then it's not a heat map, it is a binary map. Things like drinking should be a mix of how many drinks and back to back days." Avoid tasks, with or without a limit, have their own weights (`HeatWeights.avoid`, a **v1 proposal**), with momentum counting most and starting from 0 before the first day rather than from the first day's amount:
+
+```
+m(d) = 0.7 * m(d-1) + 0.3 * a(d)
+k(d) = 0.2 * a(d) + 0.8 * m(d)
+```
+
+- **Yes/no** (none allowed, 6.2): `a(d)` is 1 on a day with anything logged, else 0. One slip is only warm (step 2, then 1, 1, 0); a run of days climbs 2, 3, 4, 4, 4, 5 and cools over the clean days after (2, 2, 1, 1, 1, 0). Two weekends a week apart are two warm patches. A weekly or monthly task logged once lights the day it was logged on and the cooling after, never the rest of its period.
+- **Counted** (an allowance, or no limit): `a(d) = min(log(1 + count) / log(1 + heatMax), 1)`, so a heavy day and a run of days both run hotter. With the usual top of 3, one drink is 0.5, two 0.79, three or more a full day: one or two drinks a day for a week reach step 2 or 4. The plain scale, count over the top, left one drink a day for a week at step 1 to 2, the first drink of a day looking like almost nothing.
+- **A robust top.** An Avoid task's automatic `heatMax` is the 90th percentile (nearest rank) of its logged days' counts in the last 90 days, floor 3 (`HeatCalculator.avoidHeatMaxPercentile`), not the largest. With the largest, one ten-drink night set the scale for 90 days and left a drink a day at step 0, so the owner's ordinary days disappeared behind it; now it takes heavy nights on more than a tenth of the drinking days to raise the top. With fewer than ten logged days the 90th percentile is the largest. A fixed `heatMax` still wins.
+- Since a warm day is not always a day it happened, an Avoid task's month view marks each day with something logged by a small dot under its number, and VoiceOver says "logged" or "nothing logged" with the level (7.3).
+- Do tasks, no-limit Do tasks and the all-tasks heat on Trends are unchanged.
 
 The **year view** uses the same `k(d)` per day, drawn as a soft glow per day position with no cell outlines (section 7.3).
 
@@ -565,7 +577,7 @@ Pushed from a card. Top to bottom:
 5. **Streak**: three cards in a row, number over label: **Current**, **Average**, **Best**. Numbers only. If `streakEmphasis` is off, this row moves to the bottom of the screen.
 6. **Heat calendar**:
    - A title bar with previous and next arrows. Tapping the title switches between the two views.
-   - **Month view**: weekday initials (starting on `weekStart`), then a grid of square, numbered day cells. Each cell's colour is its heat step, and hotter cells glow. Today has a white outline. Future days are empty outlines. There is no legend. Tapping a day up to today opens the **day editor** (below); days to come are not buttons. (Trends' calendar, of all tasks, has no editor.)
+   - **Month view**: weekday initials (starting on `weekStart`), then a grid of square, numbered day cells. Each cell's colour is its heat step, and hotter cells glow. Today has a white outline. Future days are empty outlines. There is no legend. An Avoid task's days with something logged have a small dot under the number (since 26.0.13, 6.8). Tapping a day up to today opens the **day editor** (below); days to come are not buttons. (Trends' calendar, of all tasks, has no editor.)
    - **Year view**: twelve month tiles in a 4-by-3 grid. Each tile has the month's short name and, below it, a soft bloom of heat laid out where that month's days fall on a seven-column grid. There are no day cells and no numbers; the aim is a feel for each month's trend. The current month is outlined. Tapping a month opens it in month view.
 
 7. **Graph** (26.0.6): one panel under the calendar, the same graph as Trends' (`TrendGraph`), built by `TaskGraphData`. Today is at the right edge and the graph scrolls back to the task's first day (at most two years). The legend above it names each line with today's value.
@@ -979,7 +991,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 
 ## 12. Open questions
 
-1. **Heat for Avoid tasks.** Should heat mean occurrences (hot is bad), or staying clear (hot is good)? Should it use a different colour? Default: occurrences, same ramp.
+1. **Heat for Avoid tasks.** Answered by the owner in 26.0.13: heat shows occurrences, on the same ramp, and builds up over days in a row, a mix of how many and back to back days (6.8).
 2. **Best and worst groups with few tasks.** Accept identical lines, or cap each group at half the task count? Default: accept.
 3. **Filters on Track.** Decided in 26.0.6 (7.2): a filter button at the top right of Track; a tap steps through All, the periods, the categories, Incomplete, Complete and High priority; a double tap goes to High priority; a hold opens a page that combines them. Expiring, neglected and custom saved filters are not built (13).
 4. **Direct entry.** How to enter a number larger than one at once. Default: no direct entry. Where undo lives was decided in 26.0.6: Undo last on Task details, and shake to undo on every screen (8.3). Also in 26.0.6, at the owner's request, the day editor on Task details (7.3, 6.10) sets the count of today or any earlier day; entering a number when logging from a card is still open. Partly answered after 26.0.6 for value tasks only: a hold on one asks for its value in the value sheet (7.10), which records a reading, not a count; entering a count larger than one from a card is still open.

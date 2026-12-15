@@ -17,6 +17,10 @@ struct HeatCalendar: View {
     /// A day up to today was tapped in the month view. Nil: days are not
     /// buttons.
     let onSelectDay: ((DayKey) -> Void)?
+    /// Mark the days with something logged (an Avoid task's calendar,
+    /// whose heat builds up and cools, DESIGN.md 6.8), and say so to
+    /// VoiceOver.
+    let marksLoggedDays: Bool
 
     @Environment(\.slTheme) private var theme
 
@@ -29,11 +33,13 @@ struct HeatCalendar: View {
         today: DayKey,
         weekStart: Int,
         initialMode: Mode = .month,
+        marksLoggedDays: Bool = false,
         onSelectDay: ((DayKey) -> Void)? = nil
     ) {
         self.heat = heat
         self.today = today
         self.weekStart = min(max(weekStart, 1), 7)
+        self.marksLoggedDays = marksLoggedDays
         self.onSelectDay = onSelectDay
         _mode = State(initialValue: initialMode)
         _year = State(initialValue: today.year)
@@ -183,14 +189,17 @@ struct HeatCalendar: View {
     @ViewBuilder
     private func dayCell(_ day: DayKey, number: Int) -> some View {
         let step = heat[day]?.step ?? 0
+        let logged = (heat[day]?.amount ?? 0) > 0
         let cell = SLHeatCell(
             day: number,
             state: day > today ? .future : .heat(step: step),
-            isToday: day == today
+            isToday: day == today,
+            isMarked: marksLoggedDays && logged && day <= today
         )
+        let mark = marksLoggedDays ? (logged ? "logged, " : "nothing logged, ") : ""
         let label = day > today
             ? "\(HeatCalendar.monthName(month)) \(number), not yet"
-            : "\(HeatCalendar.monthName(month)) \(number), level \(step) of \(HeatCalculator.maxStep)"
+            : "\(HeatCalendar.monthName(month)) \(number), \(mark)level \(step) of \(HeatCalculator.maxStep)"
         if let onSelectDay, day <= today {
             Button { onSelectDay(day) } label: { cell }
                 .buttonStyle(.plain)

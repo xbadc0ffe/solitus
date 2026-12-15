@@ -44,6 +44,12 @@ import SwiftData
 ///                               progress, value, avg30, avg90, total7, total30, streak), and
 ///                               for a value task value=1, unit and places; tasks separated
 ///                               by semicolons
+///     -setHistory "Tobacco:0011100;Drinks:2010003"
+///                               replace a sample task's history after seeding with one digit
+///                               per day, oldest first, the last digit today: that day's count.
+///                               The task's first day becomes the first digit's day; records
+///                               and values go. For looking at heat (DESIGN.md 6.8); tasks
+///                               separated by semicolons
 ///     -extraTasks 30            add that many plain daily tasks after seeding (Extra 1, ...),
 ///                               every third one done today, to see a long Track
 ///     -storeFile values         keep the store in a named file in the temporary directory, so
@@ -91,6 +97,7 @@ enum DebugLaunch {
     static let reminderMinutes: Int? = value(after: "-reminderMinutes").flatMap { Int($0) }
     static let setIcon: String? = value(after: "-setIcon")
     static let setTask: String? = value(after: "-setTask")
+    static let setHistory: String? = value(after: "-setHistory")
     static let extraTasks: Int? = value(after: "-extraTasks").flatMap { Int($0) }
     static let logTasks: String? = value(after: "-logTasks")
     static let startFilter: String? = value(after: "-startFilter")
@@ -128,6 +135,7 @@ enum DebugLaunch {
     static let reminderMinutes: Int? = nil
     static let setIcon: String? = nil
     static let setTask: String? = nil
+    static let setHistory: String? = nil
     static let extraTasks: Int? = nil
     static let logTasks: String? = nil
     static let startFilter: String? = nil
@@ -166,8 +174,9 @@ enum DebugLaunch {
         return filter
     }
 
-    /// Changes the tasks named in `-setTask`, adds `-extraTasks` and logs
-    /// `-logTasks`. Debug builds only; does nothing without the arguments.
+    /// Changes the tasks named in `-setTask`, replaces the history of those
+    /// in `-setHistory`, adds `-extraTasks` and logs `-logTasks`. Debug
+    /// builds only; does nothing without the arguments.
     static func applyTaskChanges(context: ModelContext, clock: any AppClock) {
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         let store = EntryStore(context: context, clock: clock)
@@ -192,6 +201,27 @@ enum DebugLaunch {
                     }
                 default: break
                 }
+            }
+        }
+        for spec in (setHistory ?? "").split(separator: ";") {
+            guard let colon = spec.firstIndex(of: ":"),
+                  let task = tasks.first(where: { $0.name == String(spec[..<colon]) })
+            else { continue }
+            let counts = spec[spec.index(after: colon)...].compactMap(\.wholeNumberValue)
+            guard !counts.isEmpty else { continue }
+            let entries = task.entries, records = task.logs
+            task.entries.removeAll()
+            task.logs.removeAll()
+            for entry in entries {
+                context.delete(entry)
+            }
+            for record in records {
+                context.delete(record)
+            }
+            let first = clock.today.adding(-(counts.count - 1))
+            task.createdAt = clock.appDay.start(of: first)
+            for (offset, count) in counts.enumerated() where count > 0 {
+                try? store.add(count, to: task, on: first.adding(offset))
             }
         }
         if let extraTasks, extraTasks > 0 {

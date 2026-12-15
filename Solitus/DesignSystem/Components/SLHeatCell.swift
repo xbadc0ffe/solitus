@@ -13,6 +13,15 @@ struct SLHeatCell: View {
     let day: Int
     let state: State
     let isToday: Bool
+    /// Something was logged that day: a small dot under the number. An
+    /// Avoid task's calendar marks its days this way, since its heat builds
+    /// up and cools, so a warm day is not always a day it happened
+    /// (DESIGN.md 6.8).
+    var isMarked = false
+
+    /// The dot's diameter, and its distance from the cell's bottom edge.
+    static let markSize: CGFloat = 5
+    static let markInset: CGFloat = 6
 
     @Environment(\.slTheme) private var theme
 
@@ -33,6 +42,13 @@ struct SLHeatCell: View {
                 shape.fill(color)
                 Text(String(day))
                     .foregroundStyle(palette.heatNumberColor(step: step))
+                if isMarked {
+                    Circle()
+                        .fill(palette.heatNumberColor(step: step))
+                        .frame(width: SLHeatCell.markSize, height: SLHeatCell.markSize)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, SLHeatCell.markInset)
+                }
             case .future:
                 shape.strokeBorder(palette.futureOutline, lineWidth: 1)
                 Text(String(day))
