@@ -578,8 +578,10 @@ final class SolitusUITests: SolitusUITestCase {
         app.staticTexts["Gym"].tap()
         XCTAssertTrue(app.staticTexts["Preferred days"].waitForExistence(timeout: 5))
         let rows = [slotRow(0), slotRow(1)]
+        // Swipe the form, not the group's title: since the notes field
+        // the title starts below the screen.
         for _ in 0..<4 where !rows[1].isHittable {
-            app.staticTexts["Preferred days"].swipeUp()
+            app.swipeUp(velocity: .slow)
         }
 
         rows[0].tap()
