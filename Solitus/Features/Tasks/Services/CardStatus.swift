@@ -251,6 +251,11 @@ nonisolated enum CardStatusFormatter {
     /// What a met Do card says (DESIGN.md 7.2).
     static let done = "Done"
 
+    /// What a yes/no Avoid card (none allowed) says once logged in its
+    /// period, beside "today": a fact, not a verdict, and no number, since
+    /// a period is either logged or not (DESIGN.md 6.2).
+    static let logged = "Logged"
+
     /// What a Do card with a target and nothing logged this period says,
     /// beside "today" (DESIGN.md 7.2).
     static let toDo = "To do"
@@ -262,9 +267,12 @@ nonisolated enum CardStatusFormatter {
     /// - Do with a target: "To do" while nothing is logged, then how many
     ///   are left ("2 left"), then "Done"; past an "at least" target the
     ///   count goes in the caption ("Done", "9 today").
-    /// - Avoid: "None" while nothing is logged; then the count. With an
-    ///   allowance the caption says where the count stands against it: "1
-    ///   more allowed", "at the limit", "1 over".
+    /// - Avoid: "None" while nothing is logged. With none allowed, the task
+    ///   is yes or no, and once logged the card says "Logged". With an
+    ///   allowance, the count, and the caption says the period and where
+    ///   the count stands against it: "today, 1 more allowed", "today, at
+    ///   the limit", "today, 1 over"; where that does not fit, "of 2
+    ///   allowed", so the card reads "1 of 2 allowed".
     /// - No limit: the count ("None" for an Avoid task with nothing), beside
     ///   the period alone.
     ///
@@ -301,7 +309,10 @@ nonisolated enum CardStatusFormatter {
             }
             let limit = rules.avoidLimit
             guard limit > 0 else {
-                return CardStatus(value: String(count), caption: when)
+                // Yes or no. A count above 1, stored before the task was
+                // yes or no, is heard but not shown.
+                let times = count > 1 ? ", \(count) times" : ""
+                return CardStatus(value: logged, caption: when, spoken: "\(logged) \(when)\(times)")
             }
             let standing: String
             let spokenStanding: String
@@ -315,7 +326,15 @@ nonisolated enum CardStatusFormatter {
                 standing = "\(count - limit) over"
                 spokenStanding = standing + " the limit"
             }
-            return CardStatus(value: String(count), caption: standing, spoken: "\(count) \(when), \(spokenStanding)")
+            // The period first, so the count is not read twice ("1 1 more
+            // allowed"): "1" "today, 1 more allowed"; narrow, "1" "of 2
+            // allowed".
+            return CardStatus(
+                value: String(count),
+                caption: "\(when), \(standing)",
+                shortCaption: "of \(limit) allowed",
+                spoken: "\(count) \(when), \(spokenStanding)"
+            )
         }
     }
 
@@ -325,12 +344,12 @@ nonisolated enum CardStatusFormatter {
         rules.kind == .avoid && rules.isScored && count > rules.avoidLimit
     }
 
-    /// How strongly the card stands out (DESIGN.md 7.2): a met Do task
-    /// recedes; everything else, every Avoid card included, is at full
-    /// strength. No-limit tasks are never dimmed.
+    /// How strongly the card stands out (DESIGN.md 7.2): a finished card
+    /// recedes, a met Do task or a logged yes/no Avoid task; everything
+    /// else, every other Avoid card included, is at full strength. No-limit
+    /// tasks are never dimmed.
     static func emphasis(rules: TaskRules, snapshot: TaskSnapshot) -> SLCardEmphasis {
-        guard rules.isScored, rules.kind == .do else { return .normal }
-        return snapshot.isMet ? .receded : .normal
+        rules.isFinished(count: snapshot.periodCount) ? .receded : .normal
     }
 
     /// The card's border (DESIGN.md 7.2): an Avoid card that is not over

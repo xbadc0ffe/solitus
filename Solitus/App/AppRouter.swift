@@ -17,6 +17,9 @@ enum SheetRoute: Identifiable {
     case enterValue(ValueEntryRequest)
     /// Importing a value task's past readings (DESIGN.md 7.10, Import).
     case importValues(TaskItem)
+    /// The clear sheet (DESIGN.md 8.2): a fresh hold on a card with nothing
+    /// to add asks whether to take its period back.
+    case clearTask(ClearRequest)
 
     var id: String {
         switch self {
@@ -29,14 +32,17 @@ enum SheetRoute: Identifiable {
         case .trackFilter: return "track-filter"
         case .enterValue(let request): return "value-" + request.id.uuidString
         case .importValues(let task): return "import-" + task.id.uuidString
+        case .clearTask(let request): return "clear-" + request.id.uuidString
         }
     }
 
     /// Whether the route's sheet is compact: as tall as its content, at the
     /// bottom, above the keyboard.
     var isCompact: Bool {
-        if case .enterValue = self { return true }
-        return false
+        switch self {
+        case .enterValue, .clearTask: return true
+        default: return false
+        }
     }
 }
 

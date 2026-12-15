@@ -11,31 +11,33 @@ import Testing
 
     /// Runs one press of `duration` seconds from finger down, as the card
     /// would: timers fire at their times, logs land in a counter that keeps
-    /// the "exactly" rule, and the finger lifts at `duration`. Returns the
-    /// final count, the feels played, and whether the last thing was a drain.
+    /// the "exactly" and yes/no rules, and the finger lifts at `duration`.
+    /// Returns the final count, the feels played, whether the last thing
+    /// was a drain, and whether the clear sheet was offered.
     private func press(
         _ rules: TaskRules,
         from start: Int,
         for duration: Double
-    ) -> (count: Int, feels: [HoldFeel], drained: Bool) {
+    ) -> (count: Int, feels: [HoldFeel], drained: Bool, offered: Bool) {
         var sequence = HoldSequence(rules: rules, count: start)
         var count = start
         var feels: [HoldFeel] = []
         var drained = false
+        var offered = false
         var now = SLHoldTiming.rest
-        guard duration > now else { return (count, feels, drained) }
+        guard duration > now else { return (count, feels, drained, offered) }
 
         var pending: (time: Double, event: (inout HoldSequence) -> [HoldEffect])?
         func run(_ effects: [HoldEffect]) {
             for effect in effects {
                 switch effect {
-                case .fill(let seconds, _, let token):
+                case .fill(let seconds, let token), .press(let seconds, let token):
                     pending = (now + seconds, { $0.arrived(token: token) })
                 case .pause(let seconds, let token):
                     pending = (now + seconds, { $0.pauseEnded(token: token) })
                 case .log:
                     let outcome: HoldOutcome
-                    if rules.kind == .do && rules.goalMode == .exactly && count >= rules.doTarget {
+                    if !rules.acceptsLog(count: count) {
                         outcome = .atTarget
                     } else {
                         count += 1
@@ -51,6 +53,8 @@ import Testing
                 case .ask:
                     // Value tasks are pressed in `HoldValueTests`.
                     break
+                case .offer:
+                    offered = true
                 }
             }
         }
@@ -61,7 +65,7 @@ import Testing
             run(next.event(&sequence))
         }
         run(sequence.lift())
-        return (count, feels, drained)
+        return (count, feels, drained, offered)
     }
 
     // MARK: Lengths of hold
@@ -126,15 +130,75 @@ import Testing
         #expect(past.feels == [.step(number: 1)])
     }
 
-    /// An "exactly" task at its target logs nothing: a soft haptic, and no
-    /// travel (open question 12.6).
-    @Test func exactlyAtItsTargetOnlyTapsSoftly() {
-        var sequence = HoldSequence(rules: rules(.do, .exactly, 1), count: 1)
-        #expect(!sequence.canLog)
-        #expect(sequence.begin() == [.fill(seconds: SLHoldTiming.firstTravel, travels: false, token: 1)])
-        let result = press(rules(.do, .exactly, 1), from: 1, for: 5)
+    /// A card with nothing to add, an "exactly" task at its target or a
+    /// yes/no Avoid task logged, presses in rather than fills, so nothing
+    /// looks logged, and then offers to clear (DESIGN.md 8.2; 12.6). It
+    /// logs nothing, and plays a light tap with no pop.
+    @Test func aHoldWithNothingToAddOffersToClear() {
+        let cases: [(TaskRules, Int)] = [
+            (rules(.do, .exactly, 1), 1),
+            (rules(.do, .exactly, 3), 3),
+            (rules(.do, .exactly, 2), 3),   // over, from an earlier target
+            (rules(.avoid, .atMost, 0), 1),
+            (rules(.avoid, .atMost, 0), 2), // stored before it was yes or no
+        ]
+        for (rules, count) in cases {
+            var sequence = HoldSequence(rules: rules, count: count)
+            #expect(!sequence.canLog && sequence.offersClear)
+            #expect(sequence.begin() == [.press(seconds: SLHoldTiming.firstTravel, token: 1)])
+            #expect(sequence.arrived(token: 1) == [.feel(.offer), .offer])
+            #expect(sequence.isOffering && sequence.isWaiting)
+
+            let result = press(rules, from: count, for: 5)
+            #expect(result.count == count)
+            #expect(result.feels == [.offer])
+            #expect(result.offered)
+            #expect(!result.drained)
+        }
+        #expect(!HoldFeel.offer.pops)
+    }
+
+    /// Lifted before the press arrives, nothing is offered: the press lets
+    /// go, as a section drains back.
+    @Test func anEarlyLiftOffersNothing() {
+        let result = press(rules(.do, .exactly, 1), from: 1, for: SLHoldTiming.rest + SLHoldTiming.firstTravel - 0.1)
+        #expect(!result.offered)
+        #expect(result.drained)
+        #expect(result.feels.isEmpty)
         #expect(result.count == 1)
-        #expect(result.feels == [.atTarget])
+    }
+
+    /// The hold that completes a task never offers to clear it, however
+    /// long the finger stays: it has stopped, and only a fresh hold offers.
+    @Test func theHoldThatCompletesNeverOffers() {
+        let cases: [(TaskRules, Int, HoldFeel)] = [
+            (rules(.do, .exactly, 1), 1, .complete),
+            (rules(.do, .exactly, 3), 3, .complete),
+            (rules(.avoid, .atMost, 0), 1, .step(number: 1)),
+        ]
+        for (rules, count, last) in cases {
+            let result = press(rules, from: 0, for: 8)
+            #expect(!result.offered)
+            #expect(result.feels.last == last)
+            #expect(result.count == count)
+        }
+    }
+
+    /// While the clear sheet is up, lifting changes nothing; its answer
+    /// ends the hold, and nothing else moves.
+    @Test func theOfferWaitsForTheSheet() {
+        var sequence = HoldSequence(rules: rules(.avoid, .atMost, 0), count: 1)
+        _ = sequence.begin()
+        _ = sequence.arrived(token: 1)
+        #expect(sequence.lift() == [])
+        #expect(sequence.isOffering)
+        // A stale timer does nothing.
+        #expect(sequence.arrived(token: 1) == [])
+        #expect(sequence.offerAnswered() == [])
+        #expect(!sequence.isWaiting)
+        #expect(sequence.offerAnswered() == [])
+        #expect(sequence.lift() == [])
+        #expect(sequence.stage == .idle)
     }
 
     /// Avoid cards never repeat: logging a bad habit three times by resting
@@ -143,6 +207,17 @@ import Testing
         for avoid in [rules(.avoid, .atMost, 0), rules(.avoid, .atMost, 3), rules(.avoid, .noLimit)] {
             let result = press(avoid, from: 0, for: 6)
             #expect(result.count == 1)
+            #expect(result.feels == [.step(number: 1)])
+        }
+    }
+
+    /// An allowance and no limit keep counting, one per hold, at the limit
+    /// and past it: only none allowed is yes or no.
+    @Test func countedAvoidKeepsAddingOnePerHold() {
+        for (avoid, from) in [(rules(.avoid, .atMost, 2), 2), (rules(.avoid, .atMost, 2), 5), (rules(.avoid, .noLimit), 7)] {
+            let result = press(avoid, from: from, for: 6)
+            #expect(result.count == from + 1)
+            #expect(!result.offered)
             #expect(result.feels == [.step(number: 1)])
         }
     }
@@ -160,12 +235,12 @@ import Testing
 
     @Test func theEffectsOfAContinuedHoldInOrder() {
         var sequence = HoldSequence(rules: rules(.do, .exactly, 2), count: 0)
-        #expect(sequence.begin() == [.fill(seconds: SLHoldTiming.firstTravel, travels: true, token: 1)])
+        #expect(sequence.begin() == [.fill(seconds: SLHoldTiming.firstTravel, token: 1)])
         #expect(sequence.stage == .filling)
         #expect(sequence.arrived(token: 1) == [.log])
         #expect(sequence.landed(.logged(periodCount: 1)) == [.settle, .feel(.step(number: 1)), .pause(seconds: SLHoldTiming.repeatPause, token: 3)])
         #expect(sequence.stage == .pausing)
-        #expect(sequence.pauseEnded(token: 3) == [.fill(seconds: SLHoldTiming.repeatTravel, travels: true, token: 4)])
+        #expect(sequence.pauseEnded(token: 3) == [.fill(seconds: SLHoldTiming.repeatTravel, token: 4)])
         #expect(sequence.arrived(token: 4) == [.log])
         #expect(sequence.landed(.logged(periodCount: 2)) == [.settle, .feel(.complete)])
         #expect(sequence.stage == .finished)
@@ -237,11 +312,10 @@ import Testing
     /// Runs the first fill to its arrival.
     private func arrive(_ sequence: inout HoldSequence) -> [HoldEffect] {
         let begun = sequence.begin()
-        guard case .fill(_, let travels, let token) = begun.first else {
+        guard case .fill(_, let token) = begun.first else {
             Issue.record("the hold did not start with a fill")
             return []
         }
-        #expect(travels)
         return sequence.arrived(token: token)
     }
 
@@ -293,18 +367,18 @@ import Testing
         #expect(sequence.answered(.logged(periodCount: 1)) == [])
     }
 
-    /// An "exactly" value task already at its target asks nothing: the
-    /// soft tap, as for any task (12.6).
-    @Test func atItsTargetItDoesNotAsk() {
+    /// An "exactly" value task already at its target asks nothing: it
+    /// offers to clear, as any task with nothing to add does (8.2).
+    @Test func atItsTargetItOffersToClearInstead() {
         var sequence = HoldSequence(rules: rules(), count: 1)
         #expect(!sequence.asksForValue)
         let begun = sequence.begin()
-        guard case .fill(_, let travels, let token) = begun.first else {
-            Issue.record("no fill")
+        guard case .press(_, let token) = begun.first else {
+            Issue.record("no press")
             return
         }
-        #expect(!travels)
-        #expect(sequence.arrived(token: token) == [.log])
+        #expect(sequence.arrived(token: token) == [.feel(.offer), .offer])
+        #expect(!sequence.isAsking)
     }
 
     /// "At least" past its target, and no limit, ask on every hold.
@@ -319,7 +393,7 @@ import Testing
         var sequence = HoldSequence(rules: plain, count: 0)
         #expect(!sequence.asksForValue)
         let begun = sequence.begin()
-        guard case .fill(_, _, let token) = begun.first else { return }
+        guard case .fill(_, let token) = begun.first else { return }
         #expect(sequence.arrived(token: token) == [.log])
     }
 }

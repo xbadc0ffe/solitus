@@ -73,6 +73,31 @@ nonisolated struct TaskRules: Hashable, Sendable {
     /// N for an Avoid task with a limit, never below 0.
     var avoidLimit: Int { max(target, 0) }
 
+    /// An Avoid task with none allowed ("at most 0") is yes or no: a period
+    /// either has it logged or not (DESIGN.md 6.2). Once logged it takes no
+    /// more, and Track puts it with the done tasks (6.9). An allowance, or
+    /// no limit, keeps counting.
+    var isYesNo: Bool { kind == .avoid && goalMode == .atMost && avoidLimit == 0 }
+
+    /// Whether the period has nothing left to do or log, given its count:
+    /// a Do task with a target that is met, or a yes/no Avoid task logged.
+    /// The card reads "Done" or "Logged", recedes, and Track puts it with
+    /// the done tasks (DESIGN.md 6.9 and 7.2).
+    func isFinished(count: Int) -> Bool {
+        if isYesNo { return count >= 1 }
+        return kind == .do && isScored && count >= doTarget
+    }
+
+    /// Whether a hold can add one to a period holding `count`: not for an
+    /// "exactly" task at its target, nor for a yes/no Avoid task already
+    /// logged. There a hold offers to clear the period instead (DESIGN.md
+    /// 8.2); everything else, "at least" past its target and no limit
+    /// included, keeps adding.
+    func acceptsLog(count: Int) -> Bool {
+        if isYesNo { return count < 1 }
+        return !(kind == .do && goalMode == .exactly && count >= doTarget)
+    }
+
     /// How many preferred slots this task may have: `target`, capped at 4.
     /// Avoid tasks, no-limit tasks and targets above 4 have none.
     var allowedSlotCount: Int {

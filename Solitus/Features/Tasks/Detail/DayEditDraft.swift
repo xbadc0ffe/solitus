@@ -126,9 +126,10 @@ nonisolated struct DayEditDraft: Hashable, Sendable {
     }
 
     /// Whether the stepper stops at the count because of an "exactly"
-    /// target rather than the editor's own limit.
+    /// target, or a yes/no Avoid task's 1, rather than the editor's own
+    /// limit.
     var isHeldByTarget: Bool {
-        rules.kind == .do && rules.goalMode == .exactly && count >= maxCount && maxCount < DayEditPlan.maxCount
+        DayEditPlan.holdsToTarget(rules) && count >= maxCount && maxCount < DayEditPlan.maxCount
     }
 
     var isBeforeFirstDay: Bool { day < rules.createdDay }
@@ -165,9 +166,11 @@ nonisolated struct DayEditDraft: Hashable, Sendable {
         DayStatus(rules: rules, count: others + count, hasEnded: periodHasEnded)
     }
 
-    /// What the period's count reads: "3", or with a target "3/4".
+    /// What the period's count reads: "3", or with a target "3/4". A yes/no
+    /// Avoid task has no limit to count against: "1".
     func periodCountText(_ value: Int) -> String {
-        rules.isScored ? "\(value)/\(rules.kind == .do ? rules.doTarget : rules.avoidLimit)" : String(value)
+        guard rules.isScored, !rules.isYesNo else { return String(value) }
+        return "\(value)/\(rules.kind == .do ? rules.doTarget : rules.avoidLimit)"
     }
 
     /// What the status line is about: "Today", "That day", "This week",
@@ -208,7 +211,16 @@ nonisolated struct DayEditDraft: Hashable, Sendable {
         if !isEditable {
             return ["This day has not come yet."]
         }
-        if isHeldByTarget {
+        if isHeldByTarget && rules.isYesNo {
+            let unit = CardStatusFormatter.periodUnit(rules.period, count: 1)
+            if others > 0 {
+                lines.append("None allowed, so it is yes or no, and the rest of that \(unit) is logged already.")
+            } else if count > 1 {
+                lines.append("None allowed, so it is yes or no. This day holds \(count) from before; it can be lowered, not raised.")
+            } else {
+                lines.append("None allowed, so it is yes or no: logged once, the \(unit) cannot hold more.")
+            }
+        } else if isHeldByTarget {
             let unit = CardStatusFormatter.periodUnit(rules.period, count: 1)
             let times = rules.doTarget == 1 ? "once" : "\(rules.doTarget) times"
             if rules.period == .daily || others == 0 {

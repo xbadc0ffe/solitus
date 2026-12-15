@@ -106,15 +106,46 @@ struct EntryStoreTests {
         #expect(again == .logged(periodCount: 2))
     }
 
+    /// Avoid tasks with an allowance or no limit record every occurrence,
+    /// past the limit too.
     @Test func avoidTasksRecordEveryOccurrence() throws {
         let fixture = try StoreFixture()
-        let task = try fixture.makeTask(name: "Drinks", kind: .avoid, goalMode: .atMost, target: 0)
+        let drinks = try fixture.makeTask(name: "Drinks", kind: .avoid, goalMode: .noLimit, target: 0)
+        let sweets = try fixture.makeTask(name: "Sweets", kind: .avoid, goalMode: .atMost, target: 1)
         let store = EntryStore(context: fixture.context, clock: clock)
 
-        let first = try store.logOne(for: task)
-        let second = try store.logOne(for: task)
-        #expect(first == .logged(periodCount: 1))
-        #expect(second == .logged(periodCount: 2))
+        for task in [drinks, sweets] {
+            #expect(try store.logOne(for: task) == .logged(periodCount: 1))
+            #expect(try store.logOne(for: task) == .logged(periodCount: 2))
+            #expect(try store.logOne(for: task) == .logged(periodCount: 3))
+        }
+    }
+
+    /// With none allowed an Avoid task is yes or no: once logged in its
+    /// period it takes no more, as an "exactly" task at its target; nor
+    /// does the day editor take it past 1, though a higher count stored
+    /// earlier can be lowered (DESIGN.md 6.2).
+    @Test func aYesNoAvoidTaskTakesOneAPeriod() throws {
+        let fixture = try StoreFixture()
+        let tobacco = try fixture.makeTask(name: "Tobacco", kind: .avoid, goalMode: .atMost, target: 0)
+        let store = EntryStore(context: fixture.context, clock: clock)
+        #expect(try store.logOne(for: tobacco) == .logged(periodCount: 1))
+        #expect(try store.logOne(for: tobacco) == .atTarget)
+        #expect(store.count(for: tobacco, on: today) == 1)
+        #expect(store.records(for: tobacco, on: today).count == 1)
+        #expect(try store.setCount(2, for: tobacco, on: today) == .refused(.aboveExactTarget))
+        #expect(try store.setCount(1, for: tobacco, on: nov(19)) == .saved(movedFirstDay: false))
+
+        let weekly = try fixture.makeTask(name: "Gambling", kind: .avoid, period: .weekly, goalMode: .atMost, target: 0)
+        try store.add(1, to: weekly, on: nov(16))
+        #expect(try store.logOne(for: weekly) == .atTarget)
+        #expect(try store.setCount(1, for: weekly, on: nov(18)) == .refused(.aboveExactTarget))
+
+        // A day holding 3 from before can come down, not go up.
+        let old = try fixture.makeTask(name: "Snacks", kind: .avoid, goalMode: .atMost, target: 0)
+        try store.add(3, to: old, on: nov(18))
+        #expect(try store.setCount(4, for: old, on: nov(18)) == .refused(.aboveExactTarget))
+        #expect(try store.setCount(2, for: old, on: nov(18)) == .saved(movedFirstDay: false))
     }
 
     @Test func weeklyTargetCountsTheWholeWeek() throws {

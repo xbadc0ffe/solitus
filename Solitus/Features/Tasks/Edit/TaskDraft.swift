@@ -119,6 +119,22 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     /// The stepper is hidden for No limit.
     var showsTarget: Bool { goalMode != .noLimit }
 
+    /// An Avoid task with none allowed is yes or no (DESIGN.md 6.2): a
+    /// period is logged or not, and takes no more once logged.
+    var isYesNo: Bool { kind == .avoid && goalMode == .atMost && target <= 0 }
+
+    /// "Move to the top once logged" is for Avoid tasks that keep counting.
+    /// A yes/no task goes down with the done tasks once logged (6.9), so
+    /// the switch is hidden; what it holds is kept for an allowance later.
+    var showsPinWhenLogged: Bool { kind == .avoid && !isYesNo }
+
+    /// Under the Goal, with "Allowed per day" at 0: what yes or no means.
+    var goalNote: String? {
+        guard isYesNo else { return nil }
+        let when = CardStatusFormatter.periodCaption(period)
+        return "None allowed, so it is yes or no: it happened \(when) or it did not. Hold the card once if it does; it then reads Logged and moves down with the done tasks."
+    }
+
     /// Preferred times or days are hidden for Avoid tasks, for No limit and
     /// for targets above 4.
     var allowedSlotCount: Int {
@@ -488,7 +504,7 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     var kindExplanation: String {
         switch kind {
         case .do: return "Something you want to do. Hold its card to mark it done."
-        case .avoid: return "Something you want to avoid. Hold its card each time it happens."
+        case .avoid: return "Something you want to avoid. Hold its card when it happens."
         }
     }
 }

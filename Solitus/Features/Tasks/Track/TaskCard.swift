@@ -31,6 +31,9 @@ struct TaskCard: View {
     var onHoldChange: (Bool) -> Void = { _ in }
     /// A hold landed one.
     var onLanded: () -> Void = {}
+    /// The clear sheet took back what the card held, and has gone: Track
+    /// lets the change register before the card moves (DESIGN.md 8.2).
+    var onCleared: () -> Void = {}
 
     @Environment(\.slTheme) private var theme
     @Environment(\.modelContext) private var context
@@ -53,6 +56,11 @@ struct TaskCard: View {
     /// Whether a finger is on the card: a value task's hold outlives the
     /// lift while its number is asked for (DESIGN.md 7.10).
     @State private var fingerDown = false
+    /// A hold on a card with nothing to add presses it in (DESIGN.md 8.2).
+    @State private var pressed = false
+    /// The clear sheet was opened by VoiceOver, with no hold: Track keeps
+    /// the order still until it answers, as for a hold.
+    @State private var clearingWithoutHold = false
 
     private var count: Int { snapshot.periodCount }
 
@@ -147,6 +155,10 @@ struct TaskCard: View {
             .slTint(task.tintHex)
         }
         .contentShape(shape)
+        // A hold with nothing to add presses the card in, honestly: no
+        // fill moves, so nothing looks logged (DESIGN.md 8.2).
+        .scaleEffect(pressed && animatesHold ? SLHoldTiming.offerPressScale : 1)
+        .opacity(pressed && !animatesHold ? SLHoldTiming.offerPressOpacity : 1)
         .keyframeAnimator(initialValue: 1.0, trigger: popCount) { view, scale in
             view.scaleEffect(scale)
         } keyframes: { _ in
@@ -183,6 +195,12 @@ struct TaskCard: View {
             progress: shownStat == .value ? CardStatusFormatter.progress(rules: rules, snapshot: snapshot) : nil
         ))
         .accessibilityIdentifier("card-" + task.name)
+        // Where a hold offers to clear, so does VoiceOver (DESIGN.md 8.2).
+        .accessibilityActions {
+            if !rules.acceptsLog(count: count) {
+                Button(ClearOffer.actionName(for: rules)) { offerClear(fromHold: false) }
+            }
+        }
         .accessibilityAction(named: "Log one") {
             // A value task asks for its number first, as a hold does.
             if HoldSequence(rules: rules, count: count).asksForValue {
@@ -253,8 +271,8 @@ struct TaskCard: View {
     /// The finger has rested: a press begins. `HoldSequence` decides what
     /// follows; this view only performs its effects (DESIGN.md 8.2).
     private func beginHold() {
-        // A value still being asked for belongs to the hold before.
-        guard hold?.isAsking != true else { return }
+        // A sheet still waiting for its answer belongs to the hold before.
+        guard hold?.isWaiting != true, !clearingWithoutHold else { return }
         holdTimer?.cancel()
         justHeld = false
         fingerDown = true
@@ -269,9 +287,9 @@ struct TaskCard: View {
     /// landed stays; a section in progress drains back.
     private func endHold() {
         fingerDown = false
-        if hold?.isAsking == true {
-            // The value sheet is up: the card keeps its section full and
-            // Track keeps still until the sheet answers.
+        if hold?.isWaiting == true {
+            // The value sheet or the clear sheet is up: the card keeps as
+            // it is and Track keeps still until the sheet answers.
             return
         }
         holdTimer?.cancel()
@@ -299,6 +317,7 @@ struct TaskCard: View {
             onHoldChange(false)
         }
         phase = 0
+        pressed = false
     }
 
     /// Passes an event to the press in progress and performs what it
@@ -313,10 +332,10 @@ struct TaskCard: View {
     private func perform(_ effects: [HoldEffect]) {
         for effect in effects {
             switch effect {
-            case .fill(let seconds, let travels, let token):
+            case .fill(let seconds, let token):
                 // With Reduce Motion or effects off the section does not
                 // travel; it appears when it lands, with a cross-fade.
-                if travels && animatesHold {
+                if animatesHold {
                     withAnimation(.easeOut(duration: seconds)) {
                         phase = 1
                     }
@@ -327,6 +346,21 @@ struct TaskCard: View {
                         send { $0.arrived(token: token) }
                     }
                 }
+            case .press(let seconds, let token):
+                withAnimation(.easeOut(duration: seconds)) {
+                    pressed = true
+                }
+                holdTimer = Task {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    if !Task.isCancelled {
+                        send { $0.arrived(token: token) }
+                    }
+                }
+            case .offer:
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                    pressed = false
+                }
+                offerClear(fromHold: true)
             case .log:
                 let outcome = logOne()
                 send { $0.landed(outcome) }
@@ -352,6 +386,11 @@ struct TaskCard: View {
                 if phase != 0 {
                     withAnimation(.easeOut(duration: SLHoldTiming.drain)) {
                         phase = 0
+                    }
+                }
+                if pressed {
+                    withAnimation(.easeOut(duration: SLHoldTiming.drain)) {
+                        pressed = false
                     }
                 }
             }
@@ -404,6 +443,48 @@ struct TaskCard: View {
         }
     }
 
+    // MARK: Clearing
+
+    /// Opens the clear sheet (DESIGN.md 8.2), from a hold that pressed the
+    /// card in or from VoiceOver's action. The sheet changes the store and
+    /// answers here.
+    private func offerClear(fromHold: Bool) {
+        justHeld = true
+        if !fromHold {
+            // No finger holds Track still: the card does, until the answer.
+            clearingWithoutHold = true
+            onHoldChange(true)
+        }
+        router.sheet = .clearTask(ClearRequest(task: task, weekStart: settings.weekStart) { result in
+            clearAnswered(result)
+        })
+    }
+
+    /// The clear sheet's answer. The card has already changed in place,
+    /// under the sheet; once the sheet has gone, Track lets the change
+    /// register for a beat and then moves the card, as after a shake to
+    /// undo.
+    private func clearAnswered(_ result: ClearResult) {
+        if hold?.isOffering == true {
+            send { $0.offerAnswered() }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(SLSheetTiming.duration))
+            if result.changed {
+                onCleared()
+            }
+            justHeld = false
+            if clearingWithoutHold {
+                clearingWithoutHold = false
+                onHoldChange(false)
+            }
+            if !fingerDown, hold != nil {
+                hold = nil
+                onHoldChange(false)
+            }
+        }
+    }
+
     /// Saves one for today.
     private func logOne() -> HoldOutcome {
         justHeld = true
@@ -437,6 +518,7 @@ struct TaskCard: View {
         case .step: return .impact(weight: .medium, intensity: feel.intensity)
         case .complete: return .success
         case .atTarget: return .impact(flexibility: .soft)
+        case .offer: return .impact(weight: .light, intensity: 0.6)
         }
     }
 }

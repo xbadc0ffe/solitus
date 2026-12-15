@@ -115,14 +115,16 @@ struct EntryStore {
     /// Logs one for today, with its record. A value task passes the number
     /// recorded with it.
     ///
-    /// For an "exactly N" task already at its target, nothing is saved.
-    // OPEN: 12.6 holding past an "exactly" target is ignored; the caller
-    // plays a soft haptic when it receives `.atTarget`.
+    /// For an "exactly N" task already at its target, and for a yes/no
+    /// Avoid task (none allowed) already logged in its period, nothing is
+    /// saved: a hold there offers to clear the period instead (DESIGN.md
+    /// 8.2; open question 12.6, decided for holds), and VoiceOver's "Log
+    /// one" plays the soft haptic it plays on `.atTarget`.
     @discardableResult
     func logOne(for task: TaskItem, value: Double? = nil) throws -> LogResult {
         let today = clock.today
         let before = periods.count(containing: today, period: task.period, counts: task.dayCounts)
-        if task.kind == .do && task.goalMode == .exactly && before >= max(task.target, 1) {
+        if !task.rules(in: clock.appDay).acceptsLog(count: before) {
             return .atTarget
         }
         try record(amount: 1, value: value, for: task, on: today, at: stamp(on: today), id: nil)
@@ -200,7 +202,8 @@ struct EntryStore {
     ///   day (`createdAt` becomes the day's start), in the same save, so the
     ///   log counts; the days between count as days with nothing logged.
     /// - A future day is refused, and so is raising an "exactly N" task's
-    ///   day past what its period leaves room for (12.6).
+    ///   day past what its period leaves room for, or a yes/no Avoid
+    ///   task's past 1 for its period (6.10).
     // OPEN: 12.4 entering a number when logging from a card is not
     // designed; this is Task details' correction of a day, which the owner
     // asked for (DESIGN.md 6.10). A value task's number is entered when
@@ -235,10 +238,10 @@ struct EntryStore {
         }
         let rules = task.rules(in: clock.appDay)
         let others = periods.count(containing: day, period: task.period, counts: task.dayCounts) - current
-        // OPEN: 12.6 as a hold past an "exactly" target is ignored, the
-        // editor cannot take the period past N either.
-        if rules.kind == .do && rules.goalMode == .exactly
-            && wanted > DayEditPlan.maxCount(rules: rules, current: current, others: others) {
+        // As a hold cannot add past an "exactly" target or to a logged
+        // yes/no Avoid task, the editor cannot take the period past N, or
+        // past 1, either.
+        if DayEditPlan.holdsToTarget(rules), wanted > DayEditPlan.maxCount(rules: rules, current: current, others: others) {
             return .refused(.aboveExactTarget)
         }
         let movesFirstDay = day < rules.createdDay
@@ -248,6 +251,65 @@ struct EntryStore {
         let carried: Double? = newValue ?? nil
         try record(amount: wanted - current, value: carried, for: task, on: day, at: stamp(on: day), id: nil)
         return .saved(movedFirstDay: movesFirstDay)
+    }
+
+    // MARK: Clearing a finished period
+
+    /// The days of the task's current period, up to today, that hold
+    /// something, oldest first: what clearing the period covers. A weekly
+    /// or monthly task's may be on earlier days (DESIGN.md 8.2).
+    func loggedDaysOfCurrentPeriod(for task: TaskItem) -> [DayKey] {
+        let today = clock.today
+        let span = periods.span(containing: today, period: task.period)
+        var days: [DayKey] = []
+        var day = span.start
+        while day <= today {
+            if count(for: task, on: day) > 0 {
+                days.append(day)
+            }
+            day = day.adding(1)
+        }
+        return days
+    }
+
+    /// "Mark as not done" (DESIGN.md 8.2): takes back everything the
+    /// task's current period holds, on whichever of its days, with every
+    /// record and value, in one save; if the save fails, nothing changes.
+    /// Returns how much was taken back (0: nothing was logged). The task's
+    /// first day stays where it is.
+    @discardableResult
+    func clearCurrentPeriod(for task: TaskItem) throws -> Int {
+        var cleared = 0
+        for day in loggedDaysOfCurrentPeriod(for: task) {
+            let key = day.string
+            cleared += count(for: task, on: day)
+            let dayRecords = task.logs.filter { $0.dayKey == key }
+            task.logs.removeAll { $0.dayKey == key }
+            for event in dayRecords {
+                context.delete(event)
+            }
+            if let existing = entry(for: task, on: day) {
+                task.entries.removeAll { $0.id == existing.id }
+                context.delete(existing)
+            }
+        }
+        guard cleared > 0 else { return 0 }
+        try save()
+        return cleared
+    }
+
+    /// "Undo last one" in the clear sheet (DESIGN.md 8.2): takes one
+    /// repetition off the current period's latest logged day, newest record
+    /// first and then that day's untimed count, as lowering a day does
+    /// (5.5, rule 7), with the day's value following, in one save. Returns
+    /// the day it came off, or nil when the period holds nothing.
+    @discardableResult
+    func undoLastInCurrentPeriod(for task: TaskItem) throws -> DayKey? {
+        guard let latest = loggedDaysOfCurrentPeriod(for: task).last else { return nil }
+        takeWithoutSaving(1, from: task, on: latest)
+        refreshValue(for: task, on: latest)
+        try save()
+        return latest
     }
 
     /// Changes a day's untimed count by `delta`: logs with no record behind

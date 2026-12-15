@@ -11,7 +11,13 @@ nonisolated enum TrackTaskState: String, CaseIterable, Sendable {
     ///   met (the card reads "Done").
     /// - A no-limit Do task is complete once logged this period, the
     ///   meaning "complete" has for it in the Track order (6.9).
+    /// - A yes/no Avoid task (none allowed) is complete once logged: it
+    ///   reads "Logged", takes no more and sits with the done tasks. With
+    ///   nothing logged it is neither, as every other Avoid task is.
     static func of(_ card: TrackFilterCard) -> TrackTaskState? {
+        if card.rules.isYesNo && card.periodCount > 0 {
+            return .complete
+        }
         guard card.rules.kind == .do else { return nil }
         if card.rules.isScored {
             return card.isMet ? .complete : .incomplete
@@ -210,7 +216,7 @@ nonisolated enum TrackFilterWording {
     static let emptyMessage = "Every task is still there, under All."
     static let showAll = "Show all"
     /// Under the State choice on the filter page.
-    static let stateNote = "Avoid tasks have nothing to finish, so they are neither incomplete nor complete."
+    static let stateNote = "Avoid tasks have nothing to finish, so they are neither incomplete nor complete, except one with none allowed: once logged, it counts as complete."
 }
 
 /// The filter is kept for the rest of the app's day, then Track starts the

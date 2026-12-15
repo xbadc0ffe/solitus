@@ -305,12 +305,19 @@ nonisolated struct TaskLog: Sendable {
     /// A section's heading on the right: the period's status; for a daily
     /// task's month, how many of its days met the goal ("16 of 20 days
     /// done", "18 of 20 days within limit"), today counted once it is met;
-    /// for a task with no limit, the count ("12 logged").
+    /// for a yes/no Avoid task, how many were logged, as its card says ("2
+    /// of 20 days logged"); for a task with no limit, the count ("12
+    /// logged").
     func sectionTrailing(_ section: LogSection) -> String {
         if let status = section.status, status.state != .unscored {
             return status.word
         }
         guard rules.isScored, rules.period == .daily else { return "\(section.count) logged" }
+        if rules.isYesNo {
+            let days = section.rows.filter { $0.status != nil }.count
+            let logged = section.rows.filter { $0.count > 0 && $0.status != nil }.count
+            return "\(logged) of \(days) \(days == 1 ? "day" : "days") logged"
+        }
         let good: Set<DayStatus.State> = [.met, .clear, .within]
         let days = section.rows.filter { row in
             guard let status = row.status else { return false }

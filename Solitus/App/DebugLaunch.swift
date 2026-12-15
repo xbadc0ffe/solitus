@@ -18,7 +18,8 @@ import SwiftData
 ///     -heatYearView             heat calendars start in the year view
 ///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day,
 ///                               value: the value sheet for `-editTask`, else the first value task;
-///                               import: the import sheet for the same)
+///                               import: the import sheet for the same; clear: the clear sheet
+///                               for `-editTask`, else the first task)
 ///     -importText "a,b\n…"     rows the import sheet opens with, already read; "\n" is a
 ///                               line break
 ///     -editTask Medication      the task `-openSheet edit` or `day` opens (default: the first)

@@ -46,6 +46,12 @@ nonisolated enum DayWording {
         return date.formatted(day.year == today.year ? base : base.year())
     }
 
+    /// "Monday".
+    static func weekday(_ day: DayKey, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
+        guard let date = noon(day, calendar) else { return day.string }
+        return date.formatted(style(calendar, locale).weekday(.wide))
+    }
+
     /// "December 2026".
     static func month(_ day: DayKey, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
         guard let date = noon(day, calendar) else { return day.string }

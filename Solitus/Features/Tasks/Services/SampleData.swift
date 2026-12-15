@@ -41,6 +41,10 @@ enum SampleData {
         var category: String?
         /// Comes first on Track until done (DESIGN.md 6.9).
         var isPriority = false
+        /// A logged past day holds 1 to 4 rather than 1, more often few
+        /// than many, read from the same draw so no other task's invented
+        /// history changes (Drinks).
+        var spreadsCount = false
     }
 
     /// The sample categories and their colours, in order.
@@ -56,7 +60,9 @@ enum SampleData {
     // keeps the glass tint. Weight, the value task, is added after these
     // (`installWeight`).
     private static let seeds: [Seed] = [
-        Seed(name: "Drinks", symbol: "wineglass", kind: .avoid, goalMode: .atMost, target: 0, chancePercent: 25, todayCount: 2, category: "Cut back"),
+        // Drinks has no limit and keeps counting, as an owner's does;
+        // Tobacco, with none allowed, is yes or no (DESIGN.md 6.2).
+        Seed(name: "Drinks", symbol: "wineglass", kind: .avoid, goalMode: .noLimit, target: 0, chancePercent: 25, todayCount: 2, category: "Cut back", spreadsCount: true),
         Seed(name: "Medication", symbol: "pills", target: 3, slotMinutes: [8 * 60, 14 * 60, 21 * 60], chancePercent: 90, todayCount: 1, category: "Health", isPriority: true),
         Seed(name: "Gym", symbol: "dumbbell", period: .weekly, target: 4, chancePercent: 45, todayCount: 0, category: "Health"),
         Seed(name: "Walk", symbol: "figure.walk", chancePercent: 70, todayCount: 0, color: "Teal", category: "Health"),
@@ -67,6 +73,18 @@ enum SampleData {
         Seed(name: "Stretch", symbol: "figure.flexibility", chancePercent: 80, todayCount: 1, category: "Health"),
         Seed(name: "Water", symbol: "drop", goalMode: .atLeast, target: 8, unit: "glasses", chancePercent: 85, todayCount: 8, color: "Blue"),
     ]
+
+    /// 1 to 4 from a draw under `chance`: about 45% ones, 30% twos, 15%
+    /// threes and 10% fours.
+    private static func spread(_ draw: Int, below chance: Int) -> Int {
+        let share = Double(draw) / Double(max(chance, 1))
+        switch share {
+        case ..<0.45: return 1
+        case ..<0.75: return 2
+        case ..<0.9: return 3
+        default: return 4
+        }
+    }
 
     /// A preset's hex from its name.
     private static func hex(_ name: String?) -> String? {
@@ -161,8 +179,9 @@ enum SampleData {
             for offset in stride(from: historyDays, through: 1, by: -1) {
                 var count = 0
                 for _ in 0..<repetitions {
-                    if generator.nextPercent() < seed.chancePercent {
-                        count += 1
+                    let draw = generator.nextPercent()
+                    if draw < seed.chancePercent {
+                        count += seed.spreadsCount ? spread(draw, below: seed.chancePercent) : 1
                     }
                 }
                 if count > 0 {

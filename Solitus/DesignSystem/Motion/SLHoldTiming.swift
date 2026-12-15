@@ -51,4 +51,15 @@ nonisolated enum SLHoldTiming {
     /// completes the task plays the success haptic instead.
     static let stepIntensity = 0.7
     static let stepIntensityRise = 0.15
+
+    // MARK: A hold with nothing to add
+
+    /// A fresh hold on a card with nothing to add (an "exactly" task at its
+    /// target, a logged yes/no Avoid task) presses the card in to this
+    /// scale over the same time a section takes to fill, then offers to
+    /// clear (DESIGN.md 8.2). No fill moves, so nothing looks logged.
+    static let offerPressScale = 0.965
+    /// With Reduce Motion, or Motion and effects off, the card does not
+    /// shrink: it fades to this while pressed instead.
+    static let offerPressOpacity = 0.8
 }

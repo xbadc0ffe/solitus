@@ -47,7 +47,8 @@ nonisolated enum TrackGroup: Int, Comparable, Sendable {
     /// Priority Do tasks not yet complete: a target not yet met, or a
     /// no-limit task with nothing logged this period.
     case priority = 0
-    /// Logged Avoid tasks with `pinWhenLogged` on.
+    /// Logged Avoid tasks with `pinWhenLogged` on, that keep counting: an
+    /// allowance, or no limit.
     case loggedAvoid = 1
     /// Likely next: Do tasks due around now or overdue.
     case likelyNext = 2
@@ -59,7 +60,8 @@ nonisolated enum TrackGroup: Int, Comparable, Sendable {
     case later = 5
     /// Clear Avoid tasks, plus logged Avoid tasks with pinning off.
     case quietAvoid = 6
-    /// Met tasks, dimmed.
+    /// Met tasks, dimmed, and logged yes/no Avoid tasks (none allowed): it
+    /// happened, and there is nothing more to log (DESIGN.md 6.9).
     case met = 7
 
     static func < (lhs: TrackGroup, rhs: TrackGroup) -> Bool {
@@ -276,6 +278,11 @@ nonisolated struct PriorityRanker: Sendable {
         let rules = input.rules
         switch rules.kind {
         case .avoid:
+            // Yes or no: once logged it is done, and goes down with the done
+            // tasks whatever pinWhenLogged says.
+            if rules.isFinished(count: input.periodCount) {
+                return TrackPlacement(group: .met)
+            }
             let pinned = input.periodCount > 0 && input.pinWhenLogged
             return TrackPlacement(group: pinned ? .loggedAvoid : .quietAvoid)
         case .do:

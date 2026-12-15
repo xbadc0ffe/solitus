@@ -87,13 +87,14 @@ final class SolitusUITests: SolitusUITestCase {
     }
 
     /// An Avoid card never repeats, and past an "at least" target each hold
-    /// logs one.
+    /// logs one. Tobacco, with none allowed, is yes or no: it reads
+    /// "Logged", and a long hold does not count it twice.
     func testALongHoldOnAnAvoidOrPastAtLeastLogsOne() {
         let tobacco = card("Tobacco")
         XCTAssertTrue(tobacco.waitForExistence(timeout: 10))
         tobacco.press(forDuration: 3.0)
-        XCTAssertTrue(waitForLabel(tobacco, containing: ", 1 today"), tobacco.label)
-        XCTAssertFalse(waitForLabel(tobacco, containing: ", 2 today", timeout: 1.5), tobacco.label)
+        XCTAssertTrue(waitForLabel(tobacco, containing: "Logged today"), tobacco.label)
+        XCTAssertFalse(waitForLabel(tobacco, containing: "2 times", timeout: 1.5), tobacco.label)
 
         let water = card("Water")
         XCTAssertTrue(water.label.contains("Done today"), water.label)
@@ -107,7 +108,7 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(tobacco.waitForExistence(timeout: 10))
         XCTAssertTrue(tobacco.label.contains("None today"), tobacco.label)
         tobacco.press(forDuration: 1.0)
-        XCTAssertTrue(waitForLabel(tobacco, containing: "1 today"), tobacco.label)
+        XCTAssertTrue(waitForLabel(tobacco, containing: "Logged today"), tobacco.label)
     }
 
     /// A clear Avoid card says "None" beside "today", as VoiceOver reads it,
@@ -118,7 +119,7 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertEqual(tobacco.label, "Tobacco, Daily, None today")
         XCTAssertTrue(isBefore(card("Walk"), tobacco), "Tobacco is above the unfinished Walk")
         XCTAssertTrue(isBefore(tobacco, card("Water")), "Tobacco is below the done Water")
-        // Drinks (none allowed, 2 logged) shows its count.
+        // Drinks (no limit, 2 logged) shows its count.
         XCTAssertTrue(card("Drinks").label.hasSuffix(", 2 today"), card("Drinks").label)
     }
 

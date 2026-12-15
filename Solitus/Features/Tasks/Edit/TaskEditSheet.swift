@@ -72,7 +72,7 @@ struct TaskEditSheet: View {
                     SLGroup("On Track") {
                         SLToggle(label: "Priority", note: draft.priorityNote, isOn: $draft.isPriority)
                             .accessibilityIdentifier("priority-switch")
-                        if draft.kind == .avoid {
+                        if draft.showsPinWhenLogged {
                             SLToggle(label: "Move to the top once logged", isOn: $draft.pinWhenLogged)
                         }
                     }
@@ -178,6 +178,10 @@ struct TaskEditSheet: View {
                     value: Binding(get: { draft.target }, set: { draft.setTarget($0); editingSlot = nil }),
                     range: draft.targetRange
                 )
+            }
+            if let note = draft.goalNote {
+                SLNote(note)
+                    .accessibilityIdentifier("goal-note")
             }
         }
     }

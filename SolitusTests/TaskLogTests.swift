@@ -124,8 +124,11 @@ struct TaskLogTests {
         #expect(walk.sectionTrailing(sections[1]) == "0 of 17 days done")
         let journal = log(goalMode: .noLimit, counts: [nov(3): 2, today: 1])
         #expect(journal.sectionTrailing(journal.history()[0]) == "3 logged")
-        let drinks = log(kind: .avoid, goalMode: .atMost, target: 0, counts: [nov(3): 1])
-        #expect(drinks.sectionTrailing(drinks.history()[0]) == "19 of 20 days within limit")
+        // A yes/no Avoid task counts its logged days, as its card says.
+        let tobacco = log(kind: .avoid, goalMode: .atMost, target: 0, counts: [nov(3): 1])
+        #expect(tobacco.sectionTrailing(tobacco.history()[0]) == "1 of 20 days logged")
+        let snacks = log(kind: .avoid, goalMode: .atMost, target: 1, counts: [nov(3): 2, nov(4): 1])
+        #expect(snacks.sectionTrailing(snacks.history()[0]) == "19 of 20 days within limit")
     }
 
     @Test func aWeeklyHistoryHasAWeekForEveryWeek() {

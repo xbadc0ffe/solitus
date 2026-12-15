@@ -79,7 +79,10 @@ import Testing
             (progress(drinks, 1), "Now 1 today, 1 more allowed"),
             (progress(drinks, 2), "Now 2 today, at the limit"),
             (progress(drinks, 3), "Now 3 today, 1 over the limit"),
-            (progress(tobacco, 2), "Now 2 today"),
+            (progress(tobacco, 0), "Now none today"),
+            (progress(tobacco, 1), "Now logged today"),
+            (progress(tobacco, 2), "Now logged today, 2 times"),
+            (progress(noLimitAvoid, 2), "Now 2 today"),
             (progress(journal, 3), "Now 3 today"),
             (progress(noLimitAvoid, 0), "Now none today"),
         ]

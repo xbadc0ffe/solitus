@@ -31,7 +31,8 @@ nonisolated struct LogRecord: Hashable, Sendable, Identifiable {
 nonisolated enum DayEditRefusal: Hashable, Sendable {
     /// The day has not come yet.
     case future
-    /// An "exactly N" task's day would take its period above N.
+    /// An "exactly N" task's day would take its period above N, or a
+    /// yes/no Avoid task's (none allowed) above 1.
     case aboveExactTarget
 }
 
@@ -85,15 +86,26 @@ nonisolated enum DayEditPlan {
         return Lowering(kept: kept, untimed: min(left, max(untimed, 0)))
     }
 
+    /// Whether a day's count is held to what its period leaves room for:
+    /// an "exactly N" task (N in the period), and a yes/no Avoid task (1 in
+    /// the period). A hold cannot add past either; it offers to clear the
+    /// period instead (DESIGN.md 8.2).
+    static func holdsToTarget(_ rules: TaskRules) -> Bool {
+        rules.isYesNo || (rules.kind == .do && rules.goalMode == .exactly)
+    }
+
     /// The most a day may hold: for an "exactly N" task, what its period
-    /// leaves room for (`others` is the count of the period's other days);
+    /// leaves room for (`others` is the count of the period's other days),
+    /// and for a yes/no Avoid task, 1 less what the period holds elsewhere;
     /// otherwise `maxCount`. Never less than what the day holds already, so
-    /// a day that is over can still be lowered.
-    // OPEN: 12.6 a hold past an "exactly" target is ignored; the editor
-    // keeps the same rule and does not go past N either.
+    /// a day that is over (from an earlier, higher target, or from before
+    /// an Avoid task with none allowed became yes or no) can still be
+    /// lowered.
     static func maxCount(rules: TaskRules, current: Int, others: Int) -> Int {
         let ceiling: Int
-        if rules.kind == .do && rules.goalMode == .exactly {
+        if rules.isYesNo {
+            ceiling = 1 - others
+        } else if rules.kind == .do && rules.goalMode == .exactly {
             ceiling = rules.doTarget - others
         } else {
             ceiling = maxCount
@@ -104,7 +116,8 @@ nonisolated enum DayEditPlan {
 
 /// How a period stands, in words that do not rest on colour (Task details'
 /// log and the day editor): "Done", "1/3", "Missed", "None", "1/2", "Over",
-/// or for a task with no limit the count alone.
+/// "Logged" for a yes/no Avoid task, or for a task with no limit the count
+/// alone.
 nonisolated struct DayStatus: Hashable, Sendable {
     enum State: Hashable, Sendable {
         /// A Do task's goal is met.
@@ -117,14 +130,15 @@ nonisolated struct DayStatus: Hashable, Sendable {
         case clear
         /// An Avoid task within an allowance above 0.
         case within
-        /// An Avoid task over its limit.
+        /// An Avoid task over its limit; for a yes/no Avoid task, logged.
         case over
         /// A task with no limit: no status, only the count.
         case unscored
     }
 
     var state: State
-    /// "Done", "1/3", "Missed", "None", "1/2", "Over", or "" with no limit.
+    /// "Done", "1/3", "Missed", "None", "1/2", "Over", "Logged", or "" with
+    /// no limit.
     var word: String
 
     /// `count` for the period, which `hasEnded` says is over: a Do task with
@@ -153,6 +167,10 @@ nonisolated struct DayStatus: Hashable, Sendable {
             if count == 0 {
                 state = .clear
                 word = CardStatusFormatter.noneLogged
+            } else if rules.isYesNo {
+                // Yes or no: the word the card says, not "Over".
+                state = .over
+                word = CardStatusFormatter.logged
             } else if count <= limit {
                 state = .within
                 word = "\(count)/\(limit)"

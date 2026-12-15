@@ -62,30 +62,43 @@ import Testing
         #expect(CardStatusFormatter.progress(rules: rules(.do, .noLimit, 1, .weekly), snapshot: snapshot(count: 2)) == CardStatus(value: "2", caption: "this week"))
     }
 
-    /// An Avoid card with nothing logged says "None" (DESIGN.md 7.2); once
-    /// logged, the count.
-    @Test func avoidSaysNoneUntilLogged() {
+    /// An Avoid card with none allowed is yes or no (DESIGN.md 6.2): "None"
+    /// with nothing logged, then "Logged", with no number. A higher count
+    /// stored before it was yes or no is heard, not shown.
+    @Test func aYesNoAvoidTaskSaysNoneThenLogged() {
         let r = rules(.avoid, .atMost, 0, .weekly)
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "this week"))
-        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2)) == CardStatus(value: "2", caption: "this week"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 1))
+            == CardStatus(value: "Logged", caption: "this week", spoken: "Logged this week"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2))
+            == CardStatus(value: "Logged", caption: "this week", spoken: "Logged this week, 2 times"))
         #expect(CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "today"))
+        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 1)).value == CardStatusFormatter.logged)
     }
 
     /// With an allowance the value is the plain count and the caption says
-    /// where it stands: more allowed, at the limit, or over. No slash.
+    /// the period, then where the count stands: more allowed, at the limit,
+    /// or over. The period comes first, so the count is not read twice ("1
+    /// 1 more allowed"); where that does not fit, "1 of 2 allowed". No
+    /// slash.
     @Test func avoidWithAnAllowanceSaysWhereTheCountStands() {
         let r = rules(.avoid, .atMost, 2)
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "today"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 1, met: true))
-            == CardStatus(value: "1", caption: "1 more allowed", spoken: "1 today, 1 more allowed"))
+            == CardStatus(value: "1", caption: "today, 1 more allowed", shortCaption: "of 2 allowed", spoken: "1 today, 1 more allowed"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2, met: true))
-            == CardStatus(value: "2", caption: "at the limit", spoken: "2 today, at the limit"))
+            == CardStatus(value: "2", caption: "today, at the limit", shortCaption: "of 2 allowed", spoken: "2 today, at the limit"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 3))
-            == CardStatus(value: "3", caption: "1 over", spoken: "3 today, 1 over the limit"))
+            == CardStatus(value: "3", caption: "today, 1 over", shortCaption: "of 2 allowed", spoken: "3 today, 1 over the limit"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 5))
-            == CardStatus(value: "5", caption: "3 over", spoken: "5 today, 3 over the limit"))
+            == CardStatus(value: "5", caption: "today, 3 over", shortCaption: "of 2 allowed", spoken: "5 today, 3 over the limit"))
         #expect(CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 4, .monthly), snapshot: snapshot(count: 1, met: true))
-            == CardStatus(value: "1", caption: "3 more allowed", spoken: "1 this month, 3 more allowed"))
+            == CardStatus(value: "1", caption: "this month, 3 more allowed", shortCaption: "of 4 allowed", spoken: "1 this month, 3 more allowed"))
+        // The caption never starts with the count it stands beside.
+        for count in 1...5 {
+            let status = CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: count))
+            #expect(!status.caption.hasPrefix(String(count)) && !(status.shortCaption ?? "").hasPrefix(String(count)))
+        }
     }
 
     /// A no-limit Avoid task says "None" too; a no-limit Do task keeps 0.
@@ -257,16 +270,21 @@ import Testing
         #expect(CardStatusFormatter.periodLine(.monthly, category: "") == "Monthly")
     }
 
-    /// Only a met Do card recedes; Avoid cards and no-limit cards never dim
-    /// (DESIGN.md 7.2).
+    /// A finished card recedes: a met Do card, and a logged yes/no Avoid
+    /// card. Other Avoid cards and no-limit cards never dim (DESIGN.md
+    /// 7.2).
     @Test func emphasisFollowsTheCardState() {
         #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 1)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 3, met: true)) == .receded)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .atLeast, 8), snapshot: snapshot(count: 9, met: true)) == .receded)
         #expect(CardStatusFormatter.emphasis(rules: rules(.do, .noLimit), snapshot: snapshot(count: 4)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 2), snapshot: snapshot(count: 1, met: true)) == .normal)
-        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 2)) == .normal)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 2), snapshot: snapshot(count: 3)) == .normal)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 1)) == .receded)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 2)) == .receded)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 0)) == .normal)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 6)) == .normal)
     }
 
     /// An Avoid card within its limit is outlined in its colour; over the

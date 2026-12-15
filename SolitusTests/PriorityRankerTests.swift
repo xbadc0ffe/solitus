@@ -44,11 +44,35 @@ struct PriorityRankerTests {
 
     // MARK: Groups
 
+    /// Avoid tasks that keep counting, with an allowance or no limit, go to
+    /// the top once logged, unless pinning is off.
     @Test func loggedAvoidTasksArePinnedToTheTop() {
-        #expect(ranker.group(for: RankInput(rules: avoidRules(), periodCount: 2), now: at(now)) == .loggedAvoid)
-        #expect(ranker.group(for: RankInput(rules: avoidRules(), pinWhenLogged: false, periodCount: 2), now: at(now)) == .quietAvoid)
+        #expect(ranker.group(for: RankInput(rules: avoidRules(.atMost, 2), periodCount: 3), now: at(now)) == .loggedAvoid)
+        #expect(ranker.group(for: RankInput(rules: avoidRules(.atMost, 2), pinWhenLogged: false, periodCount: 1), now: at(now)) == .quietAvoid)
         #expect(ranker.group(for: RankInput(rules: avoidRules(), periodCount: 0), now: at(now)) == .quietAvoid)
         #expect(ranker.group(for: RankInput(rules: avoidRules(.noLimit), periodCount: 1), now: at(now)) == .loggedAvoid)
+    }
+
+    /// An Avoid task with none allowed is yes or no: once logged it has
+    /// happened and takes no more, so it goes down with the done tasks,
+    /// whatever pinWhenLogged says (DESIGN.md 6.9).
+    @Test func aLoggedYesNoAvoidTaskGoesWithTheDoneTasks() {
+        for pinned in [true, false] {
+            #expect(ranker.group(for: RankInput(rules: avoidRules(), pinWhenLogged: pinned, periodCount: 1), now: at(now)) == .met)
+            #expect(ranker.group(for: RankInput(rules: avoidRules(), pinWhenLogged: pinned, periodCount: 2), now: at(now)) == .met)
+            #expect(ranker.group(for: RankInput(rules: avoidRules(), pinWhenLogged: pinned), now: at(now)) == .quietAvoid)
+        }
+        var weekly = avoidRules()
+        weekly.period = .weekly
+        #expect(ranker.group(for: RankInput(rules: weekly, periodCount: 1), now: at(now)) == .met)
+        #expect(ranker.group(for: RankInput(rules: priority(avoidRules()), periodCount: 1), now: at(now)) == .met)
+
+        // Among the done tasks, in sort order, as a done Do task.
+        let stretch = RankInput(rules: doRules(), sortOrder: 2, periodCount: 1)
+        let tobacco = RankInput(rules: avoidRules(), sortOrder: 1, periodCount: 1)
+        let walk = RankInput(rules: doRules(), sortOrder: 3)
+        let ranked = ranker.rank([stretch, walk, tobacco], now: at(now))
+        #expect(ranked.map(\.id) == [walk.id, tobacco.id, stretch.id])
     }
 
     @Test func doTasksAreGroupedByWhenTheyAreExpected() {
@@ -303,7 +327,7 @@ struct PriorityRankerTests {
 
     @Test func ordersTheGroupsTopToBottom() {
         let medication = RankInput(rules: priority(doRules(.daily, .exactly, 3)), slots: medicationSlots, sortOrder: 1, periodCount: 1)
-        let drinks = RankInput(rules: avoidRules(), sortOrder: 0, periodCount: 2)
+        let drinks = RankInput(rules: avoidRules(.noLimit), sortOrder: 0, periodCount: 2)
         let vitamins = RankInput(rules: doRules(), slots: slot(8 * 60), sortOrder: 9)
         let walk = RankInput(rules: doRules(), sortOrder: 3)
         let floss = RankInput(rules: doRules(), slots: slot(21 * 60), sortOrder: 2)
@@ -337,7 +361,7 @@ struct PriorityRankerTests {
     }
 
     @Test func anUnmetPriorityTaskComesAboveEverything() {
-        let drinks = RankInput(rules: avoidRules(), sortOrder: 0, periodCount: 2)
+        let drinks = RankInput(rules: avoidRules(.noLimit), sortOrder: 0, periodCount: 2)
         let gym = RankInput(rules: doRules(.weekly, .exactly, 4), sortOrder: 1, periodCount: 2)
         let read = RankInput(rules: priority(doRules()), sortOrder: 4)
         let ranked = ranker.rank([drinks, gym, read], now: at(now))
@@ -401,11 +425,10 @@ struct PriorityRankerTests {
         #expect(ranker.group(for: tobacco, now: at(now)) == .quietAvoid)
         #expect(ranker.rank([snacks, walk, tobacco], now: at(now)).map(\.id) == [walk.id, tobacco.id, snacks.id])
 
-        let drinks = RankInput(rules: avoidRules(), sortOrder: 0, periodCount: 2)
-        var loggedTobacco = tobacco
-        loggedTobacco.periodCount = 1
-        #expect(ranker.group(for: loggedTobacco, now: at(now)) == .loggedAvoid)
-        #expect(ranker.rank([drinks, loggedTobacco], now: at(now)).map(\.id) == [loggedTobacco.id, drinks.id])
+        let drinks = RankInput(rules: avoidRules(.noLimit), sortOrder: 0, periodCount: 2)
+        let sweets = RankInput(rules: priority(avoidRules(.atMost, 2)), sortOrder: 5, periodCount: 1)
+        #expect(ranker.group(for: sweets, now: at(now)) == .loggedAvoid)
+        #expect(ranker.rank([drinks, sweets], now: at(now)).map(\.id) == [sweets.id, drinks.id])
     }
 
     @Test func tiesFallBackToSortOrder() {

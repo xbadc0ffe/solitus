@@ -103,7 +103,11 @@ struct TrackView: View {
                                     isLifted: isLifted,
                                     onOpen: { path.append(item.task) },
                                     onHoldChange: { choreographer.holdChanged(id, holding: $0) },
-                                    onLanded: { choreographer.landed() }
+                                    onLanded: { choreographer.landed() },
+                                    // The change has registered under the
+                                    // sheet; a beat, then the card moves,
+                                    // as after a shake to undo (8.2).
+                                    onCleared: { choreographer.beat(TrackMotion.undoBeat) }
                                 )
                             }
                             // Joining or leaving: a filter, or a task added
