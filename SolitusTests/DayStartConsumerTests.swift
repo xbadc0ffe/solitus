@@ -159,24 +159,35 @@ struct DayStartConsumerTests {
         let ranker = PriorityRanker()
         // 1:30 AM in Friday's day: 21 h 30 min into it.
         let night = AppNow(today: nov(20), minutes: 90, dayStart: fourAM)
+        #expect(night.minutesIntoDay == 1290)
 
-        // 8:00 was this (Friday) morning: 17 h 30 min overdue.
-        #expect(isClose(ranker.urgency(for: daily([8 * 60]), now: night), 3 + 1050.0 / 1440.0))
-        // 2:00 is half an hour away, tonight.
-        #expect(isClose(ranker.urgency(for: daily([2 * 60]), now: night), 2))
-        // 1:00 was half an hour ago.
-        #expect(isClose(ranker.urgency(for: daily([60]), now: night), 3 + 30.0 / 1440.0))
-        // Two of three medication times done: 21:00 is 4 h 30 min overdue,
+        // 8:00 was this (Friday) morning, 4 h into the day: overdue.
+        let morning = ranker.placement(for: daily([8 * 60]), now: night)
+        #expect(morning.group == .likelyNext)
+        #expect(morning.expectedMinutes == 4 * 60)
+        // 2:00 is half an hour away, tonight, at the end of the day.
+        let twoAM = ranker.placement(for: daily([2 * 60]), now: night)
+        #expect(twoAM.group == .likelyNext)
+        #expect(twoAM.expectedMinutes == 22 * 60)
+        // 3:30 is two hours away: not yet.
+        #expect(ranker.placement(for: daily([3 * 60 + 30]), now: night).group == .today)
+        // Two of three medication times done: 21:00 was 4 h 30 min ago,
         // not 19 h 30 min away.
-        let medication = daily([8 * 60, 14 * 60, 21 * 60], count: 2)
-        #expect(isClose(ranker.urgency(for: medication, now: night), 3 + 270.0 / 1440.0))
+        let medication = ranker.placement(for: daily([8 * 60, 14 * 60, 21 * 60], count: 2), now: night)
+        #expect(medication.group == .likelyNext)
+        #expect(medication.expectedMinutes == 17 * 60)
 
         // On Friday at 20:00, a 1:00 time is five hours ahead, later today.
         let evening = AppNow(today: nov(20), minutes: 20 * 60, dayStart: fourAM)
-        #expect(isClose(ranker.urgency(for: daily([60]), now: evening), 1 - 180.0 / 1320.0))
+        #expect(ranker.placement(for: daily([60]), now: evening).group == .today)
         // With a midnight start it was this morning, 19 hours ago.
         let midnightEvening = AppNow(today: nov(20), minutes: 20 * 60, dayStart: .midnight)
-        #expect(isClose(ranker.urgency(for: daily([60]), now: midnightEvening), 3 + 1140.0 / 1440.0))
+        #expect(ranker.placement(for: daily([60]), now: midnightEvening).group == .likelyNext)
+
+        // In time order, the morning time comes first and the night time
+        // last, though 1:00 is the smaller clock time.
+        let ranked = ranker.rank([daily([60]), daily([8 * 60]), daily([23 * 60])], now: night)
+        #expect(ranked.map(\.expectedMinutes) == [4 * 60, 19 * 60, 21 * 60])
     }
 
     @Test func daysLeftAndPreferredDaysFollowTheAppsDay() {
@@ -186,20 +197,24 @@ struct DayStartConsumerTests {
         // Weekly, four times; three done this week (Sun Nov 15 to Sat 21).
         let counts: DayCounts = [nov(16): 1, nov(18): 1, nov(20): 1]
         let rules = TaskRules(period: .weekly, goalMode: .exactly, target: 4, createdDay: nov(1))
-        // 1:00 AM on Sunday Nov 22 is still Saturday: one left, today.
+        // 1:00 AM on Sunday Nov 22 is still Saturday: one left, today, so
+        // it must be done today.
         let lateSaturday = AppNow(clock: at(22, 1, dayStart: fourAM))
         #expect(lateSaturday.today == nov(21))
         let saturdayCount = periods.count(containing: lateSaturday.today, period: .weekly, counts: counts)
-        #expect(isClose(ranker.urgency(for: RankInput(rules: rules, periodCount: saturdayCount), now: lateSaturday), 3))
-        // With a midnight start it is Sunday, a new week: four in seven days.
+        #expect(ranker.group(for: RankInput(rules: rules, periodCount: saturdayCount), now: lateSaturday) == .likelyNext)
+        // With a midnight start it is Sunday, a new week: four in seven
+        // days, not expected today.
         let sunday = AppNow(today: nov(22), minutes: 60, dayStart: .midnight)
         let sundayCount = periods.count(containing: sunday.today, period: .weekly, counts: counts)
-        #expect(isClose(ranker.urgency(for: RankInput(rules: rules, periodCount: sundayCount), now: sunday), 4.0 / 7.0))
+        let fresh = ranker.placement(for: RankInput(rules: rules, periodCount: sundayCount), now: sunday)
+        #expect(fresh.group == .later)
+        #expect(isClose(fresh.pace, 4.0 / 7.0))
 
         // Monthly, once: 1:00 AM on Dec 1 is still Nov 30, the last day.
         let monthly = RankInput(rules: TaskRules(period: .monthly, goalMode: .exactly, target: 1, createdDay: nov(1)))
         let lateNovember = AppNow(today: nov(30), minutes: 60, dayStart: fourAM)
-        #expect(isClose(ranker.urgency(for: monthly, now: lateNovember), 3))
+        #expect(ranker.group(for: monthly, now: lateNovember) == .likelyNext)
 
         // A preferred Tuesday still counts at 1:00 AM on Wednesday.
         let tuesday = RankInput(
@@ -207,9 +222,32 @@ struct DayStartConsumerTests {
             slots: [SlotRule(index: 0, weekday: 3)]
         )
         let lateTuesday = AppNow(today: nov(17), minutes: 60, dayStart: fourAM)
-        #expect(isClose(ranker.urgency(for: tuesday, now: lateTuesday), 2.5))
+        #expect(ranker.group(for: tuesday, now: lateTuesday) == .likelyNext)
         let wednesday = AppNow(today: nov(18), minutes: 60, dayStart: .midnight)
-        #expect(isClose(ranker.urgency(for: tuesday, now: wednesday), 1.0 / 4.0))
+        let notToday = ranker.placement(for: tuesday, now: wednesday)
+        #expect(notToday.group == .later)
+        #expect(isClose(notToday.pace, 1.0 / 4.0))
+    }
+
+    /// A usual time learned with a 4 AM day start: logs at 1:00 AM come at
+    /// the end of their day, not the start.
+    @Test func aUsualTimeAfterMidnightIsLateInTheDay() {
+        let learner = HabitLearner()
+        let rules = TaskRules(goalMode: .exactly, target: 1, createdDay: nov(1))
+        var logs: [DayKey: [LoggedTime]] = [:]
+        for date in 14...19 {
+            // 0:50, 1:00, 1:10 ... measured from 4 AM.
+            logs[nov(date)] = [LoggedTime(minutesIntoDay: fourAM.minutesIntoDay(50 + (date % 3) * 10))]
+        }
+        let counts = Dictionary(uniqueKeysWithValues: (14...19).map { (nov($0), 1) })
+        let habits = learner.learn(rules: rules, counts: counts, logs: logs, today: nov(20))
+        #expect(habits.time(forRepetition: 0)?.minutes == fourAM.minutesIntoDay(60))
+
+        let ranker = PriorityRanker()
+        let input = RankInput(rules: rules, habits: habits)
+        // At 11 PM it is two hours off; at 0:15 it is near.
+        #expect(ranker.group(for: input, now: AppNow(today: nov(20), minutes: 23 * 60, dayStart: fourAM)) == .today)
+        #expect(ranker.group(for: input, now: AppNow(today: nov(20), minutes: 15, dayStart: fourAM)) == .likelyNext)
     }
 
     // MARK: Reminders

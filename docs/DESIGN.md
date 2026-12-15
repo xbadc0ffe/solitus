@@ -279,7 +279,7 @@ One row per log action: a single hold, tap or direct entry. `Entry` keeps the da
 | `amount` | Int | How much it added to the day's count. Default 1. |
 | `value` | Double? | Value tasks: the number recorded with the action |
 
-Records are written from 26.0.6 (the model came in 26.0.4; nothing wrote it before). Days logged before that have totals only. The sample tasks (`-seedSampleData`) have a record for each log of the last three past days (`SampleData.recordedDays`), near the preferred times where there are some, so the log has times to show; their earlier days and today have totals only. `EntryStore` keeps entries and records consistent; these rules hold for every task and day key, and `LogRecordTests` checks them after every kind of change, including a long seeded mix of all of them:
+Records are written from 26.0.6 (the model came in 26.0.4; nothing wrote it before). Days logged before that have totals only. Track learns the usual time of each repetition from the records of recent days (6.9). The sample tasks (`-seedSampleData`) have a record for each log of the last three past days (`SampleData.recordedDays`), near the preferred times where there are some, so the log has times to show; their earlier days and today have totals only. `EntryStore` keeps entries and records consistent; these rules hold for every task and day key, and `LogRecordTests` checks them after every kind of change, including a long seeded mix of all of them:
 
 1. **Count and records.** The entry's count is the day's records' amounts added up, plus the day's **untimed count**: what was logged before records were kept. The untimed count is never negative. A day logged entirely since 26.0.6 has none, so its count is exactly the sum of its records.
 2. **A count with no records** is a day logged before records were kept (or the sample tasks' invented history): it has a total and no times. A day with records always has an entry.
@@ -416,39 +416,54 @@ The **year view** uses the same `k(d)` per day, drawn as a soft glow per day pos
 
 ### 6.9 Track order **(v1 proposal)**
 
-Cards are sorted into six groups, top to bottom. There are no group headings on screen.
+Track puts first what is likely to be done next. It is one list with no headings: the tasks still to do today come in the order they are usually done, from preferred times and days (5.3) or, where none are set, from what the task's history shows (learning, below); weekly and monthly tasks not expected today wait below every daily one. Cards are sorted into eight groups, top to bottom (`TrackGroup`):
 
-0. **Priority tasks not yet complete** (`TrackGroup.priority`), by urgency, highest first: Do tasks with a target not yet met, and no-limit Do tasks with fewer than `priorityNoLimitTarget` (1) logged this period, ranked as if that were their target.
-1. **Logged Avoid tasks** with `pinWhenLogged` on and a count above 0 this period.
-2. **Do tasks with a target, not yet met**, by urgency, highest first.
-3. **No-limit tasks**, untouched ones above ones already logged this period.
-4. **Clear Avoid tasks** (count 0), plus logged Avoid tasks with pinning off.
-5. **Met tasks**, dimmed.
+0. **Priority tasks not yet complete** (`priority`): Do tasks with a target not yet met, and no-limit Do tasks with fewer than `priorityNoLimitTarget` (1) logged this period. Among themselves they are ordered as the to-do groups 2 to 5 are, so a priority task due now comes before one due tonight.
+1. **Logged Avoid tasks** (`loggedAvoid`) with `pinWhenLogged` on and a count above 0 this period.
+2. **Likely next** (`likelyNext`): Do tasks due around now or overdue.
+3. **The rest of today** (`today`): today's other tasks, those with no known time first, then by expected time.
+4. **No-limit tasks** (`noLimit`), untouched ones above ones already logged this period.
+5. **Later** (`later`): weekly and monthly tasks not expected today. They never come above a daily task with something left to do.
+6. **Clear Avoid tasks** (`quietAvoid`, count 0), plus logged Avoid tasks with pinning off.
+7. **Met tasks** (`met`), dimmed.
 
-Priority:
+**Expected today.** A daily task is expected every day. A weekly or monthly task is expected today when:
 
-- A priority Do task with a target is in group 0 until it is met, then in group 5 in its usual place; nothing about it stays lifted once it is done.
-- A no-limit task is never complete, so "complete" for priority means logged once this period: until then it is in group 0, and after that it leads group 3.
-- An Avoid task has nothing to finish, so priority does not lift it above the other groups, where it would sit all day with nothing to act on. It leads its own group, 1 or 4. (The owner's suggestion for both kinds was to lead their own group; for no-limit tasks group 3 sits below every unmet task, so the switch would do little until the task is logged.)
-- In groups 1, 3 and 4 priority tasks come first, then the group's usual order. Ties anywhere fall back to `sortOrder`.
+- today is one of its preferred days and it has not yet been logged today (as often as its preferred days fall on today); a monthly preferred day is a day of the month or a weekday's place in it, resolved as in 5.3;
+- or, with no preferred day set, today is one of its usual weekdays (weekly) and it has not been logged today, or today is in the usual part of the month of its next repetition (monthly);
+- or its period is running out: more repetitions left than days left (behind), or as many (must act today). Days left count today.
 
-Urgency within groups 0 and 2 is the sum of:
+A preferred day missed is not carried over to the next day: the task waits with the later ones until its next day, or until its period runs out. So a weekly task missed on Sunday does not sit above the daily ones all week.
 
-| Component | Value |
-|---|---|
-| Daily, next unmet slot is overdue | 3, plus up to 1 as the hours overdue approach 24 |
-| Daily, next unmet slot within 2 hours | 2 |
-| Daily, slot later today | between 0 and 1, rising as the time approaches |
-| Daily, no slots | 1 |
-| Weekly or monthly, remaining repetitions exceed days left | 4 (behind) |
-| Weekly or monthly, remaining equals days left | 3 (must act today) |
-| Weekly or monthly, today is a preferred day | 2.5 |
-| Weekly or monthly, otherwise | remaining divided by days left |
-| Streak at risk: current streak of 3 or more and the period unmet | +0.5, only if `streakPriorityBoost` is on |
+**Expected time.** When the next repetition of the day is expected, measured from the day start (6.1): its preferred time if one is set (the slot whose place among the timed slots, in index order, equals today's count, as before), otherwise the usual time learned for that repetition (the first log of the day, the second, and so on). A preferred time or day set by the owner always wins over a learned one. Weekly and monthly slots have no time, so a weekly or monthly task's time is always a learned one.
 
-Times are measured from the day start (6.1), so a preferred time between midnight and the day start is late in the day: with a 4 AM start, at 8 PM a 1:00 AM slot is five hours ahead, and at 1:30 AM an 8:00 AM slot is 17.5 hours overdue, not 6.5 hours ahead. "Days left" and "today is a preferred day" count the app's days: at 1:00 AM on Tuesday December 1 with a 4 AM start it is still Monday November 30, the last Monday of November, not the first Tuesday of December. A monthly preferred day is a day of the month or a weekday's place in it ("the last Thursday"), resolved as in 5.3.
+**Where a Do task with something left to do goes** (its `TrackTier`, which also orders the priority group):
 
-Ties fall back to `sortOrder`. The order is recomputed when an entry changes, when the app comes to the foreground, and on a one-minute timer while Track is visible. How the cards get to a new order is in 7.2.
+- Expected today with an expected time: in "likely next" from `dueLeadMinutes` (60) before that time, and from then on until done; before that, in "the rest of today". An overdue task stays due: at 9 PM a morning task not yet done is still in "likely next", first, as the oldest thing due.
+- A daily task with no known time (a new task, say): in "the rest of today", before the tasks whose time has not come, since it can be done at any time.
+- A weekly or monthly task expected today with no known time: due all day, at the head of "likely next".
+- A weekly or monthly task not expected today: later.
+- A no-limit task is in its own group, except that while nothing is logged this period a strong usual time brings it into "likely next" on a day it is expected, from `dueLeadMinutes` before that time until `noLimitLingerMinutes` (120) after it; then it goes back, as it may not be done today at all. Strong means at least `strongObservations` (5) agreeing days. A daily no-limit task is expected on a day only if it was logged on at least `strongDayShare` (half) of the last 28 days; a weekly or monthly one on its usual day.
+
+**Order within groups.** Ties anywhere fall back to `sortOrder`.
+
+- Likely next: those due all day first, the one with most left per day left first; then by expected time, earliest first.
+- The rest of today: no known time first, then by expected time.
+- No-limit tasks: untouched above logged.
+- Later: by repetitions left per day left (today included), most first.
+- In groups 1, 4 and 6 a priority task comes first. A priority Do task with a target is in group 0 until it is met, then in group 7 in its usual place; nothing about it stays lifted once it is done. A no-limit task is never complete, so "complete" for priority means logged once this period: until then it is in group 0, and after that it leads group 4. An Avoid task has nothing to finish, so priority does not lift it above the other groups, where it would sit all day with nothing to act on; it leads its own group, 1 or 6.
+- **Streak at risk**, with `streakPriorityBoost` on: a current streak of 3 (`streakBoostMinimum`) or more with the period not yet met (for a no-limit task, nothing logged this period). Such a task comes first among tasks with the same expected time, and first in its group where there is no time to go by (no known time, no-limit tasks, later). It never moves a task into another group, so a weekly task with a long streak never comes above a daily one.
+
+**A predictable order.** Within the groups a card's place depends on the time only through its expected time, which does not change during the day. So the cards do not reshuffle minute by minute: a card changes place when it comes due (it has the latest time of "likely next", so it joins at the end and nothing above it moves), when a no-limit task's time comes or passes, or when something is logged. The order is recomputed when an entry changes, when the app comes to the foreground, and on a one-minute timer while Track is visible. How the cards get to a new order is in 7.2; a card that moves between the to-do groups (2 to 5) moves without the lift.
+
+**Times and days.** Times are measured from the day start (6.1), so a time between midnight and the day start is late in the day: with a 4 AM start, at 8 PM a 1:00 AM time is five hours ahead, and at 1:30 AM an 8:00 AM time is 17.5 hours overdue, not 6.5 hours ahead. "Days left" and "today is a preferred day" count the app's days: at 1:00 AM on Tuesday December 1 with a 4 AM start it is still Monday November 30, the last Monday of November, not the first Tuesday of December.
+
+**Learning from history** (`HabitLearner`, a service with no SwiftUI and unit tests; every number is a named constant there). It reads plain values: the task's day counts and, for times, its records (5.5). Every window ends yesterday: nothing logged today goes in, so what is learned holds all day, and a log never moves another card. Nothing is learned from before the task's first day.
+
+- **Usual time** of each repetition of the day, from the records of the last 28 days (`timeWindowDays`). A day's records are numbered after its untimed count, which is older (5.5, rules 1 and 4): on a day logged twice before records were kept and once since, the record is the third repetition. Records added later (5.5, rule 7) and records of more than one have no time of their own and are left out. The usual time is the median of a repetition's times if at least 3 of them (`minObservations`), and at least half, lie within an hour (`timeToleranceMinutes`) of it; it is then the median of those, so a stray day does not pull it. Otherwise there is none: too few days, or times too scattered to mean anything. Records were first written in 26.0.6 (5.5); days with totals only teach no time, so a task logged only before then has no usual time yet.
+- **Usual weekdays** of a weekly task, from the day counts of the last 8 weeks (`weekdayWindowWeeks`), which go back further than records. Each weekday's share is the share of those weeks in which the task was logged on it. The weekdays are ranked by share; the usual ones are those above the widest drop in the ranking (a drop to nothing after the last counts), if the drop is at least 0.4 (`usualDayMinGap`) and each of them was logged on in at least half the weeks (`usualDayMinShare`) and at least 3 times. So a task done on random days has none; Monday, Wednesday, Friday and Saturday are found together, and a Sunday now and then does not join them; a task done every day has all seven.
+- **Usual part of the month** of a monthly task's first repetition of the month, its second, and so on, from the whole months among the last 6 (`monthWindowMonths`) that began on or after its first day. A repetition's day in a month is the day the month's count reached it. The days are read both from the start of the month and back from its end (so "the last day" is learned as well as "the 3rd"), each agreeing as times do, within 3 days (`monthToleranceDays`); the reading with more agreeing months wins, then the closer one. The usual part is the median, give or take the agreeing days' median distance from it.
+- **Day share**: the share of the last 28 days on which anything was logged.
 
 ### 6.10 Correcting a day
 
@@ -506,7 +521,7 @@ Only Done cards dim; the dimming is `SLCardEmphasis`. Until 26.0.4 the whole Don
 - **Changing places** (26.0.4). When the order changes (6.9), the cards move to their new places rather than jump.
   - A card completed by a hold finishes where it is: the fill lands and pops, the haptic plays, and it reads "Done" at full strength. It holds a beat, then rises a little and travels over the other cards to its place among the done ones, blurring the cards it passes over as glass would. The cards it leaves close up behind it, one after another, nearest first. Its dim begins as it nears its place and is complete as it settles.
   - Nothing moves while a finger is down on any card, so a card never moves out from under a touch: a continued hold (8.2), or a hold on another card, keeps the order until the finger lifts. Changes that arrive meanwhile (another landing, the minute timer) are gathered into one move to the newest order. A change that arrives mid-move turns the cards toward it from wherever they are.
-  - A card whose new place is off screen does not fly the whole way: it accelerates past the edge of the screen and fades out, and the page does not scroll. A card moving up (a logged Avoid task pinned to the top) travels the same way and does not dim. A reorder within a group (the minute timer) moves the same way, without the lift.
+  - A card whose new place is off screen does not fly the whole way: it accelerates past the edge of the screen and fades out, and the page does not scroll. A card moving up (a logged Avoid task pinned to the top) travels the same way and does not dim. A reorder within a group, or between the to-do groups of 6.9 (likely next, the rest of today, no limit, later), moves the same way, without the lift: a card the minute timer brings into "likely next", or one logged with more still to do, is not a completion. Only a change to or from another group (done, pinned, priority, a clear Avoid task) travels lifted (`TrackGroup.travels(from:)`).
   - When more than three cards change group at once (a new day), all move together on one plain spring.
   - With Reduce Motion on, or Motion and effects off, nothing travels: the cards that change places fade out and fade back in at their new places. In Low Power Mode there is one plain spring for every card, with no lift, stagger or blur.
   - Timings **(v1 proposal)**, all in `TrackMotion`:
@@ -967,7 +982,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 10. **Tasks and Settings screens.** Specified in text only; mock them before or after building.
 11. **Empty and first-run states.** Not designed.
 12. **iPad layout.** Not designed. Default: the phone layout, with more grid columns on wide screens.
-13. **Daily value for weekly and monthly tasks** (6.4), **heat weights** (6.8) and **Track ordering** (6.9) are proposals to tune on a device.
+13. **Daily value for weekly and monthly tasks** (6.4), **heat weights** (6.8) and **Track ordering** (6.9), with what it learns from history, are proposals to tune on a device.
 
 ## 13. Later ideas
 
@@ -1041,6 +1056,13 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 
 - The ranker reads `TaskRules.isPriority`; Track passes the rules it already builds, so nothing else changed there.
 - The sample task Medication is a priority task: at 11:17 it is first on Track, above the logged Drinks card.
+
+**Track order (after 26.0.7)**
+
+- The order of 6.9 replaced an urgency score shared by every task, in which a weekly task four times a week with a streak scored 1.07 on the first day of the week, above a daily task with no time (1.0) and one with a 9 PM time (about 0.5 in the morning). The groups 2 to 5 (likely next, the rest of today, no limit, later) took the place of "Do tasks with a target, not yet met" and the no-limit group, and the priority group is ordered as they are rather than by urgency.
+- `PriorityRanker.placement(for:now:)` gives each task its group, tier and expected time; `HabitLearner` gives it `LearnedHabits` (usual times, usual weekdays, usual parts of the month, day share). `TrackHabits` keeps them for Track: a task is learned again only when the day or the day start changes, or `HabitLearner.signature` (its rules and the day counts of every window, up to yesterday) does, so a log today costs nothing. The records of the time window are read for every task in one fetch limited by day key; a task's whole `logs` list is never loaded. A time an import gives to a day logged before records were kept changes no count, so it is learned the next day.
+- Measured in a unit test (`TrackHabitsTests`, debug build, simulator), 40 tasks with three years of entries and records: learning all of them 22 ms (18 ms of it the fetch), the first time after launch and on a new day; every other redraw and every log 0.1 ms; the ranking 0.04 ms. Reading the records through `TaskItem.logs` instead took 2.7 s the first time and 22 ms after. For scale, what Track already worked out per redraw for the same tasks (histories, averages, streaks) took 67 ms, and 1.9 s the first time.
+- The sample tasks have records for three days only, so Walk and Read have no usual time and keep their order; Weight, weighed on Saturdays with two years of records, is expected on Saturdays around 7:30. Gym's invented days are random and teach no weekday.
 
 **Categories (26.0.4)**
 

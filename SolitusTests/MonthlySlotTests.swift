@@ -140,9 +140,12 @@ struct MonthlySlotResolverTests {
         let rules = TaskRules(period: .monthly, goalMode: .exactly, target: 1, createdDay: nov(1))
         let third = RankInput(rules: rules, slots: [weekdayPlace(3, 6)], periodCount: 0)
         let fourth = RankInput(rules: rules, slots: [weekdayPlace(4, 6)], periodCount: 0)
-        #expect(isClose(ranker.urgency(for: third, now: now), PriorityRanker.preferredDayUrgency))
+        #expect(ranker.isOnItsDay(third, today: today))
+        #expect(ranker.group(for: third, now: now) == .likelyNext)
         // Not today: one remaining over eleven days left.
-        #expect(isClose(ranker.urgency(for: fourth, now: now), 1.0 / 11.0))
+        let later = ranker.placement(for: fourth, now: now)
+        #expect(later.group == .later)
+        #expect(isClose(later.pace, 1.0 / 11.0))
     }
 
     @Test func remindersComeOnTheWeekdayPlace() {

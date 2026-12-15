@@ -12,7 +12,7 @@ import Testing
     private let ids = (0..<8).map { _ in UUID() }
 
     private func slots(_ order: [Int], groups: [Int: TrackGroup] = [:]) -> [TrackSlot] {
-        order.map { TrackSlot(id: ids[$0], group: groups[$0] ?? .unmet) }
+        order.map { TrackSlot(id: ids[$0], group: groups[$0] ?? .today) }
     }
 
     private func groups(_ slots: [TrackSlot]) -> [UUID: TrackGroup] {
@@ -109,7 +109,7 @@ import Testing
     /// No card waits longer than the cap, however long the list.
     @Test func theStaggerIsCapped() {
         let many = (0..<30).map { _ in UUID() }
-        let before = many.map { TrackSlot(id: $0, group: .unmet) }
+        let before = many.map { TrackSlot(id: $0, group: .today) }
         let after = Array(before.dropFirst()) + [TrackSlot(id: many[0], group: .met)]
         let move = TrackReorder.plan(from: many, to: after, previousGroups: groups(before), geometry: phone, style: .choreographed)
         #expect(move.latestStart == TrackMotion.followDelay + TrackMotion.stagger * Double(TrackMotion.maxStaggerSteps))

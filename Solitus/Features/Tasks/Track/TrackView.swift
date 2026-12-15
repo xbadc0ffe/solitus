@@ -22,6 +22,9 @@ struct TrackView: View {
     /// Moves the cards to a new order (DESIGN.md 7.2).
     @State private var choreographer = TrackChoreographer()
     @State private var filterTaps = TrackFilterTaps()
+    /// When each task is usually done, learned when the day begins or a
+    /// task's past changes (DESIGN.md 6.9).
+    @State private var habits = TrackHabits()
 
     private struct Item: Identifiable {
         let task: TaskItem
@@ -231,6 +234,7 @@ struct TrackView: View {
         let calc = TaskCalc(weekStart: settings?.weekStart ?? 1)
         let ranker = PriorityRanker(scores: calc.scores, streakPriorityBoost: settings?.streakPriorityBoost ?? true)
         let appDay = clock.appDay
+        let habitsKey = TrackHabits.Key(today: now.today, dayStart: now.dayStart)
 
         var byID: [UUID: Item] = [:]
         var inputs: [RankInput] = []
@@ -239,13 +243,10 @@ struct TrackView: View {
             let snapshot = calc.snapshot(history, today: now.today)
             byID[task.id] = Item(task: task, rules: history.rules, snapshot: snapshot, group: .met)
             inputs.append(RankInput(
-                id: task.id,
-                rules: history.rules,
-                slots: task.slotRules,
-                pinWhenLogged: task.pinWhenLogged,
-                sortOrder: task.sortOrder,
-                periodCount: snapshot.periodCount,
-                currentStreak: snapshot.streak.current
+                task: task,
+                history: history,
+                snapshot: snapshot,
+                habits: habits.habits(for: task, history: history, key: habitsKey, appDay: appDay)
             ))
         }
         return ranker

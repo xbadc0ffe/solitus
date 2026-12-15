@@ -132,7 +132,9 @@ nonisolated struct TrackMove: Hashable, Sendable {
     var offsets: [UUID: CGSize]
     /// When each moving card starts, from the start of the move.
     var delays: [UUID: TimeInterval]
-    /// Cards that changed group and move: they travel above the others.
+    /// Cards that changed group and move: they travel above the others. A
+    /// move between two to-do groups (a card coming due) is not a change
+    /// of group here (`TrackGroup.travels(from:)`).
     var travellers: Set<UUID>
     /// Travellers that rise as they leave (none in a plain move).
     var lifted: Set<UUID>
@@ -185,7 +187,9 @@ nonisolated enum TrackReorder {
             offsets[id] = CGSize(width: to.x - from.x, height: to.y - from.y)
         }
 
-        let changed = Set(target.filter { previousGroups[$0.id] != $0.group }.map(\.id))
+        // A card that comes due, or still has something to do after a
+        // log, moves like the others, without the lift.
+        let changed = Set(target.filter { $0.group.travels(from: previousGroups[$0.id]) }.map(\.id))
         let completed = Set(target.filter { $0.group == .met && previousGroups[$0.id] != .met }.map(\.id))
         let travellers = changed.filter { offsets[$0] != nil }
         var style = requested

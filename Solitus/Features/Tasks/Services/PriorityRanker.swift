@@ -9,9 +9,15 @@ nonisolated struct RankInput: Sendable {
     var sortOrder: Int
     /// The count of the current period.
     var periodCount: Int
+    /// Today's own count: the repetition of the day that comes next.
+    var todayCount: Int
     /// The current streak, for the "streak at risk" boost.
     var currentStreak: Int
+    /// When the task is usually done (`HabitLearner`).
+    var habits: LearnedHabits
 
+    /// `todayCount` defaults to the period's count for a daily task, and to
+    /// 0 otherwise.
     init(
         id: UUID = UUID(),
         rules: TaskRules,
@@ -19,7 +25,9 @@ nonisolated struct RankInput: Sendable {
         pinWhenLogged: Bool = true,
         sortOrder: Int = 0,
         periodCount: Int = 0,
-        currentStreak: Int = 0
+        todayCount: Int? = nil,
+        currentStreak: Int = 0,
+        habits: LearnedHabits = .none
     ) {
         self.id = id
         self.rules = rules
@@ -27,25 +35,32 @@ nonisolated struct RankInput: Sendable {
         self.pinWhenLogged = pinWhenLogged
         self.sortOrder = sortOrder
         self.periodCount = periodCount
+        self.todayCount = todayCount ?? (rules.period == .daily ? periodCount : 0)
         self.currentStreak = currentStreak
+        self.habits = habits
     }
 }
 
-/// The six groups of the Track screen, top to bottom (DESIGN.md 6.9).
+/// The groups of the Track screen, top to bottom (DESIGN.md 6.9). There
+/// are no headings on screen; the groups are the order.
 nonisolated enum TrackGroup: Int, Comparable, Sendable {
     /// Priority Do tasks not yet complete: a target not yet met, or a
     /// no-limit task with nothing logged this period.
     case priority = 0
     /// Logged Avoid tasks with `pinWhenLogged` on.
     case loggedAvoid = 1
-    /// Do tasks with a target, not yet met.
-    case unmet = 2
+    /// Likely next: Do tasks due around now or overdue.
+    case likelyNext = 2
+    /// The rest of today's tasks: no time known, then by time.
+    case today = 3
     /// No-limit Do tasks.
-    case noLimit = 3
+    case noLimit = 4
+    /// Weekly and monthly tasks not expected today.
+    case later = 5
     /// Clear Avoid tasks, plus logged Avoid tasks with pinning off.
-    case quietAvoid = 4
+    case quietAvoid = 6
     /// Met tasks, dimmed.
-    case met = 5
+    case met = 7
 
     static func < (lhs: TrackGroup, rhs: TrackGroup) -> Bool {
         lhs.rawValue < rhs.rawValue
@@ -57,40 +72,101 @@ nonisolated enum TrackGroup: Int, Comparable, Sendable {
     var liftsPriority: Bool {
         switch self {
         case .loggedAvoid, .noLimit, .quietAvoid: return true
-        case .priority, .unmet, .met: return false
+        case .priority, .likelyNext, .today, .later, .met: return false
         }
     }
+
+    /// The groups of tasks with something left to do. A card moves between
+    /// them as the day goes on (it comes due) or when a log leaves it with
+    /// more to do; DESIGN.md 7.2 moves it there without the lift.
+    var isToDo: Bool {
+        switch self {
+        case .likelyNext, .today, .noLimit, .later: return true
+        case .priority, .loggedAvoid, .quietAvoid, .met: return false
+        }
+    }
+
+    /// Whether a card that was in `previous` (nil: not on Track) and is now
+    /// in this group travels above the others, lifted (DESIGN.md 7.2): a
+    /// change of group, except between two to-do groups.
+    func travels(from previous: TrackGroup?) -> Bool {
+        guard let previous else { return true }
+        return previous != self && !(previous.isToDo && isToDo)
+    }
+}
+
+/// How a Do task with something left to do stands today (DESIGN.md 6.9).
+/// Orders the to-do groups, and the priority group within itself.
+nonisolated enum TrackTier: Int, Comparable, Sendable {
+    /// Due around now or overdue: in "likely next".
+    case due = 0
+    /// Expected today, with no time known.
+    case anyTime = 1
+    /// Expected today, at a time not yet near.
+    case laterToday = 2
+    /// A no-limit task not brought forward by its usual time.
+    case noLimit = 3
+    /// A weekly or monthly task not expected today.
+    case notToday = 4
+
+    static func < (lhs: TrackTier, rhs: TrackTier) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    /// The group a task in this tier is in, unless it is a priority task.
+    var group: TrackGroup {
+        switch self {
+        case .due: return .likelyNext
+        case .anyTime, .laterToday: return .today
+        case .noLimit: return .noLimit
+        case .notToday: return .later
+        }
+    }
+}
+
+/// Where one task goes on Track, and why.
+nonisolated struct TrackPlacement: Hashable, Sendable {
+    var group: TrackGroup
+    /// For a Do task with something left to do; nil for Avoid tasks and met
+    /// tasks.
+    var tier: TrackTier?
+    /// When it is expected today, in minutes from the day start; nil when
+    /// no time is known or it is not expected today.
+    var expectedMinutes: Int?
+    /// Repetitions left per day left in the period, today included.
+    var pace: Double = 0
+    /// A current streak of `streakBoostMinimum` or more with the period not
+    /// yet met, and `streakPriorityBoost` on.
+    var streakAtRisk = false
 }
 
 nonisolated struct RankedTask: Hashable, Sendable {
     let id: UUID
     let group: TrackGroup
-    /// Only meaningful in the `priority` and `unmet` groups; zero elsewhere.
-    let urgency: Double
+    /// When the task is expected today, in minutes from the day start, if
+    /// known.
+    let expectedMinutes: Int?
 }
 
-/// Track order (DESIGN.md 6.9). Every number is a named constant below.
+/// Track order (DESIGN.md 6.9). Every number is a named constant below;
+/// what is learned from history has its own in `HabitLearner`.
+///
+/// Within the groups a card's place depends on the time only through its
+/// expected time, which does not change during the day: so a card changes
+/// place when it comes due, not minute by minute.
 nonisolated struct PriorityRanker: Sendable {
     // OPEN: 12.13 the whole ordering is a v1 proposal. Tune the numbers here.
 
-    // Daily tasks
-    static let overdueBase = 3.0
-    static let overdueExtraMax = 1.0
-    static let overdueFullAfterMinutes = 24 * 60
-    static let soonUrgency = 2.0
-    static let soonWindowMinutes = 120
-    static let noSlotUrgency = 1.0
-    // Weekly and monthly tasks
-    static let behindUrgency = 4.0
-    static let mustActTodayUrgency = 3.0
-    static let preferredDayUrgency = 2.5
-    // Streaks
-    static let streakBoost = 0.5
+    /// A task joins "likely next" this long before its expected time.
+    static let dueLeadMinutes = 60
+    /// A no-limit task brought forward by its usual time goes back to the
+    /// no-limit tasks this long after it, if still not logged.
+    static let noLimitLingerMinutes = 120
+    /// Streaks: a current streak of at least this many periods, with the
+    /// period not yet met, is at risk.
     static let streakBoostMinimum = 3
-    // Priority
     /// A priority no-limit task stays in the priority group until this many
-    /// are logged in the period, and is ranked there as if this were its
-    /// target.
+    /// are logged in the period.
     static let priorityNoLimitTarget = 1
 
     let scores: ScoreCalculator
@@ -104,146 +180,205 @@ nonisolated struct PriorityRanker: Sendable {
     /// Sorts tasks for Track at `now`: the app's day and the time on the
     /// clock.
     func rank(_ inputs: [RankInput], now: AppNow) -> [RankedTask] {
-        struct Key {
-            var task: RankedTask
-            var sortOrder: Int
-            var touched: Bool
-            var isPriority: Bool
-        }
-        let keyed = inputs.map { input -> Key in
-            let group = self.group(for: input)
-            let urgency: Double
-            switch group {
-            case .priority: urgency = self.urgency(for: PriorityRanker.rankedAsTargeted(input), now: now)
-            case .unmet: urgency = self.urgency(for: input, now: now)
-            default: urgency = 0
-            }
-            return Key(
-                task: RankedTask(id: input.id, group: group, urgency: urgency),
+        let keyed = inputs.map { input in
+            Keyed(
+                id: input.id,
+                place: placement(for: input, now: now),
                 sortOrder: input.sortOrder,
                 touched: input.periodCount > 0,
                 isPriority: input.rules.isPriority
             )
         }
-        let sorted = keyed.sorted { a, b in
-            let group = a.task.group
-            if group != b.task.group {
-                return group < b.task.group
+        return keyed
+            .sorted(by: PriorityRanker.comesFirst)
+            .map { RankedTask(id: $0.id, group: $0.place.group, expectedMinutes: $0.place.expectedMinutes) }
+    }
+
+    func group(for input: RankInput, now: AppNow) -> TrackGroup {
+        placement(for: input, now: now).group
+    }
+
+    // MARK: Order
+
+    private struct Keyed {
+        var id: UUID
+        var place: TrackPlacement
+        var sortOrder: Int
+        var touched: Bool
+        var isPriority: Bool
+    }
+
+    private static func comesFirst(_ a: Keyed, _ b: Keyed) -> Bool {
+        if a.place.group != b.place.group {
+            return a.place.group < b.place.group
+        }
+        if a.place.group.liftsPriority && a.isPriority != b.isPriority {
+            // A priority task that has no place in the priority group leads
+            // its own group.
+            return a.isPriority
+        }
+        if let first = tierOrder(a, b) {
+            return first
+        }
+        return a.sortOrder < b.sortOrder
+    }
+
+    /// The order within a tier, or nil for a tie. In every tier a streak at
+    /// risk breaks a tie; where there is no time to go by, it comes first.
+    private static func tierOrder(_ a: Keyed, _ b: Keyed) -> Bool? {
+        guard let tier = a.place.tier, let other = b.place.tier else { return nil }
+        if tier != other { return tier < other }
+        let streak: Bool? = a.place.streakAtRisk != b.place.streakAtRisk ? a.place.streakAtRisk : nil
+        switch tier {
+        case .due:
+            // Due all day (a weekly or monthly task on its day, no time
+            // known) first, those that must be done soonest leading; then
+            // by expected time, so a card that comes due joins at the end.
+            switch (a.place.expectedMinutes, b.place.expectedMinutes) {
+            case (nil, nil):
+                if a.place.pace != b.place.pace { return a.place.pace > b.place.pace }
+            case (nil, _?):
+                return true
+            case (_?, nil):
+                return false
+            case let (x?, y?):
+                if x != y { return x < y }
             }
-            if (group == .priority || group == .unmet) && a.task.urgency != b.task.urgency {
-                return a.task.urgency > b.task.urgency
-            }
-            if group.liftsPriority && a.isPriority != b.isPriority {
-                // A priority task that has no place in the priority group
-                // leads its own group.
-                return a.isPriority
-            }
-            if group == .noLimit && a.touched != b.touched {
+            return streak
+        case .laterToday:
+            if let x = a.place.expectedMinutes, let y = b.place.expectedMinutes, x != y { return x < y }
+            return streak
+        case .anyTime:
+            return streak
+        case .noLimit:
+            if a.touched != b.touched {
                 // Untouched no-limit tasks sit above ones already logged.
                 return !a.touched
             }
-            return a.sortOrder < b.sortOrder
+            return streak
+        case .notToday:
+            if let streak { return streak }
+            if a.place.pace != b.place.pace { return a.place.pace > b.place.pace }
+            return nil
         }
-        return sorted.map { $0.task }
     }
 
-    /// A no-limit task in the priority group is ranked as if it had a
-    /// target of `priorityNoLimitTarget`.
-    private static func rankedAsTargeted(_ input: RankInput) -> RankInput {
-        guard !input.rules.isScored else { return input }
-        var ranked = input
-        ranked.rules.goalMode = .atLeast
-        ranked.rules.target = priorityNoLimitTarget
-        return ranked
-    }
+    // MARK: Placement
 
-    /// Which of the six groups a task belongs to.
+    /// Where a task goes on Track at `now` (DESIGN.md 6.9).
     ///
     /// Every Avoid task, with or without a limit, is in `loggedAvoid` or
     /// `quietAvoid`, priority or not: an Avoid task has nothing to do, so
-    /// priority leads it within its group instead. The `noLimit` group
-    /// holds no-limit Do tasks. A priority Do task is in `priority` until
-    /// it is complete (met, or for no limit logged once this period).
-    func group(for input: RankInput) -> TrackGroup {
+    /// priority leads it within its group instead. A priority Do task is in
+    /// `priority` until it is complete (met, or for no limit logged once
+    /// this period), ordered there as the others are below.
+    func placement(for input: RankInput, now: AppNow) -> TrackPlacement {
         let rules = input.rules
         switch rules.kind {
         case .avoid:
-            return (input.periodCount > 0 && input.pinWhenLogged) ? .loggedAvoid : .quietAvoid
+            let pinned = input.periodCount > 0 && input.pinWhenLogged
+            return TrackPlacement(group: pinned ? .loggedAvoid : .quietAvoid)
         case .do:
-            if !rules.isScored {
-                if rules.isPriority && input.periodCount < PriorityRanker.priorityNoLimitTarget {
-                    return .priority
-                }
-                return .noLimit
-            }
+            break
+        }
+
+        var place: TrackPlacement
+        if rules.isScored {
             if scores.isMet(rules, count: input.periodCount) {
-                return .met
+                return TrackPlacement(group: .met)
             }
-            return rules.isPriority ? .priority : .unmet
+            place = scoredPlacement(input, now: now)
+            if rules.isPriority { place.group = .priority }
+        } else {
+            let untouched = input.periodCount < PriorityRanker.priorityNoLimitTarget
+            place = noLimitPlacement(input, untouched: untouched, now: now)
+            if rules.isPriority && untouched { place.group = .priority }
         }
+        place.streakAtRisk = streakPriorityBoost
+            && input.currentStreak >= PriorityRanker.streakBoostMinimum
+            && (rules.isScored || input.periodCount == 0)
+        return place
     }
 
-    /// Urgency of an unmet Do task with a target: the sum of the components
-    /// in the table in DESIGN.md 6.9.
-    func urgency(for input: RankInput, now: AppNow) -> Double {
-        var value: Double
-        switch input.rules.period {
+    /// A Do task with a target, not yet met.
+    private func scoredPlacement(_ input: RankInput, now: AppNow) -> TrackPlacement {
+        let rules = input.rules
+        let pace: Double
+        switch rules.period {
         case .daily:
-            value = dailyUrgency(for: input, now: now)
+            pace = Double(max(rules.doTarget - input.periodCount, 0))
         case .weekly, .monthly:
-            value = longPeriodUrgency(for: input, today: now.today)
+            let span = scores.periods.span(containing: now.today, period: rules.period)
+            let daysLeft = now.today.days(until: span.end) + 1   // today counts
+            let remaining = max(rules.doTarget - input.periodCount, 0)
+            pace = Double(remaining) / Double(max(daysLeft, 1))
+            // Behind (more left than days) or must act today (as many as
+            // days): the period is running out.
+            let runningOut = remaining >= daysLeft
+            guard runningOut || isOnItsDay(input, today: now.today) else {
+                return TrackPlacement(group: .later, tier: .notToday, pace: pace)
+            }
         }
-        if streakPriorityBoost && input.currentStreak >= PriorityRanker.streakBoostMinimum {
-            // Streak at risk: a streak of 3 or more and the period unmet.
-            value += PriorityRanker.streakBoost
+        guard let expected = expectedMinutes(input, dayStart: now.dayStart) else {
+            // A daily task with no known time can be done any time today; a
+            // weekly or monthly one on its day is due all day.
+            let tier: TrackTier = rules.period == .daily ? .anyTime : .due
+            return TrackPlacement(group: tier.group, tier: tier, pace: pace)
         }
-        return value
+        let tier: TrackTier = expected - PriorityRanker.dueLeadMinutes <= now.minutesIntoDay ? .due : .laterToday
+        return TrackPlacement(group: tier.group, tier: tier, expectedMinutes: expected, pace: pace)
     }
 
-    private func dailyUrgency(for input: RankInput, now: AppNow) -> Double {
-        // The next unmet slot is the one whose index equals the count so far.
+    /// A no-limit Do task. Not yet logged this period, it comes forward
+    /// around a strong usual time on a day it is expected, until
+    /// `noLimitLingerMinutes` after it.
+    private func noLimitPlacement(_ input: RankInput, untouched: Bool, now: AppNow) -> TrackPlacement {
+        let plain = TrackPlacement(group: .noLimit, tier: .noLimit)
+        guard untouched, let usual = input.habits.strongTime(forRepetition: input.todayCount) else { return plain }
+        let expectedToday = input.rules.period == .daily ? input.habits.isRegular : isOnItsDay(input, today: now.today)
+        let minutes = now.minutesIntoDay
+        guard expectedToday,
+              usual.minutes - PriorityRanker.dueLeadMinutes <= minutes,
+              minutes <= usual.minutes + PriorityRanker.noLimitLingerMinutes
+        else { return plain }
+        return TrackPlacement(group: .likelyNext, tier: .due, expectedMinutes: usual.minutes)
+    }
+
+    /// When the next repetition of the day is expected, in minutes from the
+    /// day start: its preferred time if one is set (the count-th timed
+    /// slot, as before), else the usual time learned for it. A preferred
+    /// time always wins over a learned one.
+    func expectedMinutes(_ input: RankInput, dayStart: DayStart) -> Int? {
+        let repetition = input.todayCount
         let timed = input.slots
             .filter { $0.minutes != nil }
             .sorted { $0.index < $1.index }
-        guard input.periodCount >= 0, input.periodCount < timed.count,
-              let slotMinutes = timed[input.periodCount].minutes
-        else {
-            return PriorityRanker.noSlotUrgency
+        if repetition >= 0, repetition < timed.count, let minutes = timed[repetition].minutes {
+            // A preferred time between midnight and the day start comes at
+            // the end of the day: with a 4 AM start, 1:00 AM is late tonight.
+            return dayStart.minutesIntoDay(minutes)
         }
-
-        // Both times are measured from the day start, so a preferred time
-        // between midnight and the day start comes at the end of the day:
-        // with a 4 AM start, 1:00 AM is late tonight, not early this morning.
-        let untilSlot = now.dayStart.minutesIntoDay(slotMinutes) - now.minutesIntoDay
-        if untilSlot <= 0 {
-            // Overdue: 3, plus up to 1 as the time overdue approaches 24 hours.
-            let overdue = Double(-untilSlot) / Double(PriorityRanker.overdueFullAfterMinutes)
-            return PriorityRanker.overdueBase + PriorityRanker.overdueExtraMax * min(overdue, 1)
-        }
-        if untilSlot <= PriorityRanker.soonWindowMinutes {
-            return PriorityRanker.soonUrgency
-        }
-        // Later today: between 0 and 1, rising as the time approaches.
-        let range = Double(24 * 60 - PriorityRanker.soonWindowMinutes)
-        let distance = Double(untilSlot - PriorityRanker.soonWindowMinutes)
-        return min(max(1 - distance / range, 0), 1)
+        return input.habits.time(forRepetition: repetition)?.minutes
     }
 
-    private func longPeriodUrgency(for input: RankInput, today: DayKey) -> Double {
-        let rules = input.rules
-        let span = scores.periods.span(containing: today, period: rules.period)
-        let daysLeft = today.days(until: span.end) + 1   // today counts
-        let remaining = max(rules.doTarget - input.periodCount, 0)
-
-        if remaining > daysLeft {
-            return PriorityRanker.behindUrgency
+    /// Whether today is one of a weekly or monthly task's days: a preferred
+    /// day not yet logged on today, or, with no preferred days set, a
+    /// learned usual weekday not yet logged on today, or the usual part of
+    /// the month of the month's next repetition.
+    func isOnItsDay(_ input: RankInput, today: DayKey) -> Bool {
+        let period = input.rules.period
+        let preferred = input.slots.filter { $0.weekday != nil || $0.dayOfMonth != nil }
+        if !preferred.isEmpty {
+            let matching = preferred.filter { $0.matches(today, period: period) }.count
+            return input.todayCount < matching
         }
-        if remaining == daysLeft {
-            return PriorityRanker.mustActTodayUrgency
+        switch period {
+        case .daily:
+            return true
+        case .weekly:
+            return input.todayCount == 0 && input.habits.weekdays.contains(today.weekday)
+        case .monthly:
+            return input.habits.monthPart(forRepetition: input.periodCount)?.contains(today) ?? false
         }
-        if input.slots.contains(where: { $0.matches(today, period: rules.period) }) {
-            return PriorityRanker.preferredDayUrgency
-        }
-        return Double(remaining) / Double(max(daysLeft, 1))
     }
 }
