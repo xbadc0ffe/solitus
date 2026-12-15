@@ -1,20 +1,21 @@
 import Foundation
 import SwiftData
 
-/// Version 2 of the stored schema, the current one: the Tasks models, the
-/// settings record, and the `LogEvent` and `TaskCategory` models added after
-/// 26.0.3.
+/// Version 3 of the stored schema, the current one: version 2 with a
+/// task's notes and its own reminder text (`TaskItem.notes` and
+/// `TaskItem.reminderText`).
 ///
-/// It lists the live top-level classes. Every property added in version 2
-/// has an inline default or is optional, so the step from version 1 is a
-/// lightweight migration.
+/// It lists the live top-level classes. Every property added in version 3
+/// has an inline default, so the step from version 2 is a lightweight
+/// migration.
 ///
-/// When a version 3 is needed, copy these classes into `TasksSchemaV2` as
-/// frozen nested types first (see `TasksSchemaV1`), then add `TasksSchemaV3`
-/// and a stage below. Never change a frozen version.
-nonisolated enum TasksSchemaV2: VersionedSchema {
+/// When a version 4 is needed, copy these classes into `TasksSchemaV3` as
+/// frozen nested types first (see `TasksSchemaV2`), then add `TasksSchemaV4`
+/// and a stage below, and a fixture written by the last version 3 build.
+/// Never change a frozen version.
+nonisolated enum TasksSchemaV3: VersionedSchema {
     static var versionIdentifier: Schema.Version {
-        Schema.Version(2, 0, 0)
+        Schema.Version(3, 0, 0)
     }
 
     static var models: [any PersistentModel.Type] {
@@ -24,7 +25,7 @@ nonisolated enum TasksSchemaV2: VersionedSchema {
 
 nonisolated enum TasksMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [TasksSchemaV1.self, TasksSchemaV2.self]
+        [TasksSchemaV1.self, TasksSchemaV2.self, TasksSchemaV3.self]
     }
 
     static var stages: [MigrationStage] {
@@ -33,6 +34,9 @@ nonisolated enum TasksMigrationPlan: SchemaMigrationPlan {
             // defaults and the empty `LogEvent` and `TaskCategory` tables.
             // Existing rows are kept as they are.
             .lightweight(fromVersion: TasksSchemaV1.self, toVersion: TasksSchemaV2.self),
+            // From the 26.0.7 store: adds a task's notes and reminder text,
+            // both empty. Existing rows are kept as they are.
+            .lightweight(fromVersion: TasksSchemaV2.self, toVersion: TasksSchemaV3.self),
         ]
     }
 }

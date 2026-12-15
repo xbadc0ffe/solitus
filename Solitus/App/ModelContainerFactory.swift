@@ -12,7 +12,7 @@ enum ModelContainerFactory {
     private static let log = Logger(subsystem: "com.badc0ffe.solitus", category: "store")
 
     static var schema: Schema {
-        Schema(versionedSchema: TasksSchemaV2.self)
+        Schema(versionedSchema: TasksSchemaV3.self)
     }
 
     /// Opens the app's store: the one in the App Group container, or, only

@@ -20,7 +20,7 @@ Read `docs/DESIGN.md` before changing anything. It is the specification. Once co
 - Views never apply a material, shadow, border or colour directly. Surfaces come from `SLSurface(role:)`, colours from `SLTheme`, progress from an `SLFillEffect`, tilt from an `SLMotionProvider` (DESIGN.md section 4.3).
 - Every pop-up page uses `SLSheet` (`.slSheet(item:)`), which is drawn in the view tree and passes the theme, surface style and motion tilt on. A system sheet, if one is ever needed, must be given all three explicitly; system sheets do not inherit custom environment values.
 - A long press inside a scroll view uses `SLHoldGesture`, never `.onLongPressGesture`, which can stop the scroll view from scrolling.
-- Do not add, remove or rename a stored property of a SwiftData model without a new schema version and a migration stage; TestFlight installs already hold a version 1 store.
+- Do not add, remove or rename a stored property of a SwiftData model without a new schema version and a migration stage; TestFlight installs already hold stores of earlier schema versions (`docs/BUILD_NOTES.md` section 4 says which, and what a new version needs).
 - "Today" comes from the injectable `AppClock` (`Core/Clock.swift`), never from `Date()` inside a service.
 - Do not use SwiftUI's `@Entry` macro; the model class `Entry` shadows it. Declare environment values with an `EnvironmentKey`.
 - Calculation services take plain values (`TaskRules`, `TaskHistory`, `[DayKey: Int]`), not SwiftData models. Pure value types and services are marked `nonisolated`.

@@ -106,7 +106,7 @@ Solitus/
     Tasks/
       Models/         TaskItem.swift, Entry.swift, Slot.swift, LogEvent.swift, TaskCategory.swift,
                       TasksSchema.swift (current schema and migration plan),
-                      TasksSchemaV1.swift (frozen version 1),
+                      TasksSchemaV1.swift and TasksSchemaV2.swift (frozen versions 1 and 2),
                       TaskEnums.swift, TaskRules.swift (value snapshots for the services)
       Services/       EntryStore, ScoreCalculator, RunningAverage, StreakCalculator, HeatCalculator,
                       PriorityRanker, TrendAggregator, ReminderScheduler, ReminderCoordinator, CSVExporter,
@@ -143,7 +143,8 @@ Solitus/
       List/           TaskListView, CategoriesSheet
       Settings/       SettingsView, EraseDataSheet
   Resources/          Assets.xcassets
-SolitusTests/         unit tests; Fixtures/ holds a store written by 26.0.3, for the migration test
+SolitusTests/         unit tests; Fixtures/ holds stores written by 26.0.3 (schema version 1) and
+                      26.0.7 (version 2), for the migration tests
 SolitusUITests/       UI tests
 docs/                 DESIGN.md, BUILD_NOTES.md
 design/               mockups (reference only), icon (the script that draws the app icon)
@@ -180,7 +181,7 @@ Follow Pull State's conventions: no SwiftUI `Form` or `List` (build with `Scroll
 
 SwiftData models live in the App Group container. Use a `VersionedSchema` and a `SchemaMigrationPlan` from version 1, because this app will evolve for years. Store enums as raw strings.
 
-**Schema versions.** Version 1 (26.0.1 to 26.0.3) held `TaskItem`, `Entry`, `Slot` and `AppSettings`. Version 2 adds the fields marked *v2* below and the `LogEvent` and `TaskCategory` models, all at once, so the features that use them need no further schema change. Every v2 field has an inline default or is optional, and the step from version 1 is a lightweight migration (`TasksMigrationPlan`). `TasksSchemaV1` keeps frozen copies of the version 1 classes; the current schema, `TasksSchemaV2`, lists the live classes. A v2 field with no feature behind it yet is stored and kept, but nothing reads it.
+**Schema versions.** Version 1 (26.0.1 to 26.0.3) held `TaskItem`, `Entry`, `Slot` and `AppSettings`. Version 2 (26.0.4 to 26.0.7) added the fields marked *v2* below and the `LogEvent` and `TaskCategory` models, all at once, so the features that use them needed no further schema change. Version 3 (after 26.0.7) adds the two fields marked *v3*: a task's notes and its own reminder text. Every field added since version 1 has an inline default or is optional, and each step is a lightweight migration (`TasksMigrationPlan`: version 1 to 2, then 2 to 3; a version 1 store takes both in turn). `TasksSchemaV1` and `TasksSchemaV2` keep frozen copies of the classes as they shipped (26.0.3 and 26.0.7); the current schema, `TasksSchemaV3`, lists the live classes. A field with no feature behind it yet is stored and kept, but nothing reads it.
 
 Do not name a model `Task`; it collides with Swift concurrency's `Task`. The model is `TaskItem`.
 
@@ -215,6 +216,8 @@ Do not name a model `Task`; it collides with Swift concurrency's `Task`. The mod
 | `reminderMinutes` | Int | *v2.* Time of day for weekly and monthly reminders, in minutes after midnight, set in the form under Remind me (7.4). Default 540 (9:00, the time used before it could be set; 12.8). A time before the day start comes in the night after the preferred day (10). Daily tasks use their preferred times instead. |
 | `showsCalendar`, `showsGraph`, `showsLog` | Bool | *v2.* Which sections Task details shows. Default true. |
 | `logs` | [LogEvent] | *v2.* Every log action, cascade delete |
+| `notes` | String | *v3.* The owner's notes on the task, of any length, with their line breaks. Read and edited on Task details under the tracker card (7.3) and in the form under the name (7.4). Notes of nothing but spaces and line breaks are saved as empty. Default empty: no notes. |
+| `reminderText` | String | *v3.* The body of the task's reminders, set in the form under Remind me (7.4). Trimmed when saved. Empty means the default, the reminder's time: "8:00 AM reminder!" (10). Default empty. |
 
 ### 5.2 `Entry`
 

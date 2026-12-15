@@ -56,6 +56,15 @@ final class TaskItem {
     var showsGraph: Bool = true
     var showsLog: Bool = true
 
+    // Added in schema version 3.
+
+    /// The owner's notes on the task, shown under the tracker card on Task
+    /// details. Line breaks are kept; empty means none.
+    var notes: String = ""
+    /// The body of the task's reminders. Empty means the default, the
+    /// reminder's time ("8:00 AM reminder!"; `ReminderPlanner.body`).
+    var reminderText: String = ""
+
     @Relationship(deleteRule: .cascade, inverse: \Slot.task)
     var slots: [Slot] = []
 
