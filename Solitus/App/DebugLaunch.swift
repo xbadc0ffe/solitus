@@ -18,8 +18,8 @@ import SwiftData
 ///     -heatYearView             heat calendars start in the year view
 ///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day,
 ///                               value: the value sheet for `-editTask`, else the first value task;
-///                               import: the import sheet for the same; clear: the clear sheet
-///                               for `-editTask`, else the first task)
+///                               import: the import sheet for the same; clear: the clear sheet,
+///                               or notes: the notes sheet, for `-editTask`, else the first task)
 ///     -importText "a,b\n…"     rows the import sheet opens with, already read; "\n" is a
 ///                               line break
 ///     -editTask Medication      the task `-openSheet edit` or `day` opens (default: the first)
@@ -34,10 +34,12 @@ import SwiftData
 ///                               or on the Categories sheet the first category's editor;
 ///                               `track` scrolls to the On Track group, `details` to On Task details;
 ///                               `icon` opens the icon picker;
-///                               `reminder` turns Remind me on and opens its time
+///                               `reminder` turns Remind me on and opens its time;
+///                               `message` turns it on and scrolls to the reminder's message
 ///     -reminderMinutes 60       the reminder time `-editPicker reminder` shows
 ///     -iconSearch run           the icon picker starts with this search typed
 ///     -setIcon Walk:🚶          give a task an icon (a symbol name or an emoji) after seeding
+///     -setNotes "Walk:One\nTwo" give a task notes after seeding; "\n" is a line break
 ///     -setTask "Drinks:target=2,count=1;Tobacco:goal=noLimit"
 ///                               change sample tasks after seeding: kind, goal, target,
 ///                               count (today's count), stat (the card's quick stat:
@@ -96,6 +98,7 @@ enum DebugLaunch {
     static let iconSearch: String? = value(after: "-iconSearch")
     static let reminderMinutes: Int? = value(after: "-reminderMinutes").flatMap { Int($0) }
     static let setIcon: String? = value(after: "-setIcon")
+    static let setNotes: String? = value(after: "-setNotes")?.replacingOccurrences(of: "\\n", with: "\n")
     static let setTask: String? = value(after: "-setTask")
     static let setHistory: String? = value(after: "-setHistory")
     static let extraTasks: Int? = value(after: "-extraTasks").flatMap { Int($0) }
@@ -134,6 +137,7 @@ enum DebugLaunch {
     static let iconSearch: String? = nil
     static let reminderMinutes: Int? = nil
     static let setIcon: String? = nil
+    static let setNotes: String? = nil
     static let setTask: String? = nil
     static let setHistory: String? = nil
     static let extraTasks: Int? = nil
@@ -154,6 +158,14 @@ enum DebugLaunch {
         let name = String(setIcon[..<colon])
         let icon = SLIcon(stored: String(setIcon[setIcon.index(after: colon)...]))
         tasks.first { $0.name == name }?.symbol = icon.stored
+    }
+
+    /// Gives the task named in `-setNotes Name:notes` those notes. Debug
+    /// builds only; does nothing without the argument.
+    static func applyNotes(to tasks: [TaskItem]) {
+        guard let setNotes, let colon = setNotes.firstIndex(of: ":") else { return }
+        let name = String(setNotes[..<colon])
+        tasks.first { $0.name == name }?.notes = TaskNotes.cleaned(String(setNotes[setNotes.index(after: colon)...]))
     }
 
     /// The filter `-startFilter` names, or nil without it.
@@ -253,7 +265,7 @@ enum DebugLaunch {
     /// builds only; returns the draft unchanged without the arguments.
     static func openingSlot(in draft: TaskDraft) -> TaskDraft {
         var draft = draft
-        if editPicker == "reminder" {
+        if editPicker == "reminder" || editPicker == "message" {
             draft.remindersEnabled = draft.allowedSlotCount > 0
             if let reminderMinutes {
                 draft.reminderMinutes = reminderMinutes

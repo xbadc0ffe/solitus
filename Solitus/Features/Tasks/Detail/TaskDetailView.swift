@@ -68,6 +68,12 @@ struct TaskDetailView: View {
                     settings: TrackSettings(settings)
                 )
 
+                // The task's notes, or "Add notes"; either opens the notes
+                // sheet (DESIGN.md 7.3).
+                TaskNotesRow(task: task) {
+                    router.sheet = .editNotes(task)
+                }
+
                 if snapshot.todayCount > 0 {
                     // Takes back this task's newest log of today (DESIGN.md
                     // 7.3 and 8.3).

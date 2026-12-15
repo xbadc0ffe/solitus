@@ -88,6 +88,8 @@ struct RootView: View {
                 ValueImportSheet(task: task, clock: clock)
             case .clearTask(let request):
                 ClearTaskSheet(request: request, clock: clock)
+            case .editNotes(let task):
+                NotesSheet(task: task)
             }
         }
         // Over every screen and sheet.
@@ -141,8 +143,10 @@ struct RootView: View {
             if DebugLaunch.setTask != nil || DebugLaunch.setHistory != nil || DebugLaunch.extraTasks != nil || DebugLaunch.logTasks != nil {
                 DebugLaunch.applyTaskChanges(context: context, clock: RootView.clock(for: settings))
             }
-            if DebugLaunch.setIcon != nil {
-                DebugLaunch.applyIcon(to: (try? context.fetch(FetchDescriptor<TaskItem>())) ?? [])
+            if DebugLaunch.setIcon != nil || DebugLaunch.setNotes != nil {
+                let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+                DebugLaunch.applyIcon(to: tasks)
+                DebugLaunch.applyNotes(to: tasks)
                 try? context.save()
             }
             if let filter = DebugLaunch.startFilter(categories: (try? context.fetch(FetchDescriptor<TaskCategory>())) ?? []) {
@@ -184,6 +188,12 @@ struct RootView: View {
                 let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
                 if let task = DebugLaunch.editTask.flatMap({ name in tasks.first { $0.name == name } }) ?? tasks.first {
                     router.sheet = .clearTask(ClearRequest(task: task, weekStart: settings.weekStart) { _ in })
+                }
+            case "notes":
+                let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+                let named = DebugLaunch.editTask.flatMap { name in tasks.first { $0.name == name } }
+                if let task = named ?? tasks.first {
+                    router.sheet = .editNotes(task)
                 }
             case "trend": router.sheet = .trendGraph
             case "erase": router.sheet = .eraseData

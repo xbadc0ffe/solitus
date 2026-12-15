@@ -20,6 +20,8 @@ enum SheetRoute: Identifiable {
     /// The clear sheet (DESIGN.md 8.2): a fresh hold on a card with nothing
     /// to add asks whether to take its period back.
     case clearTask(ClearRequest)
+    /// A task's notes, edited from Task details (DESIGN.md 7.3).
+    case editNotes(TaskItem)
 
     var id: String {
         switch self {
@@ -33,14 +35,16 @@ enum SheetRoute: Identifiable {
         case .enterValue(let request): return "value-" + request.id.uuidString
         case .importValues(let task): return "import-" + task.id.uuidString
         case .clearTask(let request): return "clear-" + request.id.uuidString
+        case .editNotes(let task): return "notes-" + task.id.uuidString
         }
     }
 
     /// Whether the route's sheet is compact: as tall as its content, at the
-    /// bottom, above the keyboard.
+    /// bottom, above the keyboard. The value sheet, the clear
+    /// sheet and the notes sheet.
     var isCompact: Bool {
         switch self {
-        case .enterValue, .clearTask: return true
+        case .enterValue, .clearTask, .editNotes: return true
         default: return false
         }
     }

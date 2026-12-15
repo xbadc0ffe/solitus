@@ -199,6 +199,9 @@ struct SLTextField: View {
     var symbol: String?
     /// Shows a button that empties the field while it holds text.
     var clearable = false
+    /// Makes the field multi-line: Return starts a new line, and the field
+    /// grows with its text between these numbers of lines, then scrolls.
+    var lines: ClosedRange<Int>?
 
     @Environment(\.slTheme) private var theme
 
@@ -211,12 +214,22 @@ struct SLTextField: View {
                     .foregroundStyle(palette.textFaint)
                     .accessibilityHidden(true)
             }
-            TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(palette.textFaint))
-                .modifier(SLOptionalFocus(focus: focus))
-                .font(theme.font(.body))
-                .foregroundStyle(palette.textPrimary)
-                .tint(palette.textPrimary)
-                .submitLabel(.done)
+            if let lines {
+                TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(palette.textFaint), axis: .vertical)
+                    .lineLimit(lines)
+                    .modifier(SLOptionalFocus(focus: focus))
+                    .font(theme.font(.body))
+                    .foregroundStyle(palette.textPrimary)
+                    .tint(palette.textPrimary)
+                    .padding(.vertical, 11)
+            } else {
+                TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(palette.textFaint))
+                    .modifier(SLOptionalFocus(focus: focus))
+                    .font(theme.font(.body))
+                    .foregroundStyle(palette.textPrimary)
+                    .tint(palette.textPrimary)
+                    .submitLabel(.done)
+            }
             if clearable && !text.isEmpty {
                 Button {
                     text = ""

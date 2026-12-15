@@ -109,6 +109,10 @@ struct TaskEditSheet: View {
                     proxy.scrollTo(PreferredSlotsGroup.reminderTimeID, anchor: .center)
                     return
                 }
+                if picker == "message" {
+                    proxy.scrollTo(PreferredSlotsGroup.reminderTextID, anchor: .center)
+                    return
+                }
                 proxy.scrollTo(picker == "track" ? TaskEditSheet.onTrackID : CategoryColourGroup.scrollID, anchor: .top)
             }
         }
@@ -144,6 +148,11 @@ struct TaskEditSheet: View {
                 .accessibilityIdentifier("icon-button")
                 SLTextField(placeholder: "Task name", text: $draft.name)
             }
+            // The task's notes, under its name (DESIGN.md 7.4): Return
+            // starts a new line, and the field grows with the text.
+            SLTextField(placeholder: TaskNotes.placeholder, text: $draft.notes, lines: TaskNotes.formLines)
+                .accessibilityLabel("Notes")
+                .accessibilityIdentifier("task-notes")
         }
     }
 

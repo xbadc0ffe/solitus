@@ -50,6 +50,9 @@ struct PreferredSlotsGroup: View {
             if draft.showsReminderTime {
                 reminderTime
             }
+            if draft.showsReminderText {
+                reminderText
+            }
             if permissionDenied {
                 SLButton(title: "Open Settings", symbol: "arrow.up.right") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -353,6 +356,29 @@ struct PreferredSlotsGroup: View {
             SLNote(draft.reminderTimeNote(dayStart: dayStart, dayStartText: timeText(dayStart.minutes)))
         }
     }
+
+    /// The reminder's own text (DESIGN.md 10), with the default as its
+    /// placeholder: what the first reminder would say without it.
+    private var reminderText: some View {
+        VStack(alignment: .leading, spacing: PreferredSlotsGroup.rowSpacing) {
+            HStack(spacing: 12) {
+                Text("Message")
+                    .font(theme.font(.body))
+                    .foregroundStyle(theme.palette.textPrimary)
+                    .accessibilityHidden(true)
+                SLTextField(
+                    placeholder: draft.reminderTextPlaceholder(calendar: clock.calendar),
+                    text: $draft.reminderText
+                )
+                .accessibilityLabel("Reminder message")
+                .accessibilityIdentifier("reminder-text")
+            }
+            SLNote(draft.reminderTextNote)
+        }
+        .id(PreferredSlotsGroup.reminderTextID)
+    }
+
+    static let reminderTextID = "reminder-text-row"
 
     /// Permission is asked for the first time the switch is turned on, never
     /// at launch (DESIGN.md section 10).

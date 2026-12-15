@@ -104,3 +104,78 @@ struct ReminderTextTests {
         #expect(custom.first?.body == "Pack the bag")
     }
 }
+
+/// The form's reminder text (`TaskDraft`).
+struct ReminderTextDraftTests {
+    private let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        return calendar
+    }()
+    private let us = Locale(identifier: "en_US")
+    private let space = "\u{202F}"
+    private let clock = FixedClock(year: 2026, month: 11, day: 20)
+
+    @Test func theFieldShowsOnlyWithRemindMeOn() {
+        var draft = TaskDraft()
+        #expect(!draft.showsReminderText)
+        draft.setSlot(SlotRule(index: 0, minutes: 8 * 60), at: 0)
+        draft.remindersEnabled = true
+        #expect(draft.showsReminderText)
+        draft.remindersEnabled = false
+        #expect(!draft.showsReminderText)
+    }
+
+    @Test func thePlaceholderIsTheFirstRemindersDefault() {
+        var daily = TaskDraft()
+        daily.setTarget(2)
+        // No time chosen yet: the first default time, 8:00.
+        #expect(daily.reminderTextPlaceholder(calendar: utc, locale: us) == "8:00\(space)AM reminder!")
+        daily.setSlot(SlotRule(index: 1, minutes: 13 * 60), at: 1)
+        #expect(daily.reminderTextPlaceholder(calendar: utc, locale: us) == "1:00\(space)PM reminder!")
+        daily.setSlot(SlotRule(index: 0, minutes: 7 * 60 + 15), at: 0)
+        #expect(daily.reminderTextPlaceholder(calendar: utc, locale: us) == "7:15\(space)AM reminder!")
+        #expect(daily.reminderTextNote == "Shown under the task's name. Left empty, each reminder gives its own time.")
+
+        var weekly = TaskDraft()
+        weekly.setPeriod(.weekly)
+        weekly.reminderMinutes = 18 * 60
+        #expect(weekly.reminderTextPlaceholder(calendar: utc, locale: us) == "6:00\(space)PM reminder!")
+        #expect(weekly.reminderTextNote == "Shown under the task's name. Left empty, the reminder gives its time.")
+    }
+
+    @Test func theTextIsTrimmedAndKeptShort() {
+        var draft = TaskDraft()
+        draft.reminderText = "  Cat meds!  "
+        #expect(draft.storedReminderText == "Cat meds!")
+        draft.reminderText = " \n "
+        #expect(draft.storedReminderText == "")
+        draft.reminderText = String(repeating: "a", count: TaskDraft.maxReminderTextLength + 30)
+        #expect(draft.storedReminderText.count == TaskDraft.maxReminderTextLength)
+    }
+
+    @Test func theTextIsSavedAndLoaded() throws {
+        let fixture = try StoreFixture()
+        let task = try fixture.makeTask(name: "Medication", target: 3)
+        #expect(task.reminderText == "")
+
+        var draft = TaskDraft(task: task, appDay: clock.appDay)
+        #expect(draft.reminderText == "")
+        draft.setSlot(SlotRule(index: 0, minutes: 8 * 60), at: 0)
+        draft.remindersEnabled = true
+        draft.reminderText = " Cat meds! "
+        draft.apply(to: task, context: fixture.context, now: clock.now)
+        try fixture.context.save()
+        #expect(task.reminderText == "Cat meds!")
+
+        // Opened again, the field holds it.
+        let reopened = TaskDraft(task: task, appDay: clock.appDay)
+        #expect(reopened.reminderText == "Cat meds!")
+
+        // Emptied, the task goes back to the default.
+        var cleared = reopened
+        cleared.reminderText = ""
+        cleared.apply(to: task, context: fixture.context, now: clock.now)
+        #expect(task.reminderText == "")
+    }
+}

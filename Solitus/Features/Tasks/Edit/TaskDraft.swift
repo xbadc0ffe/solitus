@@ -15,6 +15,8 @@ nonisolated enum CategoryChoice: Hashable, Sendable {
 /// tested without a view.
 nonisolated struct TaskDraft: Hashable, Sendable {
     var name = ""
+    /// The task's notes, as typed; cleaned when saved (`TaskNotes`).
+    var notes = ""
     var symbol = TaskDraft.defaultSymbol
     private(set) var kind: TaskKind = .do
     private(set) var period: TaskPeriod = .daily
@@ -26,6 +28,9 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     /// Weekly and monthly tasks: when the reminder comes on a preferred
     /// day, in minutes after midnight (DESIGN.md 10).
     var reminderMinutes = ReminderPlanner.defaultReminderMinutes
+    /// The reminder's own text, as typed; empty for the default, the
+    /// reminder's time (DESIGN.md 10). Trimmed when saved.
+    var reminderText = ""
     var pinWhenLogged = true
     /// Comes first on Track until complete (DESIGN.md 6.9).
     var isPriority = false
@@ -59,6 +64,9 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     static let defaultValueDecimals = 1
     /// The longest unit the form keeps, so it fits beside a number on a card.
     static let maxUnitLength = 12
+    /// The longest reminder text the form keeps: a line or two on the lock
+    /// screen.
+    static let maxReminderTextLength = 120
 
     init() {}
 
@@ -148,6 +156,10 @@ nonisolated struct TaskDraft: Hashable, Sendable {
 
     var canSave: Bool { !trimmedName.isEmpty }
 
+    /// The notes to store (`TaskNotes.cleaned`): empty when only spaces
+    /// and line breaks were typed.
+    var storedNotes: String { TaskNotes.cleaned(notes) }
+
     /// The chosen slots, ready to store.
     var slotRules: [SlotRule] {
         slots.compactMap { $0 }
@@ -171,6 +183,39 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         return period == .daily
             ? "No reminder comes until you choose a time above."
             : "No reminder comes until you choose a day above."
+    }
+
+    /// The reminder's own text is offered only while Remind me is on.
+    var showsReminderText: Bool { remindersEnabled }
+
+    /// The reminder text to store: trimmed, at most
+    /// `maxReminderTextLength` characters, empty for the default.
+    var storedReminderText: String {
+        let trimmed = reminderText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(trimmed.prefix(TaskDraft.maxReminderTextLength))
+    }
+
+    /// The default text, shown as the field's placeholder: that of the
+    /// first reminder, "8:00 AM reminder!". A daily task's reminders come
+    /// at its preferred times, so the first one set; a weekly or monthly
+    /// task's at its reminder time. Written in `locale`.
+    func reminderTextPlaceholder(calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
+        let minutes: Int
+        if period == .daily {
+            let times = slotRules.compactMap(\.minutes)
+            minutes = times.first ?? TaskDraft.defaultSlot(index: 0, period: .daily).minutes ?? 8 * 60
+        } else {
+            minutes = reminderMinutes
+        }
+        return ReminderPlanner.body(minutes: minutes, customText: "", calendar: calendar, locale: locale)
+    }
+
+    /// The line under the reminder text.
+    var reminderTextNote: String {
+        if period == .daily && slotRules.count > 1 {
+            return "Shown under the task's name. Left empty, each reminder gives its own time."
+        }
+        return "Shown under the task's name. Left empty, the reminder gives its time."
     }
 
     /// Whether the reminder time is before the day start, so it comes in
@@ -378,14 +423,18 @@ nonisolated struct TaskDraft: Hashable, Sendable {
         slots stored: [SlotRule],
         remindersEnabled: Bool,
         reminderMinutes: Int = ReminderPlanner.defaultReminderMinutes,
+        reminderText: String = "",
         pinWhenLogged: Bool,
         colorHex: String? = nil,
         categoryID: UUID? = nil,
         sections: DetailSections = DetailSections(),
         unit: String? = nil,
-        valueDecimals: Int = TaskDraft.defaultValueDecimals
+        valueDecimals: Int = TaskDraft.defaultValueDecimals,
+        notes: String = ""
     ) {
         self.name = name
+        self.notes = notes
+        self.reminderText = reminderText
         self.sections = sections
         self.unit = unit ?? ""
         self.valueDecimals = min(max(valueDecimals, TaskDraft.valueDecimalsRange.lowerBound), TaskDraft.valueDecimalsRange.upperBound)

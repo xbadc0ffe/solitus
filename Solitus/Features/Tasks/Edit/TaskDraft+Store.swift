@@ -11,12 +11,14 @@ extension TaskDraft {
             slots: task.slotRules,
             remindersEnabled: task.remindersEnabled,
             reminderMinutes: task.reminderMinutes,
+            reminderText: task.reminderText,
             pinWhenLogged: task.pinWhenLogged,
             colorHex: task.colorHex,
             categoryID: task.category?.id,
             sections: task.detailSections,
             unit: task.unit,
-            valueDecimals: task.valueDecimals
+            valueDecimals: task.valueDecimals,
+            notes: task.notes
         )
     }
 
@@ -24,6 +26,7 @@ extension TaskDraft {
     /// typed into the form is created now, at `now`.
     func apply(to task: TaskItem, context: ModelContext, now: Date) {
         task.name = trimmedName
+        task.notes = storedNotes
         task.symbol = symbol
         task.kind = kind
         task.period = period
@@ -31,6 +34,7 @@ extension TaskDraft {
         task.target = target
         task.remindersEnabled = remindersEnabled
         task.reminderMinutes = reminderMinutes
+        task.reminderText = storedReminderText
         task.pinWhenLogged = pinWhenLogged
         task.isPriority = isPriority
         task.streakGap = streakGap
