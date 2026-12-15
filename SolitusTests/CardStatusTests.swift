@@ -270,21 +270,47 @@ import Testing
         #expect(CardStatusFormatter.periodLine(.monthly, category: "") == "Monthly")
     }
 
-    /// A finished card recedes: a met Do card, and a logged yes/no Avoid
-    /// card. Other Avoid cards and no-limit cards never dim (DESIGN.md
-    /// 7.2).
+    /// An Avoid card says so in its period line, so the kind does not rest
+    /// on the outline's colour; VoiceOver hears the dots as pauses.
+    @Test func avoidCardsSayAvoidInThePeriodLine() {
+        #expect(CardStatusFormatter.periodLine(.daily, kind: .avoid, category: nil) == "Avoid · Daily")
+        #expect(CardStatusFormatter.periodLine(.weekly, kind: .avoid, category: "Health") == "Avoid · Weekly · Health")
+        #expect(CardStatusFormatter.periodLine(.daily, kind: .do, category: nil) == "Daily")
+        let status = CardStatus(value: "None", caption: "today")
+        #expect(CardStatusFormatter.accessibilityLabel(name: "Tobacco", isPriority: false, periodLine: "Avoid · Daily", status: status) == "Tobacco, Avoid, Daily, None today")
+        #expect(CardStatusFormatter.accessibilityLabel(name: "Read", isPriority: true, periodLine: "Daily · Health", status: status) == "Read, priority, Daily, Health, None today")
+    }
+
+    /// A Do card with a target waits until it is done, partly done
+    /// included, then turns grey with a check mark; a logged yes/no Avoid
+    /// card recedes as a slip. Other Avoid cards and no-limit cards, logged
+    /// or not, stay at rest (DESIGN.md 7.2).
     @Test func emphasisFollowsTheCardState() {
-        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 1)) == .normal)
-        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 3, met: true)) == .receded)
-        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .atLeast, 8), snapshot: snapshot(count: 9, met: true)) == .receded)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 0)) == .waiting)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 1)) == .waiting)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 3, met: true)) == .done)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .atLeast, 8), snapshot: snapshot(count: 9, met: true)) == .done)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .noLimit), snapshot: snapshot(count: 0)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.do, .noLimit), snapshot: snapshot(count: 4)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 2), snapshot: snapshot(count: 1, met: true)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 2), snapshot: snapshot(count: 3)) == .normal)
-        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 1)) == .receded)
-        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 2)) == .receded)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 1)) == .slip)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 2)) == .slip)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 0)) == .normal)
         #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 6)) == .normal)
+    }
+
+    /// Until a completed card has settled in its place it keeps the look
+    /// it had, so the landing plays in full colour; then it turns grey.
+    @Test func aCompletedCardKeepsItsLookUntilItSettles() {
+        let done = snapshot(count: 3, met: true)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.do, .exactly, 3), snapshot: done, settled: false) == .waiting)
+        #expect(CardStatusFormatter.emphasis(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 1), settled: false) == .normal)
+        #expect(SLCardEmphasis.done.showsCheckMark)
+        #expect(SLCardEmphasis.allCases.filter(\.showsCheckMark) == [.done])
+        #expect(SLCardEmphasis.done.isNeutral && SLCardEmphasis.slip.isNeutral)
+        #expect(!SLCardEmphasis.waiting.isNeutral && !SLCardEmphasis.normal.isNeutral)
     }
 
     /// An Avoid card within its limit is outlined in its colour; over the
@@ -345,7 +371,11 @@ import Testing
     /// readable (DESIGN.md 9.5).
     @Test func textDimsLessThanTheBackground() {
         #expect(SLCardEmphasis.normal.backgroundOpacity == 1 && SLCardEmphasis.normal.textOpacity == 1)
-        #expect(SLCardEmphasis.receded.backgroundOpacity == 0.55)
-        #expect(SLCardEmphasis.receded.textOpacity > SLCardEmphasis.receded.backgroundOpacity)
+        #expect(SLCardEmphasis.waiting.backgroundOpacity == 1 && SLCardEmphasis.waiting.textOpacity == 1)
+        #expect(SLCardEmphasis.done.backgroundOpacity == 0.35)
+        #expect(SLCardEmphasis.slip.backgroundOpacity == 0.55)
+        for emphasis in [SLCardEmphasis.done, .slip] {
+            #expect(emphasis.textOpacity > emphasis.backgroundOpacity)
+        }
     }
 }

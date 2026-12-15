@@ -12,6 +12,9 @@ struct SLPalette: Equatable {
     let tint: Color
     /// Whether the palette follows Increase Contrast.
     let increasedContrast: Bool
+    /// The task card emphasis the surfaces and fills are drawn for
+    /// (`forCard`); `.normal` everywhere but a task card's background.
+    let card: SLCardEmphasis
 
     // Ground and text
     let ground: Color
@@ -85,8 +88,13 @@ extension SLPalette {
     ///
     /// `increasedContrast` follows the system's Increase Contrast setting
     /// (DESIGN.md 9.5): stronger borders, and secondary text becomes primary.
-    static func dark(tint: Color, increasedContrast: Bool = false) -> SLPalette {
+    /// `card` gives the surface, fill and border levels of a task card's
+    /// emphasis, and for a done card or a slip the neutral grey in place of
+    /// the tint (`SLCardLevels`).
+    static func dark(tint: Color, increasedContrast: Bool = false, card: SLCardEmphasis = .normal) -> SLPalette {
         typealias Level = SLPaletteLevels
+        let levels = SLCardLevels.levels(for: card)
+        let tint = card.isNeutral ? Color(SLCardLevels.neutralTint) : tint
         let white = Color.white
         let black = Color.black
         let alert = Color(Level.alert)
@@ -96,23 +104,24 @@ extension SLPalette {
         return SLPalette(
             tint: tint,
             increasedContrast: increasedContrast,
+            card: card,
             ground: Color(Level.ground),
             textPrimary: white,
             textSecondary: increasedContrast ? white : white.opacity(Level.textSecondary),
             cardTextSecondary: increasedContrast ? white : white.opacity(Level.cardTextSecondary),
             textFaint: white.opacity(increasedContrast ? Level.textFaintIncreased : Level.textFaint),
             iconGhost: tint.opacity(Level.iconGhost),
-            surfaceTop: tint.opacity(Level.surfaceTop),
-            surfaceBottom: tint.opacity(Level.surfaceBottom),
-            surfaceBorder: white.opacity(increasedContrast ? 0.30 : 0.12),
+            surfaceTop: tint.opacity(levels.surfaceTop),
+            surfaceBottom: tint.opacity(levels.surfaceBottom),
+            surfaceBorder: white.opacity(increasedContrast ? levels.borderIncreased : levels.border),
             surfaceBorderTint: tint.opacity(increasedContrast ? Level.tintBorderIncreased : Level.tintBorder),
             surfaceHighlight: white.opacity(0.18),
             shadow: black.opacity(0.75),
             well: black.opacity(0.30),
             raisedTop: tint.opacity(Level.raisedTop),
             raisedBottom: tint.opacity(Level.raisedBottom),
-            fillTop: tint.opacity(Level.fillTop),
-            fillBottom: tint.opacity(Level.fillBottom),
+            fillTop: tint.opacity(levels.fillTop),
+            fillBottom: tint.opacity(levels.fillBottom),
             fillEdge: white.opacity(0.16),
             alertFillTop: alert.opacity(Level.alertFillTop),
             alertFillBottom: alert.opacity(Level.alertFillBottom),
@@ -147,7 +156,14 @@ extension SLPalette {
     /// tint change (surfaces, fills, raised controls, the tint border, the
     /// faint icon); text, the alert red and the heat ramp stay.
     func retinted(_ newTint: Color) -> SLPalette {
-        SLPalette.dark(tint: newTint, increasedContrast: increasedContrast)
+        SLPalette.dark(tint: newTint, increasedContrast: increasedContrast, card: card)
+    }
+
+    /// The same palette drawn for a task card's emphasis (DESIGN.md 7.2): a
+    /// waiting card's brighter surface and edge, a done card's or a slip's
+    /// neutral grey. Text, the alert red and the heat ramp stay.
+    func forCard(_ emphasis: SLCardEmphasis) -> SLPalette {
+        SLPalette.dark(tint: tint, increasedContrast: increasedContrast, card: emphasis)
     }
 
     /// The heat colour for a step from 0 to 5. Out-of-range steps clamp.

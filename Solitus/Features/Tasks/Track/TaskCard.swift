@@ -79,11 +79,19 @@ struct TaskCard: View {
         !reduceMotion && settings.effectsEnabled
     }
 
-    /// A met card recedes; nothing else dims. The background and the text
-    /// dim by different amounts (`SLCardEmphasis`). On Track the dim waits
-    /// until a completed card has settled in its new place.
+    /// Waiting, at rest, done or a slip (`SLCardEmphasis`, DESIGN.md 7.2).
+    /// On Track a completed card keeps its look until it has settled in its
+    /// new place, then turns grey.
     private var emphasis: SLCardEmphasis {
-        holdsDim ? .normal : CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot)
+        CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot, settled: !holdsDim)
+    }
+
+    /// The change of emphasis fades over the dim's duration. On Task
+    /// details, where the card does not move, a card turning grey first
+    /// lets the landing play for the beat a Track card holds it.
+    private var emphasisAnimation: Animation {
+        let beat = style == .tracker && emphasis.isNeutral ? TrackMotion.completionBeat : 0
+        return .easeInOut(duration: TrackMotion.dimDuration).delay(beat)
     }
 
     /// An Avoid card within its limit is outlined in its colour.
@@ -94,7 +102,7 @@ struct TaskCard: View {
     /// The category shows only on the larger tracker card, where there is
     /// room for it; Track's cards stay as drawn.
     private var periodLine: String {
-        CardStatusFormatter.periodLine(rules.period, category: style == .tracker ? task.category?.name : nil)
+        CardStatusFormatter.periodLine(rules.period, kind: rules.kind, category: style == .tracker ? task.category?.name : nil)
     }
 
     var body: some View {
@@ -109,6 +117,10 @@ struct TaskCard: View {
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(theme.typography.cardTitleMinimumScale)
+                if rules.kind == .avoid {
+                    // The kind, told by a shape as well as the outline.
+                    SLAvoidMark()
+                }
                 if rules.isPriority {
                     // A quiet marker, told by its shape rather than a colour.
                     SLPriorityMark()
@@ -120,11 +132,15 @@ struct TaskCard: View {
                 .lineLimit(1)
             Spacer(minLength: 8)
             // A caption with a shorter form uses it where the whole one
-            // does not fit (a 375-point phone).
+            // does not fit (a 375-point phone). A done card's check mark
+            // stays; its caption goes if there is no room for both.
             ViewThatFits(in: .horizontal) {
                 statusLine(caption: status.caption)
                 if let short = status.shortCaption {
                     statusLine(caption: short)
+                }
+                if emphasis.showsCheckMark {
+                    statusLine(caption: nil)
                 }
             }
         }
@@ -136,23 +152,13 @@ struct TaskCard: View {
             alignment: .topLeading
         )
         .background {
-            ZStack(alignment: .bottomTrailing) {
-                SLSurface(role: .card, border: border, lift: isLifted ? 1 : 0)
-                    .animation(.easeInOut(duration: TrackMotion.liftRise), value: isLifted)
-                fill
-                    // With motion off nothing travels: each new count's
-                    // fill cross-fades in, a step at a time (DESIGN.md 8.2).
-                    .id(animatesHold ? 0 : count)
+            ZStack {
+                // Turning grey cross-fades the card in its colour into the
+                // card in grey, rather than relying on gradients to blend.
+                background
+                    .id(emphasis.isNeutral)
                     .transition(.opacity)
-                SLIconView(stored: task.symbol, size: 52, tone: .ghost)
-                    .padding(.trailing, 10)
-                    .padding(.bottom, 8)
             }
-            .opacity(emphasis.backgroundOpacity)
-            // The task's colour, else its category's (DESIGN.md 7.2). The
-            // alert red of a logged Avoid task is not made from the tint and
-            // stays red.
-            .slTint(task.tintHex)
         }
         .contentShape(shape)
         // A hold with nothing to add presses the card in, honestly: no
@@ -185,7 +191,7 @@ struct TaskCard: View {
         // screen (another finger on a tab, say).
         .onDisappear(perform: abandonHold)
         .animation(.easeInOut(duration: 0.2), value: status)
-        .animation(.easeInOut(duration: TrackMotion.dimDuration), value: emphasis)
+        .animation(emphasisAnimation, value: emphasis)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CardStatusFormatter.accessibilityLabel(
             name: task.name,
@@ -222,18 +228,47 @@ struct TaskCard: View {
         .accessibilityAction(named: "Open details") { onOpen() }
     }
 
-    /// The status, large, with its caption beside it.
-    private func statusLine(caption: String) -> some View {
+    /// The surface, the fill and the faint icon, in the card's colour or,
+    /// done, in grey (`SLCardEmphasis`).
+    private var background: some View {
+        ZStack(alignment: .bottomTrailing) {
+            SLSurface(role: .card, border: border, lift: isLifted ? 1 : 0)
+                .animation(.easeInOut(duration: TrackMotion.liftRise), value: isLifted)
+            fill
+                // With motion off nothing travels: each new count's
+                // fill cross-fades in, a step at a time (DESIGN.md 8.2).
+                .id(animatesHold ? 0 : count)
+                .transition(.opacity)
+            SLIconView(stored: task.symbol, size: 52, tone: .ghost)
+                .padding(.trailing, 10)
+                .padding(.bottom, 8)
+        }
+        .opacity(emphasis.backgroundOpacity)
+        .slCardEmphasis(emphasis)
+        // The task's colour, else its category's (DESIGN.md 7.2). The
+        // alert red of a logged Avoid task is not made from the tint and
+        // stays red.
+        .slTint(task.tintHex)
+    }
+
+    /// The status, large, with its caption beside it; a done card's check
+    /// mark before it.
+    private func statusLine(caption: String?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if emphasis.showsCheckMark {
+                SLDoneMark()
+            }
             Text(status.value)
                 .font(theme.font(.status))
                 .foregroundStyle(theme.palette.textPrimary)
                 .contentTransition(.numericText())
-            Text(caption)
-                .font(theme.font(.secondary))
-                .foregroundStyle(theme.palette.cardTextSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            if let caption {
+                Text(caption)
+                    .font(theme.font(.secondary))
+                    .foregroundStyle(theme.palette.cardTextSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
     }
 

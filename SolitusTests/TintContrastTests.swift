@@ -13,8 +13,10 @@ import Testing
 ///   the bands are fainter and do not reach that point.
 /// - The card's layers are drawn in the order `TaskCard` draws them: the
 ///   surface, the fill (progress, or the alert red), and
-///   in the bottom band the faint icon. Each is at its level times the
-///   card's background emphasis.
+///   in the bottom band the faint icon. Each is at its level for the card's
+///   emphasis (`SLCardLevels`: a waiting card's brighter surface and
+///   lighter fill) times the emphasis's background opacity, in the card's
+///   tint or, done or a slip, the neutral grey.
 /// - The surface is taken at its strongest everywhere: its gradient runs
 ///   diagonally and is strongest at the left, where text starts.
 /// - The fills run from top to bottom, so each band of text is measured at
@@ -41,12 +43,15 @@ struct TintContrastTests {
 
     /// What a card can look like (DESIGN.md 7.2).
     enum CardState: String, CaseIterable {
-        /// Not started, no limit, and the unfilled part of a partial card.
+        /// Not started, and the unfilled part of a partial card: waiting.
         case empty
-        /// The filled part of a partial card, or a hold sweeping across.
+        /// The filled part of a partial card, or a hold sweeping across;
+        /// and a card just completed, before it settles: waiting.
         case filled
-        /// Done: full and receded.
+        /// Done and settled: full, grey and quiet.
         case met
+        /// A no-limit task: an empty surface at rest.
+        case noLimit
         /// An Avoid card with nothing logged: an empty surface, outlined.
         case avoidClear
         /// An Avoid card with part of its allowance used: a partial fill.
@@ -54,6 +59,8 @@ struct TintContrastTests {
         /// An Avoid card over its limit: the red alone (an allowance's fill
         /// is not drawn under it).
         case avoidLogged
+        /// A logged yes/no Avoid card, settled: the red, receded, on grey.
+        case slip
     }
 
     /// The emphasis the card uses in each state, from the card's own rule.
@@ -67,15 +74,18 @@ struct TintContrastTests {
             )
         }
         let doRules = TaskRules(kind: .do, target: 2, createdDay: created)
+        let noLimitRules = TaskRules(kind: .do, goalMode: .noLimit, target: 0, createdDay: created)
         let avoidRules = TaskRules(kind: .avoid, goalMode: .atMost, target: 0, createdDay: created)
         let allowanceRules = TaskRules(kind: .avoid, goalMode: .atMost, target: 2, createdDay: created)
         switch state {
         case .empty: return CardStatusFormatter.emphasis(rules: doRules, snapshot: snapshot(0, met: false))
         case .filled: return CardStatusFormatter.emphasis(rules: doRules, snapshot: snapshot(1, met: false))
         case .met: return CardStatusFormatter.emphasis(rules: doRules, snapshot: snapshot(2, met: true))
+        case .noLimit: return CardStatusFormatter.emphasis(rules: noLimitRules, snapshot: snapshot(3, met: false))
         case .avoidClear: return CardStatusFormatter.emphasis(rules: avoidRules, snapshot: snapshot(0, met: true))
         case .avoidAllowance: return CardStatusFormatter.emphasis(rules: allowanceRules, snapshot: snapshot(1, met: true))
         case .avoidLogged: return CardStatusFormatter.emphasis(rules: allowanceRules, snapshot: snapshot(3, met: false))
+        case .slip: return CardStatusFormatter.emphasis(rules: avoidRules, snapshot: snapshot(1, met: false))
         }
     }
 
@@ -101,15 +111,18 @@ struct TintContrastTests {
     /// The colour behind a band of text on a card. `iconGrey` is the grey
     /// of the faint icon's pixel there: 1 for a symbol (drawn in the tint
     /// itself) and for an emoji's white, less for darker parts of an emoji.
-    static func backdrop(tint: SLRGB, state: CardState, position: Double, overIcon: Bool, iconGrey: Double = 1) -> SLRGB {
-        let dim = emphasis(state).backgroundOpacity
-        var color = tint.drawn(over: brightestBackdrop, opacity: Level.surfaceTop * dim)
+    static func backdrop(tint cardTint: SLRGB, state: CardState, position: Double, overIcon: Bool, iconGrey: Double = 1) -> SLRGB {
+        let emphasis = emphasis(state)
+        let dim = emphasis.backgroundOpacity
+        let levels = SLCardLevels.levels(for: emphasis)
+        let tint = SLCardLevels.tint(cardTint, for: emphasis)
+        var color = tint.drawn(over: brightestBackdrop, opacity: levels.surfaceTop * dim)
         switch state {
-        case .empty, .avoidClear:
+        case .empty, .noLimit, .avoidClear:
             break
         case .filled, .met, .avoidAllowance:
-            color = tint.drawn(over: color, opacity: level(Level.fillTop, Level.fillBottom, at: position) * dim)
-        case .avoidLogged:
+            color = tint.drawn(over: color, opacity: level(levels.fillTop, levels.fillBottom, at: position) * dim)
+        case .avoidLogged, .slip:
             let alert = level(Level.alertFillTop, Level.alertFillBottom, at: position) * dim
             color = Level.alert.drawn(over: color, opacity: alert)
         }
@@ -188,12 +201,56 @@ struct TintContrastTests {
 
     /// The card's states use the emphasis DESIGN.md 7.2 gives them.
     @Test func cardStatesUseTheirEmphasis() {
-        #expect(TintContrastTests.emphasis(.empty) == .normal)
-        #expect(TintContrastTests.emphasis(.filled) == .normal)
-        #expect(TintContrastTests.emphasis(.met) == .receded)
+        #expect(TintContrastTests.emphasis(.empty) == .waiting)
+        #expect(TintContrastTests.emphasis(.filled) == .waiting)
+        #expect(TintContrastTests.emphasis(.met) == .done)
+        #expect(TintContrastTests.emphasis(.noLimit) == .normal)
         #expect(TintContrastTests.emphasis(.avoidClear) == .normal)
         #expect(TintContrastTests.emphasis(.avoidAllowance) == .normal)
         #expect(TintContrastTests.emphasis(.avoidLogged) == .normal)
+        #expect(TintContrastTests.emphasis(.slip) == .slip)
+    }
+
+    /// Done and waiting differ at a glance, and done is the quieter: on
+    /// every colour and in both bands, a done card's background is darker
+    /// than a waiting card's, filled or not, and than an Avoid card at
+    /// rest; its text is dimmer. A waiting card's surface is brighter than
+    /// one at rest, and its partly done fill no brighter than before
+    /// (DESIGN.md 7.2).
+    @Test func doneCardsAreQuieterThanWaitingOnes() {
+        for tint in TintContrastTests.tints {
+            for band in TintContrastTests.bands(cardHeight: SLMetrics.standard.cardHeight) {
+                func luminance(_ state: CardState) -> Double {
+                    TintContrastTests.backdrop(tint: tint.rgb, state: state, position: band.position, overIcon: band.overIcon).relativeLuminance
+                }
+                let done = luminance(.met)
+                #expect(done < luminance(.empty), "\(tint.name) \(band.name)")
+                #expect(done < luminance(.filled), "\(tint.name) \(band.name)")
+                #expect(done < luminance(.avoidClear), "\(tint.name) \(band.name)")
+                #expect(luminance(.empty) > luminance(.noLimit), "\(tint.name) \(band.name)")
+            }
+            // The filled part of a waiting card is no brighter than a fill
+            // at the standard levels: the brighter surface does not cost
+            // the text its contrast.
+            let standard = SLCardLevels.standard
+            let waiting = SLCardLevels.waiting
+            let before = tint.rgb.drawn(over: tint.rgb.drawn(over: TintContrastTests.brightestBackdrop, opacity: standard.surfaceTop), opacity: standard.fillTop)
+            let after = tint.rgb.drawn(over: tint.rgb.drawn(over: TintContrastTests.brightestBackdrop, opacity: waiting.surfaceTop), opacity: waiting.fillTop)
+            #expect(after.relativeLuminance <= before.relativeLuminance, "\(tint.name)")
+        }
+        #expect(SLCardEmphasis.done.textOpacity < SLCardEmphasis.waiting.textOpacity)
+        #expect(SLCardLevels.waiting.border > SLCardLevels.standard.border)
+        #expect(SLCardLevels.waiting.borderIncreased > SLCardLevels.standard.borderIncreased)
+    }
+
+    /// A done card is grey whatever its colour; a slip keeps its red.
+    @Test func doneCardsAreNeutralGrey() {
+        let grey = SLCardLevels.neutralTint
+        #expect(abs(grey.red - grey.green) < 0.03 && abs(grey.green - grey.blue) < 0.03)
+        for tint in TintContrastTests.tints {
+            #expect(SLCardLevels.tint(tint.rgb, for: .done) == grey)
+            #expect(SLCardLevels.tint(tint.rgb, for: .waiting) == tint.rgb)
+        }
     }
 
     /// The model's backdrop is the brightest point of the background: brighter

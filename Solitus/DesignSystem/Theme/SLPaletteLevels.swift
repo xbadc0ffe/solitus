@@ -103,6 +103,59 @@ nonisolated enum SLPaletteLevels {
     }
 }
 
+/// The surface and fill levels of a task card in each emphasis (DESIGN.md
+/// 7.2 and 9.1), from which `SLPalette.forCard` builds the card's palette
+/// and `TintContrastTests` checks its text.
+nonisolated struct SLCardLevels: Equatable, Sendable {
+    /// The neutral grey a done card turns, whatever its colour.
+    static let neutralTint = SLRGB(hex: 0x80858C)
+
+    /// The tint at these opacities: the surface's gradient and the fill's,
+    /// top to bottom.
+    var surfaceTop: Double
+    var surfaceBottom: Double
+    var fillTop: Double
+    var fillBottom: Double
+    /// The ordinary border (`SLSurfaceBorder.standard`): white at this
+    /// opacity, and with Increase Contrast on.
+    var border: Double
+    var borderIncreased: Double
+
+    /// Every card but a waiting one.
+    static let standard = SLCardLevels(
+        surfaceTop: SLPaletteLevels.surfaceTop,
+        surfaceBottom: SLPaletteLevels.surfaceBottom,
+        fillTop: SLPaletteLevels.fillTop,
+        fillBottom: SLPaletteLevels.fillBottom,
+        border: 0.12,
+        borderIncreased: 0.30
+    )
+
+    /// A card still to do: a brighter surface and edge. Its fill is
+    /// lighter by about as much, so a partly done card's filled part is no
+    /// brighter than before and its text keeps 4.5:1 on every colour (a
+    /// brighter surface under the same fill took the palest colours to
+    /// about 4.1:1; with this fill the lowest is about 4.6:1).
+    static let waiting = SLCardLevels(
+        surfaceTop: 0.15,
+        surfaceBottom: 0.05,
+        fillTop: 0.20,
+        fillBottom: 0.06,
+        border: 0.22,
+        borderIncreased: 0.45
+    )
+
+    static func levels(for emphasis: SLCardEmphasis) -> SLCardLevels {
+        emphasis == .waiting ? .waiting : .standard
+    }
+
+    /// The tint a card is drawn in: its own, or for a done card or a slip
+    /// the neutral grey.
+    static func tint(_ tint: SLRGB, for emphasis: SLCardEmphasis) -> SLRGB {
+        emphasis.isNeutral ? neutralTint : tint
+    }
+}
+
 /// How a fill card (`SLFillCard`: the 30-day and 90-day cards on Task
 /// details and Trends, and the rows of Most completed and Most neglected)
 /// draws its fill (DESIGN.md 7.3 and 9.5): a gradient in the heat colour

@@ -116,7 +116,7 @@ final class SolitusUITests: SolitusUITestCase {
     func testAClearAvoidCardReadsNone() {
         let tobacco = card("Tobacco")
         XCTAssertTrue(tobacco.waitForExistence(timeout: 10))
-        XCTAssertEqual(tobacco.label, "Tobacco, Daily, None today")
+        XCTAssertEqual(tobacco.label, "Tobacco, Avoid, Daily, None today")
         XCTAssertTrue(isBefore(card("Walk"), tobacco), "Tobacco is above the unfinished Walk")
         XCTAssertTrue(isBefore(tobacco, card("Water")), "Tobacco is below the done Water")
         // Drinks (no limit, 2 logged) shows its count.

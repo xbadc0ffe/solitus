@@ -56,6 +56,13 @@ struct SLTheme: Equatable {
         theme.palette = palette.retinted(Color(rgb))
         return theme
     }
+
+    /// This theme drawn for a task card's emphasis (`SLPalette.forCard`).
+    func forCard(_ emphasis: SLCardEmphasis) -> SLTheme {
+        var theme = self
+        theme.palette = palette.forCard(emphasis)
+        return theme
+    }
 }
 
 // MARK: Environment
@@ -110,6 +117,25 @@ extension View {
     /// card; no view applies the colour itself (DESIGN.md 4.3).
     func slTint(_ hex: String?) -> some View {
         modifier(SLTintModifier(hex: hex))
+    }
+}
+
+extension View {
+    /// Draws the surfaces and fills inside for a task card's emphasis
+    /// (DESIGN.md 7.2). Whether it is applied inside or outside `slTint`,
+    /// a done card is grey.
+    func slCardEmphasis(_ emphasis: SLCardEmphasis) -> some View {
+        modifier(SLCardEmphasisModifier(emphasis: emphasis))
+    }
+}
+
+private struct SLCardEmphasisModifier: ViewModifier {
+    let emphasis: SLCardEmphasis
+
+    @Environment(\.slTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content.environment(\.slTheme, theme.forCard(emphasis))
     }
 }
 

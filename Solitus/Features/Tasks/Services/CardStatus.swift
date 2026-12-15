@@ -70,19 +70,30 @@ nonisolated enum CardStatusFormatter {
     /// Daily, 2 left today, 1 of 3 done". A card showing a value task's
     /// latest value adds its progress, so the task's state is heard too:
     /// "Weight, Weekly, 184.6 lb today, Done this week".
+    ///
+    /// The period line's dots are read as pauses: "Tobacco, Avoid, Daily,
+    /// None today".
     static func accessibilityLabel(name: String, isPriority: Bool, periodLine: String, status: CardStatus, progress: CardStatus? = nil) -> String {
         let marker = isPriority ? ", priority" : ""
-        let base = "\(name)\(marker), \(periodLine), \(status.spoken)"
+        let period = periodLine.replacingOccurrences(of: periodSeparator, with: ", ")
+        let base = "\(name)\(marker), \(period), \(status.spoken)"
         guard let progress, progress != status else { return base }
         return base + ", \(progress.spoken)"
     }
 
     /// The line under a card's name: "Daily", or on the tracker card of
-    /// Task details "Daily · Health" when the task has a category.
-    static func periodLine(_ period: TaskPeriod, category: String?) -> String {
-        guard let category, !category.isEmpty else { return periodName(period) }
-        return periodName(period) + " · " + category
+    /// Task details "Daily · Health" when the task has a category. An Avoid
+    /// task's says so first, "Avoid · Daily" (since 26.0.13), so the kind
+    /// does not rest on the card's outline colour (DESIGN.md 7.2).
+    static func periodLine(_ period: TaskPeriod, kind: TaskKind = .do, category: String?) -> String {
+        var parts = [periodName(period)]
+        if kind == .avoid { parts.insert(avoidWord, at: 0) }
+        if let category, !category.isEmpty { parts.append(category) }
+        return parts.joined(separator: periodSeparator)
     }
+
+    static let avoidWord = "Avoid"
+    static let periodSeparator = " · "
 
     /// "today", "this week" or "this month".
     static func periodCaption(_ period: TaskPeriod) -> String {
@@ -344,12 +355,21 @@ nonisolated enum CardStatusFormatter {
         rules.kind == .avoid && rules.isScored && count > rules.avoidLimit
     }
 
-    /// How strongly the card stands out (DESIGN.md 7.2): a finished card
-    /// recedes, a met Do task or a logged yes/no Avoid task; everything
-    /// else, every other Avoid card included, is at full strength. No-limit
-    /// tasks are never dimmed.
-    static func emphasis(rules: TaskRules, snapshot: TaskSnapshot) -> SLCardEmphasis {
-        rules.isFinished(count: snapshot.periodCount) ? .receded : .normal
+    /// How the card stands out (DESIGN.md 7.2). A Do task with a target is
+    /// waiting until it is done, partly done included; once done and
+    /// `settled` in its place it turns grey with a check mark. A logged
+    /// yes/no Avoid task, once settled, recedes as a slip. Every other card,
+    /// every other Avoid card and every no-limit card (logged or not), is
+    /// at rest.
+    ///
+    /// On Track a card that has just been completed is not settled until it
+    /// has moved to its place: until then it keeps the look it had, so the
+    /// landing plays in full colour.
+    static func emphasis(rules: TaskRules, snapshot: TaskSnapshot, settled: Bool = true) -> SLCardEmphasis {
+        if settled && rules.isFinished(count: snapshot.periodCount) {
+            return rules.kind == .avoid ? .slip : .done
+        }
+        return rules.kind == .do && rules.isScored ? .waiting : .normal
     }
 
     /// The card's border (DESIGN.md 7.2): an Avoid card that is not over
