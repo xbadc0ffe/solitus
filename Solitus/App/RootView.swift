@@ -94,7 +94,7 @@ struct RootView: View {
         }
         // Over every screen and sheet.
         .overlay(alignment: .top) {
-            UndoBannerView(undo: logUndo, onRedo: redo)
+            UndoBannerView(undo: logUndo, onRedo: redo, onUndo: confirmUndo)
         }
         .slDesign(
             theme: theme,
@@ -223,10 +223,17 @@ struct RootView: View {
     }
 
     /// The phone was shaken. Ignored when Shake to Undo is off in the
-    /// system's settings (Accessibility › Touch) or in the app's.
+    /// system's settings (Accessibility › Touch) or in the app's, and while
+    /// the clear sheet is asking about a task's logs itself.
     private func handleShake() {
         guard ShakeUndoPolicy.responds(systemAllows: UIAccessibility.isShakeToUndoEnabled, appSetting: shakeToUndo) else { return }
-        logUndo.shake(
+        if case .clearTask = router.sheet { return }
+        logUndo.shake(context: context, clock: clock, voiceOver: UIAccessibility.isVoiceOverRunning)
+    }
+
+    private func confirmUndo(_ prompt: UndoPrompt) {
+        logUndo.confirm(
+            prompt,
             context: context,
             clock: clock,
             weekStart: settings?.weekStart ?? 1,

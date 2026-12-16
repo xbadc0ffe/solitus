@@ -20,6 +20,14 @@ import Testing
         #expect(ShakeUndoPolicy.isNewShake(sinceLast: 5))
     }
 
+    @Test func aShakeAsksWhichLogToTakeBack() {
+        let one = UndoPrompt(id: UUID(), taskName: "Brush teeth", amount: 1, time: "8:02 AM")
+        #expect(one.title == "Undo Brush teeth?")
+        #expect(one.message == "Takes back the one you logged at 8:02 AM.")
+        let raise = UndoPrompt(id: UUID(), taskName: "Water", amount: 3, time: "1:15 PM")
+        #expect(raise.message == "Takes back the 3 you logged at 1:15 PM.")
+    }
+
     @Test func theBannerSaysWhatWasUndoneAndWhereTheCardIsNow() {
         let message = UndoMessage.undid("Walk", now: CardStatus(value: "To do", caption: "today"))
         #expect(message.title == "Undid Walk")

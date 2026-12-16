@@ -123,6 +123,44 @@ struct LogRecordTests {
         try expectConsistent(fixture)
     }
 
+    /// A shake only asks: nothing changes until the answer is Undo, which
+    /// takes back the log the question named and no other. The same answer
+    /// given twice, or after the day has rolled over, changes nothing.
+    @Test func aShakeChangesNothingUntilUndoIsChosen() throws {
+        let fixture = try StoreFixture()
+        let task = try fixture.makeTask(name: "Brush teeth", goalMode: .exactly, target: 2)
+        try store(fixture, at(8)).logOne(for: task)
+        let undo = LogUndo()
+        let router = AppRouter()
+
+        undo.shake(context: fixture.context, clock: at(9), voiceOver: false)
+        let prompt = try #require(undo.prompt)
+        #expect(prompt.id == task.logs.first?.id)
+        #expect(prompt.title == "Undo Brush teeth?")
+        #expect(task.entries.first?.count == 1)
+        #expect(undo.banner == nil && router.changeCount == 0)
+
+        // Cancelled: still there.
+        undo.prompt = nil
+        #expect(task.logs.count == 1)
+
+        // Tomorrow the question is out of date.
+        let tomorrow = FixedClock(now: at(9).now.addingTimeInterval(86_400), calendar: at(9).calendar)
+        undo.confirm(prompt, context: fixture.context, clock: tomorrow, weekStart: 1, router: router, voiceOver: false)
+        #expect(task.entries.first?.count == 1)
+
+        // One logged since is not what was asked about.
+        try store(fixture, at(10)).logOne(for: task)
+        undo.confirm(prompt, context: fixture.context, clock: at(11), weekStart: 1, router: router, voiceOver: false)
+        #expect(task.entries.first?.count == 1)
+        #expect(task.logs.first?.timestamp == at(10).now)
+        #expect(undo.banner?.message.title == "Undid Brush teeth")
+        undo.confirm(prompt, context: fixture.context, clock: at(11), weekStart: 1, router: router, voiceOver: false)
+        #expect(task.entries.first?.count == 1)
+        try expectConsistent(fixture)
+        undo.dismiss()
+    }
+
     /// With the 4 AM day start, a log at 1:30 AM on Saturday is Friday's,
     /// stamped with Saturday's real time.
     @Test func aLogAfterMidnightKeepsTheAppDayAndTheRealTime() throws {

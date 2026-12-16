@@ -256,7 +256,18 @@ final class SolitusUITests: SolitusUITestCase {
         let settled = expectation(for: NSPredicate { _, _ in self.isBefore(self.card("Tobacco"), read) }, evaluatedWith: nil)
         wait(for: [settled], timeout: 6)
 
+        // The shake only asks; Cancel leaves everything as it was, and a
+        // second shake while it asks does nothing.
         shake()
+        let question = app.alerts["Undo Read?"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5), "the shake did not ask")
+        shake()
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(waitForLabel(undoBanner, containing: "Undid", timeout: 1.5), undoBanner.label)
+        XCTAssertTrue(read.label.contains("Done"), "undone without an answer: " + read.label)
+
+        shakeAndUndo("Read")
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Read"), "no banner for the undo: " + undoBanner.label)
         XCTAssertTrue(undoBanner.label.contains("To do again today"), undoBanner.label)
         XCTAssertTrue(waitForLabel(read, containing: "To do today"), read.label)
@@ -265,17 +276,16 @@ final class SolitusUITests: SolitusUITestCase {
         let back = expectation(for: NSPredicate { _, _ in self.isBefore(read, self.card("Tobacco")) }, evaluatedWith: nil)
         wait(for: [back], timeout: 6)
 
-        shake()
+        shakeAndUndo("Walk")
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
-        XCTAssertTrue(waitForLabel(walk, containing: "To do today"), walk.label)
-
+        // At once, while the banner is up.
         let redo = app.buttons["banner-action"]
         XCTAssertTrue(redo.waitForExistence(timeout: 3), "no Redo on the banner")
         redo.tap()
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Redid Walk"), undoBanner.label)
         XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
 
-        shake()
+        shakeAndUndo("Walk")
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
         XCTAssertTrue(waitForLabel(walk, containing: "To do today"), walk.label)
         shake()
@@ -299,7 +309,7 @@ final class SolitusUITests: SolitusUITestCase {
         openTab("Tasks")
         app.buttons["Add a task"].tap()
         XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
-        shake()
+        shakeAndUndo("Read")
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Read"), "no undo with the form open: " + undoBanner.label)
         XCTAssertTrue(app.staticTexts["New task"].exists, "the form closed")
 
@@ -322,7 +332,7 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.staticTexts["New task"].waitForNonExistence(timeout: 5))
 
         // With the field gone, shaking undoes logs again.
-        shake()
+        shakeAndUndo("Walk")
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), "no undo after the form closed: " + undoBanner.label)
         app.buttons["banner-action"].tap()
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Redid Walk"), undoBanner.label)
@@ -336,7 +346,7 @@ final class SolitusUITests: SolitusUITestCase {
         toggle.tap()
         XCTAssertEqual(toggle.value as? String, "Off")
         shake()
-        XCTAssertFalse(waitForLabel(undoBanner, containing: "Undid", timeout: 2), "a shake undid with the switch off: " + undoBanner.label)
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "a shake asked with the switch off")
 
         openTab("Track")
         XCTAssertTrue(waitForLabel(card("Walk"), containing: "Done"), card("Walk").label)
@@ -1124,7 +1134,8 @@ final class SolitusUITests: SolitusUITestCase {
     func testErasingEverythingLeavesOnlyTheSettings() {
         openTab("Settings")
         let streaks = app.buttons["Emphasise streaks"].firstMatch
-        XCTAssertTrue(streaks.waitForExistence(timeout: 5))
+        // It may start under the tab bar, which would take the tap.
+        scrollIntoView(streaks)
         streaks.tap()
         XCTAssertEqual(streaks.value as? String, "Off")
 
@@ -1203,7 +1214,8 @@ final class SolitusUITests: SolitusUITestCase {
     func testSettingsShowsItsGroupsAndTheSwitchesTurn() {
         openTab("Settings")
         let toggle = app.buttons["Emphasise streaks"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        // It may start under the tab bar, which would take the tap.
+        scrollIntoView(toggle)
         XCTAssertEqual(toggle.value as? String, "On")
         toggle.tap()
         XCTAssertEqual(toggle.value as? String, "Off")

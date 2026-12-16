@@ -239,7 +239,7 @@ nonisolated struct DayEditDraft: Hashable, Sendable {
         }
         if count > original {
             lines.append(day == today
-                ? "Logged now, as a hold would. Undo last or a shake takes it back."
+                ? "Logged now, as a hold would. Undo last or a shake can take it back."
                 : "Added as a correction. It has no time of its own, so it shows as added later.")
         } else if count < original && !records.isEmpty {
             lines.append("Lowering takes back the newest logs first.")

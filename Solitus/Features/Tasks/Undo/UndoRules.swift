@@ -31,6 +31,28 @@ nonisolated enum ShakeUndoPolicy {
     }
 }
 
+/// What a shake asks before it takes anything back (DESIGN.md 8.3), as the
+/// system's own Shake to Undo does: which task, and which of its logs.
+nonisolated struct UndoPrompt: Hashable, Sendable, Identifiable {
+    /// The record Undo takes back.
+    var id: UUID
+    /// "Undo Walk?"
+    var title: String
+    /// "Takes back the one you logged at 8:02 AM."
+    var message: String
+
+    static let confirm = "Undo"
+    static let cancel = "Cancel"
+
+    /// `time` is the log's, as the Log on Task details writes it. A raise
+    /// in the day editor is one log of several.
+    init(id: UUID, taskName: String, amount: Int, time: String) {
+        self.id = id
+        self.title = "Undo \(taskName)?"
+        self.message = "Takes back the \(amount > 1 ? String(amount) : "one") you logged at \(time)."
+    }
+}
+
 /// What the undo banner says (DESIGN.md 8.3): what was undone or redone,
 /// and what its card now shows. Kept apart from the views so it is tested.
 nonisolated struct UndoMessage: Hashable, Sendable {

@@ -2,8 +2,8 @@ import Foundation
 import Observation
 import SwiftData
 
-/// Shake to undo (DESIGN.md 8.3): takes back today's logs one at a time,
-/// newest first, across tasks, and puts them back with Redo.
+/// Shake to undo (DESIGN.md 8.3): asks, then takes back today's logs one at
+/// a time, newest first, across tasks, and puts them back with Redo.
 ///
 /// It keeps no history of its own: each shake asks `EntryStore` for the
 /// newest record of today, so it works the same after the app has been
@@ -20,6 +20,9 @@ final class LogUndo {
     }
 
     private(set) var banner: Banner?
+    /// What a shake is asking; nil when nothing is asked. Nothing changes
+    /// until the answer is Undo.
+    var prompt: UndoPrompt?
     /// Goes up with every undo and redo, so Track can let the change
     /// register before the card travels (DESIGN.md 7.2).
     private(set) var changeCount = 0
@@ -34,17 +37,34 @@ final class LogUndo {
     @ObservationIgnored private var dismissal: Task<Void, Never>?
     @ObservationIgnored private var bannerNumber = 0
 
-    /// The phone was shaken and both Shake to Undo switches are on: undo
-    /// the newest log of today, or say there is none.
-    func shake(context: ModelContext, clock: any AppClock, weekStart: Int, router: AppRouter, voiceOver: Bool) {
+    /// The phone was shaken and both Shake to Undo switches are on: ask
+    /// about the newest log of today, or say there is none. A shake while a
+    /// question is up changes nothing.
+    func shake(context: ModelContext, clock: any AppClock, voiceOver: Bool) {
+        guard prompt == nil else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard ShakeUndoPolicy.isNewShake(sinceLast: lastShake.map { now - $0 }) else { return }
         lastShake = now
 
+        guard let newest = try? EntryStore(context: context, clock: clock).latestUndoable(), let task = newest.task else {
+            // What was undone before can still be put back.
+            show(.nothing, canRedo: trail.canRedo, voiceOver: voiceOver)
+            return
+        }
+        prompt = UndoPrompt(
+            id: newest.id,
+            taskName: task.name,
+            amount: newest.amount,
+            time: DayWording.time(newest.timestamp, calendar: clock.calendar)
+        )
+    }
+
+    /// The answer was Undo: takes back the log the question named.
+    func confirm(_ prompt: UndoPrompt, context: ModelContext, clock: any AppClock, weekStart: Int, router: AppRouter, voiceOver: Bool) {
         let store = EntryStore(context: context, clock: clock, weekStart: weekStart)
         let found: UndoneLog?
         do {
-            found = try store.undoLatest()
+            found = try store.undoRecord(prompt.id)
         } catch {
             // The save failed and was rolled back: the log is still there,
             // and saying there was nothing to undo would be wrong.
@@ -52,7 +72,7 @@ final class LogUndo {
             return
         }
         guard let undone = found, let task = task(undone.taskID, in: context) else {
-            // What was undone before can still be put back.
+            // Gone meanwhile, or the day has rolled over.
             show(.nothing, canRedo: trail.canRedo, voiceOver: voiceOver)
             return
         }

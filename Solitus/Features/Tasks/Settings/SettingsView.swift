@@ -249,7 +249,7 @@ private struct SettingsContent: View {
         if !systemShakeToUndo {
             return "Shake to Undo is off in Settings › Accessibility › Touch, so shaking does nothing here either."
         }
-        return "Shake the phone to take back the last thing you logged today. Shake again to go further back."
+        return "Shake the phone to take back the last thing you logged today. It asks first."
     }
 
     private func save() {

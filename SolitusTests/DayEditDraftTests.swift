@@ -140,7 +140,7 @@ struct DayEditDraftTests {
         var now = draft(rules(goalMode: .noLimit), day: today)
         now.count = 1
         #expect(now.notes(calendar: calendar, locale: locale)
-            == ["Logged now, as a hold would. Undo last or a shake takes it back."])
+            == ["Logged now, as a hold would. Undo last or a shake can take it back."])
     }
 
     @Test func aDayBeforeTheFirstDaySaysWhatSavingDoes() {

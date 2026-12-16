@@ -121,7 +121,7 @@ final class TaskHistoryUITests: SolitusUITestCase {
         let walk = card("Walk")
         XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
 
-        shake()
+        shakeAndUndo("Walk")
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Walk"), undoBanner.label)
         XCTAssertTrue(waitForLabel(walk, containing: "To do today"), walk.label)
     }

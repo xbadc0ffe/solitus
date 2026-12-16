@@ -1,10 +1,13 @@
 import SwiftUI
 
-/// Shake to undo's banner (DESIGN.md 8.3): at the top of the screen, over
+/// Shake to undo's question and banner (DESIGN.md 8.3). The question is the
+/// system's alert, as for the system's own Shake to Undo. The banner is at the top of the screen, over
 /// every screen and sheet, with its haptic, and announced to VoiceOver.
 struct UndoBannerView: View {
     let undo: LogUndo
     let onRedo: () -> Void
+    /// The question was answered with Undo.
+    let onUndo: (UndoPrompt) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -27,6 +30,19 @@ struct UndoBannerView: View {
                         : .asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity)
                 )
             }
+        }
+        .alert(
+            undo.prompt?.title ?? "",
+            isPresented: Binding(
+                get: { undo.prompt != nil },
+                set: { if !$0 { undo.prompt = nil } }
+            ),
+            presenting: undo.prompt
+        ) { prompt in
+            Button(UndoPrompt.cancel, role: .cancel) {}
+            Button(UndoPrompt.confirm) { onUndo(prompt) }
+        } message: { prompt in
+            Text(prompt.message)
         }
         .animation(.snappy(duration: 0.3), value: undo.banner?.id)
         .sensoryFeedback(trigger: undo.banner) { _, new in

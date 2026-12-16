@@ -179,7 +179,7 @@ final class TrackFilterUITests: SolitusUITestCase {
         XCTAssertTrue(waitForLabel(strip, containing: "4 of 11"), strip.label)
         expectCards(["Medication", "Gym", "Read", "Weight"])
 
-        shake()
+        shakeAndUndo("Walk")
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
         XCTAssertTrue(card("Walk").waitForExistence(timeout: 5), "Walk did not come back when undone")
         XCTAssertTrue(waitForLabel(strip, containing: "5 of 11"), strip.label)

@@ -150,13 +150,29 @@ struct EntryStore {
         return true
     }
 
-    /// Shake to undo (DESIGN.md 8.3): takes back the newest record of today,
+    /// Takes back the newest record of today (DESIGN.md 8.3),
     /// on any task, and returns it so it can be put back. Nil when there is
     /// nothing to undo today. Counts with no record (from before records were
     /// kept) are left alone.
     @discardableResult
     func undoLatest() throws -> UndoneLog? {
-        guard let newest = try latestUndoable(), let task = newest.task else { return nil }
+        guard let newest = try latestUndoable() else { return nil }
+        return try undo(newest)
+    }
+
+    /// Takes back the record the undo prompt named (DESIGN.md 8.3), and
+    /// returns it so it can be put back. Nil, and nothing changes, when it
+    /// is no longer there or today is no longer its day.
+    @discardableResult
+    func undoRecord(_ id: UUID) throws -> UndoneLog? {
+        var descriptor = FetchDescriptor<LogEvent>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        guard let event = try context.fetch(descriptor).first, event.dayKey == clock.today.string else { return nil }
+        return try undo(event)
+    }
+
+    private func undo(_ newest: LogEvent) throws -> UndoneLog? {
+        guard let task = newest.task else { return nil }
         let undone = UndoneLog(
             eventID: newest.id,
             taskID: task.id,

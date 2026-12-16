@@ -33,6 +33,16 @@ class SolitusUITestCase: XCTestCase {
         notify_post("com.apple.UIKit.SimulatorShake")
     }
 
+    /// Shakes, and answers the question about the named task with Undo. It
+    /// does not wait for the alert to go: the banner, up for 4 s, is already
+    /// counting.
+    func shakeAndUndo(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        shake()
+        let question = app.alerts["Undo \(name)?"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5), "the shake did not ask about \(name)", file: file, line: line)
+        question.buttons["Undo"].tap()
+    }
+
     /// Shake to undo's banner: what it says ("Undid Walk, To do again
     /// today").
     var undoBanner: XCUIElement {
