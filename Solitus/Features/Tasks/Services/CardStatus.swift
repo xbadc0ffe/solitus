@@ -4,14 +4,15 @@ import Foundation
 /// it (DESIGN.md 7.2).
 nonisolated struct CardStatus: Hashable, Sendable {
     var value: String
+    /// Empty when the value says it all ("None", "Logged").
     var caption: String
     /// A shorter caption for a card too narrow for `caption` (a 375-point
     /// phone): "30 days, down 12" for "last 30 days, down 12". Nil when the
     /// caption always fits.
     var shortCaption: String?
-    /// What VoiceOver reads for it. The two words on the card can leave
-    /// out what a number said before them, so this says it in full: "2
-    /// left today, 1 of 3 done".
+    /// What VoiceOver reads for it: words rather than a slash, and the
+    /// period, which the card leaves to the line under its name: "2 left
+    /// today, 1 of 3 done".
     var spoken: String
 
     init(value: String, caption: String, shortCaption: String? = nil, spoken: String? = nil) {
@@ -191,7 +192,12 @@ nonisolated enum CardStatusFormatter {
     ) -> CardStatus {
         switch stat {
         case .value:
-            return latestValue(snapshot: snapshot, format: valueFormat, locale: locale)
+            var status = latestValue(snapshot: snapshot, format: valueFormat, locale: locale)
+            if rules.period == .daily && snapshot.latestValueAge == 0 {
+                // The line under the name says "Daily" already.
+                status.caption = valueFormat.unit ?? ""
+            }
+            return status
         case .progress:
             return progress(rules: rules, snapshot: snapshot)
         case .avg30:
@@ -255,97 +261,85 @@ nonisolated enum CardStatusFormatter {
         return CardStatus(value: format.number(value, locale: locale), caption: caption)
     }
 
-    /// What an Avoid card with nothing logged this period says: "None",
-    /// beside "today" (DESIGN.md 7.2).
+    /// What an Avoid card with nothing logged this period says: "None"
+    /// (DESIGN.md 7.2).
     static let noneLogged = "None"
 
-    /// What a met Do card says (DESIGN.md 7.2).
+    /// What VoiceOver, the log and the clear sheet say of a met Do task.
     static let done = "Done"
 
     /// What a yes/no Avoid card (none allowed) says once logged in its
-    /// period, beside "today": a fact, not a verdict, and no number, since
+    /// period: a fact, not a verdict, and no number, since
     /// a period is either logged or not (DESIGN.md 6.2).
     static let logged = "Logged"
 
-    /// What a Do card with a target and nothing logged this period says,
-    /// beside "today" (DESIGN.md 7.2).
+    /// What VoiceOver and the undo banner say of a Do task with a target
+    /// and nothing logged this period. The card shows "0/2" "Incomplete".
     static let toDo = "To do"
 
-    /// The progress line from the table in DESIGN.md 6.2 and 7.2. Words,
-    /// not a count over a target: the Log, the history and the day editor
-    /// keep the numbers ("1/3").
+    /// The small word beside a Do card's count (DESIGN.md 7.2).
+    static let incomplete = "Incomplete"
+    static let partial = "Partial"
+    static let complete = "Complete"
+
+    /// The progress line from the table in DESIGN.md 6.2 and 7.2: the count
+    /// over the target, large, with a small word beside it. The period is
+    /// not repeated here: the line under the card's name says it.
     ///
-    /// - Do with a target: "To do" while nothing is logged, then how many
-    ///   are left ("2 left"), then "Done"; past an "at least" target the
-    ///   count goes in the caption ("Done", "9 today").
+    /// - Do with a target: "0/2" "Incomplete", "1/2" "Partial", "2/2"
+    ///   "Complete"; past an "at least" target the count goes on ("9/8").
     /// - Avoid: "None" while nothing is logged. With none allowed, the task
     ///   is yes or no, and once logged the card says "Logged". With an
-    ///   allowance, the count, and the caption says the period and where
-    ///   the count stands against it: "today, 1 more allowed", "today, at
-    ///   the limit", "today, 1 over"; where that does not fit, "of 2
-    ///   allowed", so the card reads "1 of 2 allowed".
-    /// - No limit: the count ("None" for an Avoid task with nothing), beside
-    ///   the period alone.
+    ///   allowance, the count over it and where it stands: "1/2" "1 more
+    ///   allowed", "2/2" "at the limit", "3/2" "1 over".
+    /// - No limit: the count, "logged" ("None" for an Avoid task with
+    ///   nothing).
     ///
-    /// VoiceOver hears the numbers the words stand for ("2 left today, 1 of
-    /// 3 done"; "1 today, 1 more allowed").
+    /// VoiceOver hears words rather than a slash ("2 left today, 1 of 3
+    /// done"; "1 today, 1 more allowed").
     static func progress(rules: TaskRules, snapshot: TaskSnapshot) -> CardStatus {
         let count = snapshot.periodCount
         let when = periodCaption(rules.period)
+        let none = CardStatus(value: noneLogged, caption: "", spoken: "\(noneLogged) \(when)")
         guard rules.isScored else {
-            let value = rules.kind == .avoid && count == 0 ? noneLogged : String(count)
-            return CardStatus(value: value, caption: when)
+            if rules.kind == .avoid && count == 0 { return none }
+            return CardStatus(value: String(count), caption: logged.lowercased(), spoken: "\(count) \(when)")
         }
         switch rules.kind {
         case .do:
             let target = rules.doTarget
+            let value = "\(count)/\(target)"
             if snapshot.isMet {
                 // "At least" keeps counting past the target.
-                if rules.goalMode == .atLeast && count > target {
-                    return CardStatus(value: done, caption: "\(count) \(when)", spoken: "\(done), \(count) \(when)")
-                }
-                return CardStatus(value: done, caption: when)
+                let past = rules.goalMode == .atLeast && count > target
+                return CardStatus(value: value, caption: complete, spoken: past ? "\(done), \(count) \(when)" : "\(done) \(when)")
             }
             // How many of how many, for VoiceOver, wherever the words do
             // not say it: a single repetition to do says it all.
             let tally = target > 1 ? ", \(count) of \(target) done" : ""
             if count <= 0 {
-                return CardStatus(value: toDo, caption: when, spoken: "\(toDo) \(when)\(tally)")
+                return CardStatus(value: value, caption: incomplete, spoken: "\(toDo) \(when)\(tally)")
             }
-            let left = "\(target - count) left"
-            return CardStatus(value: left, caption: when, spoken: "\(left) \(when)\(tally)")
+            return CardStatus(value: value, caption: partial, spoken: "\(target - count) left \(when)\(tally)")
         case .avoid:
-            if count == 0 {
-                return CardStatus(value: noneLogged, caption: when)
-            }
+            if count == 0 { return none }
             let limit = rules.avoidLimit
             guard limit > 0 else {
                 // Yes or no. A count above 1, stored before the task was
                 // yes or no, is heard but not shown.
                 let times = count > 1 ? ", \(count) times" : ""
-                return CardStatus(value: logged, caption: when, spoken: "\(logged) \(when)\(times)")
+                return CardStatus(value: logged, caption: "", spoken: "\(logged) \(when)\(times)")
             }
             let standing: String
-            let spokenStanding: String
             if count < limit {
                 standing = "\(limit - count) more allowed"
-                spokenStanding = standing
             } else if count == limit {
                 standing = "at the limit"
-                spokenStanding = standing
             } else {
                 standing = "\(count - limit) over"
-                spokenStanding = standing + " the limit"
             }
-            // The period first, so the count is not read twice ("1 1 more
-            // allowed"): "1" "today, 1 more allowed"; narrow, "1" "of 2
-            // allowed".
-            return CardStatus(
-                value: String(count),
-                caption: "\(when), \(standing)",
-                shortCaption: "of \(limit) allowed",
-                spoken: "\(count) \(when), \(spokenStanding)"
-            )
+            let spokenStanding = count > limit ? standing + " the limit" : standing
+            return CardStatus(value: "\(count)/\(limit)", caption: standing, spoken: "\(count) \(when), \(spokenStanding)")
         }
     }
 

@@ -262,7 +262,7 @@ struct TaskCard: View {
                 .font(theme.font(.status))
                 .foregroundStyle(theme.palette.textPrimary)
                 .contentTransition(.numericText())
-            if let caption {
+            if let caption, !caption.isEmpty {
                 Text(caption)
                     .font(theme.font(.secondary))
                     .foregroundStyle(theme.palette.cardTextSecondary)

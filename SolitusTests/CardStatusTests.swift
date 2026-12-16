@@ -18,48 +18,48 @@ import Testing
         TaskRules(kind: kind, period: period, goalMode: mode, target: target, createdDay: day(2026, 1, 1))
     }
 
-    /// A Do card says what is left in words, not a count over the target:
-    /// "To do", then how many are left, then "Done" (DESIGN.md 7.2).
-    @Test func doTaskSaysToDoThenWhatIsLeftThenDone() {
+    /// A Do card shows its count over the target, with a small word beside
+    /// it: "Incomplete", "Partial", "Complete" (DESIGN.md 7.2).
+    @Test func doTaskShowsItsCountAndAWord() {
         let r = rules(.do, .exactly, 3)
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0))
-            == CardStatus(value: "To do", caption: "today", spoken: "To do today, 0 of 3 done"))
+            == CardStatus(value: "0/3", caption: "Incomplete", spoken: "To do today, 0 of 3 done"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 1))
-            == CardStatus(value: "2 left", caption: "today", spoken: "2 left today, 1 of 3 done"))
+            == CardStatus(value: "1/3", caption: "Partial", spoken: "2 left today, 1 of 3 done"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2))
-            == CardStatus(value: "1 left", caption: "today", spoken: "1 left today, 2 of 3 done"))
-        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 3, met: true)) == CardStatus(value: "Done", caption: "today"))
+            == CardStatus(value: "2/3", caption: "Partial", spoken: "1 left today, 2 of 3 done"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 3, met: true)) == CardStatus(value: "3/3", caption: "Complete", spoken: "Done today"))
     }
 
-    /// A single repetition: "To do" says it all, for VoiceOver too.
-    @Test func aSingleRepetitionIsToDoOrDone() {
+    /// A single repetition: VoiceOver hears "To do", with no tally.
+    @Test func aSingleRepetitionIsIncompleteOrComplete() {
         let weekly = rules(.do, .exactly, 1, .weekly)
         let toDo = CardStatusFormatter.progress(rules: weekly, snapshot: snapshot(count: 0))
-        #expect(toDo == CardStatus(value: "To do", caption: "this week"))
+        #expect(toDo == CardStatus(value: "0/1", caption: "Incomplete", spoken: "To do this week"))
         #expect(toDo.spoken == "To do this week")
-        #expect(CardStatusFormatter.progress(rules: weekly, snapshot: snapshot(count: 1, met: true)) == CardStatus(value: "Done", caption: "this week"))
+        #expect(CardStatusFormatter.progress(rules: weekly, snapshot: snapshot(count: 1, met: true)) == CardStatus(value: "1/1", caption: "Complete", spoken: "Done this week"))
         #expect(CardStatusFormatter.progress(rules: rules(.do, .atLeast, 4, .monthly), snapshot: snapshot(count: 1))
-            == CardStatus(value: "3 left", caption: "this month", spoken: "3 left this month, 1 of 4 done"))
+            == CardStatus(value: "1/4", caption: "Partial", spoken: "3 left this month, 1 of 4 done"))
     }
 
     @Test func atLeastKeepsCountingPastTheTarget() {
         let r = rules(.do, .atLeast, 8)
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 9, met: true))
-            == CardStatus(value: "Done", caption: "9 today", spoken: "Done, 9 today"))
-        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 8, met: true)) == CardStatus(value: "Done", caption: "today"))
+            == CardStatus(value: "9/8", caption: "Complete", spoken: "Done, 9 today"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 8, met: true)) == CardStatus(value: "8/8", caption: "Complete", spoken: "Done today"))
     }
 
-    @Test func exactlyAboveTargetDoesNotShowTheCount() {
+    @Test func exactlyAboveTargetIsComplete() {
         let r = rules(.do, .exactly, 1, .monthly)
-        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2, met: true)) == CardStatus(value: "Done", caption: "this month"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2, met: true)) == CardStatus(value: "2/1", caption: "Complete", spoken: "Done this month"))
     }
 
-    /// A task with no limit shows its count beside the period alone: "no
-    /// limit" is said only in the form (DESIGN.md 7.2).
+    /// A task with no limit shows its count alone: "no limit" is
+    /// said only in the form (DESIGN.md 7.2).
     @Test func noLimitShowsTheCount() {
         let r = rules(.do, .noLimit)
-        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 4)) == CardStatus(value: "4", caption: "today"))
-        #expect(CardStatusFormatter.progress(rules: rules(.do, .noLimit, 1, .weekly), snapshot: snapshot(count: 2)) == CardStatus(value: "2", caption: "this week"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 4)) == CardStatus(value: "4", caption: "logged", spoken: "4 today"))
+        #expect(CardStatusFormatter.progress(rules: rules(.do, .noLimit, 1, .weekly), snapshot: snapshot(count: 2)) == CardStatus(value: "2", caption: "logged", spoken: "2 this week"))
     }
 
     /// An Avoid card with none allowed is yes or no (DESIGN.md 6.2): "None"
@@ -67,49 +67,42 @@ import Testing
     /// stored before it was yes or no is heard, not shown.
     @Test func aYesNoAvoidTaskSaysNoneThenLogged() {
         let r = rules(.avoid, .atMost, 0, .weekly)
-        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "this week"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "", spoken: "None this week"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 1))
-            == CardStatus(value: "Logged", caption: "this week", spoken: "Logged this week"))
+            == CardStatus(value: "Logged", caption: "", spoken: "Logged this week"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2))
-            == CardStatus(value: "Logged", caption: "this week", spoken: "Logged this week, 2 times"))
-        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "today"))
+            == CardStatus(value: "Logged", caption: "", spoken: "Logged this week, 2 times"))
+        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "", spoken: "None today"))
         #expect(CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 1)).value == CardStatusFormatter.logged)
     }
 
-    /// With an allowance the value is the plain count and the caption says
-    /// the period, then where the count stands: more allowed, at the limit,
-    /// or over. The period comes first, so the count is not read twice ("1
-    /// 1 more allowed"); where that does not fit, "1 of 2 allowed". No
-    /// slash.
+    /// With an allowance the count is over it, and the caption says where
+    /// it stands: more allowed, at the limit, or over.
     @Test func avoidWithAnAllowanceSaysWhereTheCountStands() {
         let r = rules(.avoid, .atMost, 2)
-        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "today"))
+        #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 0, met: true)) == CardStatus(value: "None", caption: "", spoken: "None today"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 1, met: true))
-            == CardStatus(value: "1", caption: "today, 1 more allowed", shortCaption: "of 2 allowed", spoken: "1 today, 1 more allowed"))
+            == CardStatus(value: "1/2", caption: "1 more allowed", spoken: "1 today, 1 more allowed"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 2, met: true))
-            == CardStatus(value: "2", caption: "today, at the limit", shortCaption: "of 2 allowed", spoken: "2 today, at the limit"))
+            == CardStatus(value: "2/2", caption: "at the limit", spoken: "2 today, at the limit"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 3))
-            == CardStatus(value: "3", caption: "today, 1 over", shortCaption: "of 2 allowed", spoken: "3 today, 1 over the limit"))
+            == CardStatus(value: "3/2", caption: "1 over", spoken: "3 today, 1 over the limit"))
         #expect(CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: 5))
-            == CardStatus(value: "5", caption: "today, 3 over", shortCaption: "of 2 allowed", spoken: "5 today, 3 over the limit"))
+            == CardStatus(value: "5/2", caption: "3 over", spoken: "5 today, 3 over the limit"))
         #expect(CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 4, .monthly), snapshot: snapshot(count: 1, met: true))
-            == CardStatus(value: "1", caption: "this month, 3 more allowed", shortCaption: "of 4 allowed", spoken: "1 this month, 3 more allowed"))
-        // The caption never starts with the count it stands beside.
-        for count in 1...5 {
-            let status = CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: count))
-            #expect(!status.caption.hasPrefix(String(count)) && !(status.shortCaption ?? "").hasPrefix(String(count)))
-        }
+            == CardStatus(value: "1/4", caption: "3 more allowed", spoken: "1 this month, 3 more allowed"))
     }
 
     /// A no-limit Avoid task says "None" too; a no-limit Do task keeps 0.
     @Test func noLimitAvoidSaysNoneUntilLogged() {
-        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 0)) == CardStatus(value: "None", caption: "today"))
-        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 3)) == CardStatus(value: "3", caption: "today"))
-        #expect(CardStatusFormatter.progress(rules: rules(.do, .noLimit), snapshot: snapshot(count: 0)) == CardStatus(value: "0", caption: "today"))
+        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 0)) == CardStatus(value: "None", caption: "", spoken: "None today"))
+        #expect(CardStatusFormatter.progress(rules: rules(.avoid, .noLimit), snapshot: snapshot(count: 3)) == CardStatus(value: "3", caption: "logged", spoken: "3 today"))
+        #expect(CardStatusFormatter.progress(rules: rules(.do, .noLimit), snapshot: snapshot(count: 0)) == CardStatus(value: "0", caption: "logged", spoken: "0 today"))
     }
 
-    /// No card's status has a slash in it, whatever the goal and count.
-    @Test func noCardStatusHasASlash() {
+    /// The card leaves the period to the line under its name, and VoiceOver
+    /// never hears a slash, whatever the goal and count.
+    @Test func noCardRepeatsThePeriod() {
         let goals: [(TaskKind, GoalMode, Int)] = [
             (.do, .exactly, 1), (.do, .exactly, 3), (.do, .atLeast, 2), (.do, .noLimit, 1),
             (.avoid, .atMost, 0), (.avoid, .atMost, 2), (.avoid, .noLimit, 0),
@@ -119,19 +112,20 @@ import Testing
             for count in 0...5 {
                 let met = ScoreCalculator(periods: PeriodCalculator()).isMet(r, count: count)
                 let status = CardStatusFormatter.progress(rules: r, snapshot: snapshot(count: count, met: met))
-                #expect(!status.value.contains("/") && !status.caption.contains("/"), "\(kind) \(mode) \(target) at \(count): \(status)")
+                #expect(!status.value.contains("today") && !status.caption.contains("today"), "\(kind) \(mode) \(target) at \(count): \(status)")
+                #expect(status.spoken.contains("today") && !status.spoken.contains("/"), "\(kind) \(mode) \(target) at \(count): \(status)")
                 #expect(!status.caption.contains("no limit"))
             }
         }
     }
 
-    /// VoiceOver reads what the card shows.
+    /// VoiceOver hears the period the card leaves out.
     @Test func voiceOverReadsNone() {
         let status = CardStatusFormatter.progress(rules: rules(.avoid, .atMost, 0), snapshot: snapshot(count: 0, met: true))
         #expect(CardStatusFormatter.accessibilityLabel(name: "Tobacco", isPriority: false, periodLine: "Daily", status: status) == "Tobacco, Daily, None today")
     }
 
-    /// VoiceOver hears how many of how many where the card says what is left.
+    /// VoiceOver hears how many of how many where the card shows a slash.
     @Test func voiceOverHearsHowManyAreDone() {
         let status = CardStatusFormatter.progress(rules: rules(.do, .exactly, 3), snapshot: snapshot(count: 1))
         #expect(CardStatusFormatter.accessibilityLabel(name: "Medication", isPriority: true, periodLine: "Daily", status: status)

@@ -74,7 +74,7 @@ nonisolated struct UndoMessage: Hashable, Sendable {
     /// none today", "Now 1 today, 1 more allowed", "Now 3 today".
     static func sentence(_ status: CardStatus) -> String {
         let spoken = status.spoken
-        if status.value == CardStatusFormatter.toDo, spoken.hasPrefix(CardStatusFormatter.toDo + " ") {
+        if spoken.hasPrefix(CardStatusFormatter.toDo + " ") {
             // Undoing took away everything logged: it is to do again.
             return CardStatusFormatter.toDo + " again" + spoken.dropFirst(CardStatusFormatter.toDo.count)
         }

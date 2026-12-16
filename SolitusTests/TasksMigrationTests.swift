@@ -308,6 +308,38 @@ struct TasksMigrationTests {
         #expect(try model(for: TasksSchemaV3.self).isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata(at: copy.url)))
     }
 
+    /// A task part way through its day when the app is updated is still part
+    /// way through it afterwards, on its card too. The fixture's last day,
+    /// December 15, has Medication at 1 of 3; its week, Gym at 1 of 4. One
+    /// more logged then survives the next opening, as after an update with
+    /// no schema change.
+    @Test func partlyDoneTasksAreStillPartlyDoneAfterAnUpdate() throws {
+        let copy = try StoreCopy(Self.version2Fixture)
+        defer { copy.remove() }
+        let clock = FixedClock(year: 2026, month: 12, day: 15, hour: 16)
+
+        func card(_ name: String, in context: ModelContext) throws -> CardStatus {
+            let task = try #require(try context.fetch(FetchDescriptor<TaskItem>()).first { $0.name == name })
+            let history = task.history(in: clock.appDay)
+            let snapshot = TaskCalc(weekStart: 1).snapshot(history, today: clock.today)
+            return CardStatusFormatter.progress(rules: history.rules, snapshot: snapshot)
+        }
+
+        do {
+            let context = ModelContext(try openCurrent(at: copy.url))
+            #expect(try card("Medication", in: context).value == "1/3")
+            #expect(try card("Medication", in: context).caption == "Partial")
+            #expect(try card("Gym", in: context).value == "1/4")
+            let medication = try #require(try context.fetch(FetchDescriptor<TaskItem>()).first { $0.name == "Medication" })
+            try EntryStore(context: context, clock: clock).logOne(for: medication)
+            #expect(try card("Medication", in: context).value == "2/3")
+        }
+
+        let reopened = ModelContext(try openCurrent(at: copy.url))
+        #expect(try card("Medication", in: reopened).value == "2/3")
+        #expect(try card("Gym", in: reopened).value == "1/4")
+    }
+
     @Test func notesAndReminderTextAreKeptAcrossReopening() throws {
         let copy = try StoreCopy(Self.version2Fixture)
         defer { copy.remove() }
