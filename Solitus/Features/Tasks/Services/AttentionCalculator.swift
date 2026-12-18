@@ -19,6 +19,9 @@ nonisolated struct TaskAttention: Hashable, Sendable {
 /// or neglected. "Today" is the app's day (6.1) from the clock, so the day
 /// start is respected; weeks begin on the week start.
 nonisolated struct AttentionCalculator: Sendable {
+    // OPEN: 12.13 expiring and neglected are v1 proposals (DESIGN.md
+    // 6.11). Tune the numbers here.
+
     /// A weekly task is expiring in the last this many days of its week,
     /// today counted.
     static let expiringWeeklyDays = 2
