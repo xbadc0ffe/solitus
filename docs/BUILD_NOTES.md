@@ -224,6 +224,10 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 
 ## 8. What comes next
 
-Next: Phase 8 (DESIGN.md section 11), the 3D glass style and device motion. Still to come from the last round of owner feedback: importing every task's history, including the owner's previous app's export, which waits for that file.
+Next: Phase 8 (DESIGN.md section 11), the functional work still open. The 3D glass style waits for a later major version.
+
+After the functional work is finished: build the App Store page (screenshots, description, keywords, privacy details and the other listing material).
+
+Still to come from the last round of owner feedback: importing every task's history, including the owner's previous app's export, which waits for that file.
 
 26.0.13 was uploaded to TestFlight on 2026-12-15 (build 202612151413), one build holding everything since 26.0.7 (26.0.8 to 26.0.12 were never made): card words and tap views, the clear sheet, yes/no Avoid tasks, heat for Avoid tasks, card looks, the predicted Track order, a task's notes, and reminders that say their time (or the task's own text) and clear themselves once done. It brings schema version 3, so it migrates every device's store again, from version 2 (or from 1 through 2). 26.0.14 followed on the same day with the card status changed back to counts, and 26.0.15 with a shake asking before it undoes (section 1).
