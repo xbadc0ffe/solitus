@@ -222,12 +222,27 @@ import Testing
     }
 
     @Test func theEmptyTrackSaysWhyItIsEmpty() {
-        #expect(TrackFilterWording.emptyTitle(TrackFilter(period: .monthly)) == "No monthly tasks")
-        #expect(TrackFilterWording.emptyTitle(TrackFilter(categoryID: UUID())) == "No tasks in this category")
-        #expect(TrackFilterWording.emptyTitle(TrackFilter(state: .incomplete)) == "Nothing left to do")
-        #expect(TrackFilterWording.emptyTitle(TrackFilter(state: .complete)) == "Nothing complete yet")
-        #expect(TrackFilterWording.emptyTitle(.highPriority) == "No high-priority tasks")
-        #expect(TrackFilterWording.emptyTitle(TrackFilter(state: .complete, highPriorityOnly: true)) == "No tasks match")
+        let categories = [Self.health]
+        func title(_ filter: TrackFilter) -> String {
+            TrackFilterWording.emptyTitle(filter, categories: categories)
+        }
+        #expect(title(TrackFilter(period: .monthly)) == "No monthly tasks")
+        #expect(title(TrackFilter(categoryID: Self.health.id)) == "No tasks in Health")
+        // A category that has gone keeps a title.
+        #expect(title(TrackFilter(categoryID: UUID())) == "No tasks in this category")
+        #expect(title(TrackFilter(state: .incomplete)) == "Nothing left to do")
+        #expect(title(TrackFilter(state: .complete)) == "Nothing complete yet")
+        #expect(title(.highPriority) == "No high-priority tasks")
+        #expect(title(TrackFilter(state: .complete, highPriorityOnly: true)) == "No tasks match")
+    }
+
+    /// The message names the filter that is on (DESIGN.md 7.11).
+    @Test func theEmptyTrackNamesTheFilter() {
+        #expect(TrackFilterWording.emptyMessage("Weekly") == "Filter: Weekly. Every task is still there, under All.")
+        #expect(
+            TrackFilterWording.emptyMessage("Complete · High priority")
+                == "Filter: Complete · High priority. Every task is still there, under All."
+        )
     }
 
     // MARK: Kept for the day

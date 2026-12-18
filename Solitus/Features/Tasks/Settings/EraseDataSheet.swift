@@ -52,15 +52,14 @@ struct EraseDataSheet: View {
 
     @ViewBuilder
     private var choices: some View {
+        let file = CSVFile(tasks: tasks, appDay: clock.appDay)
         SLGroup("Before you erase") {
-            SLNote("Erasing cannot be undone. Export a CSV first to keep a copy of everything logged.")
-            ShareLink(
-                item: CSVFile(tasks: tasks, appDay: clock.appDay),
-                preview: SharePreview("Solitus export")
-            ) {
+            SLNote(EmptyStates.eraseExportNote(rows: file.rows))
+            ShareLink(item: file, preview: SharePreview("Solitus export")) {
                 SLButtonLabel(title: "Export CSV", symbol: "square.and.arrow.up", fillsWidth: true)
             }
             .buttonStyle(.plain)
+            .disabled(file.rows == 0)
         }
         choice(.history)
         choice(.everything)

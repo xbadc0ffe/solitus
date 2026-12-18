@@ -93,7 +93,8 @@ nonisolated enum EmptyStates {
                 kind: .allArchived,
                 symbol: "archivebox",
                 title: archivedTitle(archivedTasks),
-                message: "Archived tasks keep their history but leave Track. Restore one under Archived on the Tasks page, or add a new task.",
+                message: "Archived tasks keep their history but leave Track. Restore "
+                    + (archivedTasks == 1 ? "it" : "one") + " under Archived on the Tasks page, or add a new task.",
                 action: .addTask
             )
         }
@@ -202,12 +203,22 @@ nonisolated enum EmptyStates {
         return "The trend line appears once there are \(minimum) readings (\(left) more)."
     }
 
-    /// Settings' line under Export CSV.
+    /// Settings' line under Export CSV. With nothing logged the button is
+    /// off: a file of nothing but the header is no use.
     static func exportNote(rows: Int) -> String {
         rows == 0
-            ? "Nothing has been logged yet, so there is nothing to export."
+            ? nothingToExport
             : "One row for each day something was logged, for every task."
     }
+
+    /// Erase data's line above its Export CSV.
+    static func eraseExportNote(rows: Int) -> String {
+        rows == 0
+            ? "Erasing cannot be undone. " + nothingToExport
+            : "Erasing cannot be undone. Export a CSV first to keep a copy of everything logged."
+    }
+
+    static let nothingToExport = "Nothing has been logged yet, so there is nothing to export."
 }
 
 /// The first-run flags (DESIGN.md 7.11), kept in `UserDefaults` through

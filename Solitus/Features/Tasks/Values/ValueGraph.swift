@@ -31,7 +31,7 @@ struct ValueGraphPanel: View {
                 .foregroundStyle(palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             if model.readings.isEmpty {
-                SLNote("No readings yet. Hold the card to record one; each one is drawn here.")
+                SLNote(EmptyStates.noReadings)
                     .accessibilityIdentifier("value-graph-empty")
             } else {
                 legend
@@ -52,6 +52,11 @@ struct ValueGraphPanel: View {
                         .fixedSize()
                         .accessibilityIdentifier("value-trend")
                     }
+                }
+                // Too few readings for the trend yet (DESIGN.md 7.11).
+                if let note = EmptyStates.trendNote(readings: model.readings.count) {
+                    SLNote(note)
+                        .accessibilityIdentifier("value-trend-note")
                 }
             }
         }

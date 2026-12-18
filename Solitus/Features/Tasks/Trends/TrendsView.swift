@@ -10,6 +10,7 @@ struct TrendsView: View {
 
     @Query(filter: #Predicate<TaskItem> { !$0.isArchived }, sort: \TaskItem.sortOrder)
     private var tasks: [TaskItem]
+    @Query(filter: #Predicate<TaskItem> { $0.isArchived }) private var archivedTasks: [TaskItem]
     @Query private var settingsQuery: [AppSettings]
 
     @State private var window = RunningAverage.shortWindow
@@ -24,14 +25,13 @@ struct TrendsView: View {
         NavigationStack(path: $path) {
             SLScreen {
                 SLScreenTitle("Trends")
-                if eligible.isEmpty {
-                    SLEmptyState(
-                        symbol: "chart.line.uptrend.xyaxis",
-                        title: "Nothing to chart yet",
-                        message: tasks.isEmpty
-                            ? "Trends appear once you have tasks and have logged a few days."
-                            : "Trends follow tasks with a goal. Tasks with no limit are left out."
-                    )
+                if let empty = EmptyStates.trends(
+                    activeTasks: tasks.count,
+                    archivedTasks: archivedTasks.count,
+                    chartedTasks: eligible.count
+                ) {
+                    // DESIGN.md 7.11.
+                    SLEmptyState(empty) { _ in router.sheet = .addTask }
                 } else {
                     content(histories: histories, calc: calc, settings: settings)
                 }
@@ -143,13 +143,18 @@ struct TrendsView: View {
     @ViewBuilder
     private func topStreaks(histories: [TaskHistory], calc: TaskCalc) -> some View {
         let streaks = calc.trends.topStreaks(histories, today: now.today)
-        if !streaks.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Top streaks")
-                    .font(theme.font(.secondary))
-                    .foregroundStyle(theme.palette.textSecondary)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Top streaks")
+                .font(theme.font(.secondary))
+                .foregroundStyle(theme.palette.textSecondary)
+                .padding(.horizontal, 4)
+                .accessibilityAddTraits(.isHeader)
+            if streaks.isEmpty {
+                // The real zero, said in words (DESIGN.md 7.11).
+                SLNote(EmptyStates.noStreaks)
                     .padding(.horizontal, 4)
-                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("no-streaks")
+            } else {
                 HStack(spacing: 12) {
                     ForEach(streaks, id: \.id) { streak in
                         SLStatCard(value: String(streak.current), label: streak.name)

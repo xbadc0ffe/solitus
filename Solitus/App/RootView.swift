@@ -65,6 +65,11 @@ struct RootView: View {
             ShakeCatcher(onShake: handleShake)
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
+
+            // Keeps the first-run flags (DESIGN.md 7.11).
+            FirstRunWatcher()
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         }
         .slSheet(item: $router.sheet, isCompact: \.isCompact) { route in
             switch route {
