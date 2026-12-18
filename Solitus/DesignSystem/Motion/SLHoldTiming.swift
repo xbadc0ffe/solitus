@@ -18,6 +18,11 @@ import Foundation
 /// it, over four times a reaction to a haptic (about 0.2 s), and until 1.10
 /// nothing new even moves on the card. A UI test holds for 1.0 s, the
 /// length of an ordinary deliberate hold, and checks that one is logged.
+///
+/// An Avoid task keeps counting while the finger stays down, with the
+/// longer `avoidRepeatPause` between landings: they fall at 0.60, 2.08,
+/// 3.56 and so on, and nothing new moves on the card until 1.60. A second
+/// occurrence takes the finger down 1.48 s after the first pop.
 nonisolated enum SLHoldTiming {
     /// How long the finger rests before the hold begins. Shorter presses are
     /// taps.
@@ -30,6 +35,10 @@ nonisolated enum SLHoldTiming {
     /// stillness before the next section starts to fill. Long enough for the
     /// pop (0.4 s) to finish and register as an ending.
     static let repeatPause: TimeInterval = 0.5
+    /// The same stillness on an Avoid task, longer: each further landing
+    /// records another occurrence of something being cut back, so a thumb
+    /// left resting a moment after the pop must not add one.
+    static let avoidRepeatPause: TimeInterval = 1.0
     /// How long each further section takes to fill: the same as the first,
     /// so every repetition is as deliberate.
     static let repeatTravel: TimeInterval = 0.48
@@ -48,7 +57,8 @@ nonisolated enum SLHoldTiming {
     /// The haptic of a landing that does not complete the task: an impact
     /// at this intensity for the first landing of a hold, rising by
     /// `stepIntensityRise` for each further one, up to 1. The landing that
-    /// completes the task plays the success haptic instead.
+    /// meets a Do task's target plays the success haptic instead; landings
+    /// past an "at least" target, and every Avoid landing, are impacts.
     static let stepIntensity = 0.7
     static let stepIntensityRise = 0.15
 

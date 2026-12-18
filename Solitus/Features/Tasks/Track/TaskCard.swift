@@ -5,9 +5,11 @@ import SwiftUI
 /// grows from the left edge.
 ///
 /// Gestures (DESIGN.md 8.1): tap cycles the quick stat, double tap opens the
-/// details, a long press logs one. The long press is `SLHoldGesture`, which
-/// does not get in the way of scrolling. The Task details screen reuses the card
-/// as its tracker (`style: .tracker`), where only the long press applies.
+/// details, a long press logs one and, kept down, goes on logging where the
+/// task can take more (`HoldSequence`). The long press is `SLHoldGesture`,
+/// which does not get in the way of scrolling. The Task details screen
+/// reuses the card as its tracker (`style: .tracker`), where only the long
+/// press applies.
 struct TaskCard: View {
     enum Style {
         /// A card in the Track grid.
