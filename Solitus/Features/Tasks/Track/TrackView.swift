@@ -249,7 +249,14 @@ struct TrackView: View {
 
     /// A task as the filter sees it.
     static func filterCard(id: UUID, rules: TaskRules, categoryID: UUID?, snapshot: TaskSnapshot) -> TrackFilterCard {
-        TrackFilterCard(id: id, rules: rules, categoryID: categoryID, periodCount: snapshot.periodCount, isMet: snapshot.isMet)
+        TrackFilterCard(
+            id: id,
+            rules: rules,
+            categoryID: categoryID,
+            periodCount: snapshot.periodCount,
+            isMet: snapshot.isMet,
+            attention: snapshot.attention
+        )
     }
 
     static func filterCard(for task: TaskItem, calc: TaskCalc, appDay: AppDay, today: DayKey) -> TrackFilterCard {

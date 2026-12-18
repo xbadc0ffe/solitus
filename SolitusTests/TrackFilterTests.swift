@@ -3,7 +3,9 @@ import Testing
 @testable import Solitus
 
 /// Track's filter (DESIGN.md 7.2): what each filter shows, the tap cycle,
-/// single and double taps, the words, and keeping it for the day.
+/// single and double taps, the words, and keeping it for the day. Which
+/// tasks are expiring or neglected is `AttentionCalculatorTests`' (6.11);
+/// here a card says so.
 @Suite struct TrackFilterTests {
     private static let health = TrackFilterCategory(id: UUID(), name: "Health")
     private static let mind = TrackFilterCategory(id: UUID(), name: "Mind")
@@ -17,7 +19,9 @@ import Testing
         count: Int = 0,
         met: Bool? = nil,
         priority: Bool = false,
-        category: TrackFilterCategory? = nil
+        category: TrackFilterCategory? = nil,
+        expiring: Bool = false,
+        neglected: Bool = false
     ) -> TrackFilterCard {
         let rules = TaskRules(kind: kind, period: period, goalMode: mode, target: target, createdDay: day(2026, 1, 1), isPriority: priority)
         let isMet: Bool
@@ -30,7 +34,14 @@ import Testing
             case .noLimit: isMet = false
             }
         }
-        return TrackFilterCard(id: UUID(), rules: rules, categoryID: category?.id, periodCount: count, isMet: isMet)
+        return TrackFilterCard(
+            id: UUID(),
+            rules: rules,
+            categoryID: category?.id,
+            periodCount: count,
+            isMet: isMet,
+            attention: TaskAttention(isExpiring: expiring, isNeglected: neglected)
+        )
     }
 
     // MARK: Incomplete and complete
@@ -96,6 +107,22 @@ import Testing
         #expect(priority.matches(card(period: .daily, count: 0, priority: true, category: Self.health)))
     }
 
+    @Test func expiringAndNeglectedShowTheirCards() {
+        let expiring = card(period: .weekly, expiring: true)
+        let neglected = card(period: .daily, neglected: true)
+        let both = card(period: .weekly, category: Self.health, expiring: true, neglected: true)
+        let neither = card(period: .weekly)
+        let cards = [expiring, neglected, both, neither]
+        #expect(TrackFilter.expiring.apply(cards).map(\.id) == [expiring.id, both.id])
+        #expect(TrackFilter.neglected.apply(cards).map(\.id) == [neglected.id, both.id])
+        // Together, and with the other parts, they combine like the rest.
+        #expect(TrackFilter(expiringOnly: true, neglectedOnly: true).apply(cards).map(\.id) == [both.id])
+        #expect(TrackFilter(period: .daily, neglectedOnly: true).apply(cards).map(\.id) == [neglected.id])
+        #expect(TrackFilter(categoryID: Self.health.id, expiringOnly: true).apply(cards).map(\.id) == [both.id])
+        #expect(TrackFilter(state: .incomplete, expiringOnly: true).apply(cards).map(\.id) == [expiring.id, both.id])
+        #expect(TrackFilter(highPriorityOnly: true, expiringOnly: true).apply(cards).isEmpty)
+    }
+
     @Test func theFilterKeepsTrackOrder() {
         let cards = [card(period: .weekly), card(period: .daily), card(period: .weekly), card(period: .monthly), card(period: .weekly)]
         let shown = TrackFilter(period: .weekly).apply(cards)
@@ -125,7 +152,7 @@ import Testing
             TrackFilter(period: .daily), TrackFilter(period: .weekly), TrackFilter(period: .monthly),
             TrackFilter(categoryID: Self.health.id), TrackFilter(categoryID: Self.mind.id),
             TrackFilter(state: .incomplete), TrackFilter(state: .complete),
-            .highPriority,
+            .highPriority, .expiring, .neglected,
         ])
         var filter = TrackFilter.all
         var seen: [TrackFilter] = []
@@ -138,8 +165,22 @@ import Testing
 
     @Test func withNoCategoriesTheCycleSkipsThem() {
         let cycle = TrackFilter.cycle(categories: [])
-        #expect(cycle.count == 7)
+        #expect(cycle.count == 9)
         #expect(TrackFilter(period: .monthly).next(in: cycle) == TrackFilter(state: .incomplete))
+    }
+
+    @Test func expiringAndNeglectedComeAfterHighPriority() {
+        let cycle = TrackFilter.cycle(categories: [Self.health])
+        #expect(TrackFilter.highPriority.next(in: cycle) == .expiring)
+        #expect(TrackFilter.expiring.next(in: cycle) == .neglected)
+        #expect(TrackFilter.neglected.next(in: cycle) == .all)
+        // Steps even when nothing is expiring or neglected, as Incomplete,
+        // Complete and High priority are: the cycle is made without the
+        // cards, so it cannot skip them.
+        #expect(cycle.contains(.expiring) && cycle.contains(.neglected))
+        // Combined on the filter page, a tap goes back to All.
+        #expect(TrackFilter(expiringOnly: true, neglectedOnly: true).next(in: cycle) == .all)
+        #expect(TrackFilter(period: .weekly, expiringOnly: true).next(in: cycle) == .all)
     }
 
     @Test func aTapOnAFilterFromTheFilterPageGoesToAll() {
@@ -153,6 +194,8 @@ import Testing
         #expect(TrackFilter(period: .weekly).doubleTapped == .highPriority)
         #expect(TrackFilter(period: .weekly, highPriorityOnly: true).doubleTapped == .highPriority)
         #expect(TrackFilter.highPriority.doubleTapped == .all)
+        #expect(TrackFilter.expiring.doubleTapped == .highPriority)
+        #expect(TrackFilter.neglected.doubleTapped == .highPriority)
     }
 
     // MARK: Single and double taps
@@ -182,14 +225,15 @@ import Testing
 
         // A third tap is a new single tap.
         filter = taps.tap(filter, at: 5 + TrackFilterTiming.doubleTapInterval + 0.1, cycle: cycle)
-        #expect(filter == .all)
+        #expect(filter == .expiring)
     }
 
     @Test func aDoubleTapOnHighPriorityGoesBackToAll() {
         let cycle = TrackFilter.cycle(categories: [Self.health])
         var taps = TrackFilterTaps()
+        // The first tap shows Expiring for an instant.
         var filter = taps.tap(.highPriority, at: 1, cycle: cycle)
-        #expect(filter == .all)
+        #expect(filter == .expiring)
         filter = taps.tap(filter, at: 1.1, cycle: cycle)
         #expect(filter == .all)
     }
@@ -213,12 +257,18 @@ import Testing
         #expect(TrackFilterWording.name(.highPriority, categories: categories) == "High priority")
         let combined = TrackFilter(period: .daily, categoryID: Self.health.id, state: .complete, highPriorityOnly: true)
         #expect(TrackFilterWording.name(combined, categories: categories) == "Daily · Health · Complete · High priority")
+        #expect(TrackFilterWording.name(.expiring, categories: categories) == "Expiring")
+        #expect(TrackFilterWording.name(.neglected, categories: categories) == "Neglected")
+        let attention = TrackFilter(period: .weekly, expiringOnly: true, neglectedOnly: true)
+        #expect(TrackFilterWording.name(attention, categories: categories) == "Weekly · Expiring · Neglected")
     }
 
     @Test func theCountAndTheAnnouncement() {
         #expect(TrackFilterWording.count(3, of: 10) == "3 of 10")
         #expect(TrackFilterWording.announcement(TrackFilter(period: .weekly), categories: [], shown: 1, total: 10) == "Weekly, 1 of 10 tasks")
         #expect(TrackFilterWording.announcement(.all, categories: [], shown: 10, total: 10) == "All tasks, 10")
+        #expect(TrackFilterWording.announcement(.expiring, categories: [], shown: 2, total: 6) == "Expiring, 2 of 6 tasks")
+        #expect(TrackFilterWording.announcement(.neglected, categories: [], shown: 0, total: 1) == "Neglected, 0 of 1 task")
     }
 
     @Test func theEmptyTrackSaysWhyItIsEmpty() {
@@ -234,6 +284,10 @@ import Testing
         #expect(title(TrackFilter(state: .complete)) == "Nothing complete yet")
         #expect(title(.highPriority) == "No high-priority tasks")
         #expect(title(TrackFilter(state: .complete, highPriorityOnly: true)) == "No tasks match")
+        #expect(title(.expiring) == "Nothing is expiring")
+        #expect(title(.neglected) == "Nothing is neglected")
+        #expect(title(TrackFilter(expiringOnly: true, neglectedOnly: true)) == "No tasks match")
+        #expect(title(TrackFilter(period: .daily, neglectedOnly: true)) == "No tasks match")
     }
 
     /// The message names the filter that is on (DESIGN.md 7.11).
@@ -243,6 +297,12 @@ import Testing
             TrackFilterWording.emptyMessage("Complete · High priority")
                 == "Filter: Complete · High priority. Every task is still there, under All."
         )
+        #expect(TrackFilterWording.emptyMessage("Expiring") == "Filter: Expiring. Every task is still there, under All.")
+    }
+
+    @Test func theFilterPageSaysWhatExpiringAndNeglectedMean() {
+        #expect(TrackFilterWording.expiringNote == "A weekly task in the last 2 days of its week, or a monthly one in the last 5 days of its month, not yet met.")
+        #expect(TrackFilterWording.neglectedNote == "Missed the last 3 days, the last 2 weeks or the last month, and not yet met this time.")
     }
 
     // MARK: Kept for the day
@@ -253,6 +313,30 @@ import Testing
         let text = TrackFilterMemory.encode(filter, on: today)
         #expect(TrackFilterMemory.decode(text, today: today) == filter)
         #expect(TrackFilterMemory.decode(TrackFilterMemory.encode(.highPriority, on: today), today: today) == .highPriority)
+        for kept in [TrackFilter.expiring, .neglected, TrackFilter(period: .weekly, expiringOnly: true, neglectedOnly: true)] {
+            #expect(TrackFilterMemory.decode(TrackFilterMemory.encode(kept, on: today), today: today) == kept)
+        }
+    }
+
+    @Test func aFilterKeptBeforeExpiringAndNeglectedStillLoads() {
+        // As 26.0.6 to 26.0.18 wrote it, with no expiring or neglected.
+        let old = "{\"day\":\"2026-11-20\",\"period\":\"weekly\",\"state\":\"incomplete\",\"highPriority\":true}"
+        #expect(TrackFilterMemory.decode(old, today: day(2026, 11, 20)) == TrackFilter(period: .weekly, state: .incomplete, highPriorityOnly: true))
+        // An unchanged filter is written as before, with no new keys.
+        let text = TrackFilterMemory.encode(TrackFilter(period: .weekly), on: day(2026, 11, 20))
+        #expect(!text.contains("expiring") && !text.contains("neglected"))
+    }
+
+    @Test func aFilterFromALaterVersionReadsAsAll() {
+        let today = day(2026, 11, 20)
+        // A part this version does not know.
+        #expect(TrackFilterMemory.decode("{\"day\":\"2026-11-20\",\"expiring\":true,\"overdue\":true}", today: today) == .all)
+        // A state or a period it does not know.
+        #expect(TrackFilterMemory.decode("{\"day\":\"2026-11-20\",\"period\":\"weekly\",\"state\":\"skipped\"}", today: today) == .all)
+        #expect(TrackFilterMemory.decode("{\"day\":\"2026-11-20\",\"period\":\"yearly\",\"neglected\":true}", today: today) == .all)
+        // A known key with a value of the wrong kind.
+        #expect(TrackFilterMemory.decode("{\"day\":\"2026-11-20\",\"expiring\":\"yes\"}", today: today) == .all)
+        #expect(TrackFilterMemory.decode("[1,2]", today: today) == .all)
     }
 
     @Test func aNewDayStartsOnAll() {

@@ -21,6 +21,8 @@ nonisolated struct TaskSnapshot: Hashable, Sendable {
     /// averages instead.
     var recent7: RecentTotal? = nil
     var recent30: RecentTotal? = nil
+    /// Whether the task is expiring or neglected (DESIGN.md 6.11).
+    var attention: TaskAttention = .none
 }
 
 /// The calculation services for one week-start setting, built together so
@@ -32,6 +34,7 @@ nonisolated struct TaskCalc: Sendable {
     let streaks: StreakCalculator
     let heat: HeatCalculator
     let trends: TrendAggregator
+    let attention: AttentionCalculator
 
     init(weekStart: Int = 1) {
         let periods = PeriodCalculator(weekStart: weekStart)
@@ -42,6 +45,7 @@ nonisolated struct TaskCalc: Sendable {
         self.streaks = StreakCalculator(scores: scores)
         self.heat = HeatCalculator(scores: scores)
         self.trends = TrendAggregator(scores: scores)
+        self.attention = AttentionCalculator(scores: scores)
     }
 
     func snapshot(_ history: TaskHistory, today: DayKey) -> TaskSnapshot {
@@ -58,7 +62,8 @@ nonisolated struct TaskCalc: Sendable {
             latestValue: latest?.value,
             latestValueAge: latest.map { $0.day.days(until: today) },
             recent7: scored ? nil : recentTotal(history, days: RecentTotal.shortDays, today: today),
-            recent30: scored ? nil : recentTotal(history, days: RecentTotal.longDays, today: today)
+            recent30: scored ? nil : recentTotal(history, days: RecentTotal.longDays, today: today),
+            attention: attention.attention(for: history, today: today)
         )
     }
 

@@ -136,8 +136,9 @@ enum TrackFilterViews {
 }
 
 /// The filter page (DESIGN.md 7.2), opened by holding the filter button or
-/// tapping the strip: period, category, state and priority together, with
-/// Clear. Changes show on Track at once, behind the page.
+/// tapping the strip: period, category, state, priority, expiring and
+/// neglected together, with Clear. Changes show on Track at once, behind
+/// the page.
 struct TrackFilterSheet: View {
     @Environment(\.slTheme) private var theme
     @Environment(\.appNow) private var now
@@ -200,6 +201,13 @@ struct TrackFilterSheet: View {
                     SLGroup("Priority") {
                         SLToggle(label: "High priority only", isOn: binding(filter, \.highPriorityOnly))
                             .accessibilityIdentifier("filter-priority")
+                    }
+                    SLGroup("Needs attention") {
+                        SLToggle(label: "Expiring only", note: TrackFilterWording.expiringNote, isOn: binding(filter, \.expiringOnly))
+                            .accessibilityIdentifier("filter-expiring")
+                        SLToggle(label: "Neglected only", note: TrackFilterWording.neglectedNote, isOn: binding(filter, \.neglectedOnly))
+                            .accessibilityIdentifier("filter-neglected")
+                        SLNote(TrackFilterWording.attentionNote)
                     }
                     SLNote("Showing " + TrackFilterWording.count(shown, of: cards.count) + (cards.count == 1 ? " task." : " tasks."))
                         .padding(.horizontal, 4)
