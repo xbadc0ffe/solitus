@@ -11,8 +11,8 @@ Phases 0 to 7 of DESIGN.md section 11 are built. Everything was built and tested
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) for screenshots, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 775 tests in 77 suites, all pass (2026-12-15, 26.0.15, schema version 3) |
-| UI tests | 85 tests (44 in `SolitusUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 6 in `ClearSheetUITests`, 5 in `TaskNotesUITests`, 5 in `TrackFilterUITests`, 5 in `SolitusSmokeTests`), 2026-12-15, 26.0.15, `scripts/smoke --full-ui`: 83 passed; two tapped Emphasise streaks in Settings where a shorter note had moved it behind the tab bar. They now scroll to it first, and passed twice each on their own |
+| Unit tests | 778 tests in 77 suites, all pass (2026-12-18, the kept-down hold on Avoid and "at least" tasks, schema version 3) |
+| UI tests | 88 tests (47 in `SolitusUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 6 in `ClearSheetUITests`, 5 in `TaskNotesUITests`, 5 in `TrackFilterUITests`, 5 in `SolitusSmokeTests`), 2026-12-18, `scripts/smoke --full-ui`: all pass |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -49,6 +49,7 @@ Verified by recording the simulator (`xcrun simctl io booted recordVideo` while 
 - 26.0.6, Track's filter under Incomplete: Walk, held until done, lands and reads "Done" in place with the others still, holds a beat, then fades out while Read closes up into its place. Each filter in the cycle, a combined filter, the empty Track and the filter page were also seen as screenshots (`-startFilter`).
 - With the system's Shake to Undo off (`defaults write com.apple.Accessibility ShakeToUndoDisabled -bool true` in the simulator), a shake does nothing and Settings › Tracking says so under the switch; with it on again, the same shake undoes.
 - Every recorded move ran at a steady 60 frames a second in the simulator (worst gap between frames 20 ms, 40 cards included).
+- 2026-12-18, the kept-down Avoid hold (`testHoldingAnAvoidTaskLogsTwoInOneHold`, frames every 0.25 s): Drinks with one allowed fills and lands "1/1 at the limit" in its place in the clear Avoid cards, keeps still for about a second, fills red and lands "2/1 1 over" in the same place, and only after the lift travels up to the logged Avoid cards at the top while the others make room.
 
 Verified by calculation (`TintContrastTests`): card text keeps 4.5:1 on every glass tint and task colour in every card state (DESIGN.md 9.5), with a symbol or an emoji as the faint icon. `TaskTintTests` check which colour a card takes and that the presets can be told apart. `FillCardContrastTests` (26.0.6): the white text of the 30-day and 90-day cards and of Trends' task rows keeps 4.5:1 at every point across the card, for every level and every place on the heat ramp, in every glass tint; before, the brightest fills left it at about 3.2:1.
 
