@@ -9,13 +9,27 @@ struct SettingsView: View {
     @Query private var settingsQuery: [AppSettings]
 
     var body: some View {
-        SLScreen {
-            SLScreenTitle("Settings")
-            if let settings = settingsQuery.first {
-                SettingsContent(settings: settings)
+        ScrollViewReader { proxy in
+            SLScreen {
+                SLScreenTitle("Settings")
+                if let settings = settingsQuery.first {
+                    SettingsContent(settings: settings)
+                }
+            }
+            .task {
+                // Screenshots of the lower groups (-settingsScroll).
+                if let group = DebugLaunch.settingsScroll.flatMap(SettingsGroup.init(rawValue:)) {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    proxy.scrollTo(group, anchor: .top)
+                }
             }
         }
     }
+}
+
+/// The groups of Settings, which a debug launch can scroll to.
+private enum SettingsGroup: String {
+    case appearance, tracking, streaks, trends, notifications, data, about
 }
 
 /// The export, handed to the system share sheet as a `.csv` file.
@@ -63,17 +77,18 @@ private struct SettingsContent: View {
     @State private var systemShakeToUndo = UIAccessibility.isShakeToUndoEnabled
 
     private static let groupSizeRange = 1...10
-    private static let repository = URL(string: "https://github.com/xbadc0ffe/solitus")
+    /// How wide the maker's logo is drawn in About.
+    private static let logoWidth: CGFloat = 150
 
     var body: some View {
         Group {
-            appearance
-            tracking
-            streaks
-            trends
-            notifications
-            data
-            about
+            appearance.id(SettingsGroup.appearance)
+            tracking.id(SettingsGroup.tracking)
+            streaks.id(SettingsGroup.streaks)
+            trends.id(SettingsGroup.trends)
+            notifications.id(SettingsGroup.notifications)
+            data.id(SettingsGroup.data)
+            about.id(SettingsGroup.about)
             if tasks.isEmpty {
                 testing
             }
@@ -212,20 +227,49 @@ private struct SettingsContent: View {
 
     private var about: some View {
         SLGroup("About") {
-            HStack {
-                Text("Version")
-                    .foregroundStyle(theme.palette.textPrimary)
-                Spacer()
-                Text(AppVersion.text)
-                    .foregroundStyle(theme.palette.textSecondary)
-            }
-            .font(theme.font(.body))
-            .accessibilityElement(children: .combine)
-            if let repository = SettingsContent.repository {
-                Link(destination: repository) {
-                    SLButtonLabel(title: "Source on GitHub", symbol: "arrow.up.right", fillsWidth: true)
+            VStack(spacing: 8) {
+                Image(AboutInfo.logoAsset)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: SettingsContent.logoWidth)
+                    .accessibilityLabel("\(AboutInfo.maker) logo")
+                VStack(spacing: 2) {
+                    Text("Solitus")
+                        .font(theme.font(.header))
+                        .foregroundStyle(theme.palette.textPrimary)
+                    Text("Version \(AppVersion.text)")
+                        .font(theme.font(.secondary))
+                        .foregroundStyle(theme.palette.textSecondary)
                 }
-                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            VStack(spacing: 8) {
+                SLInfoRow(title: "Built by", value: AboutInfo.maker)
+                    .accessibilityIdentifier("about-maker")
+                SLInfoRow(
+                    title: "Website",
+                    value: AboutInfo.websiteText,
+                    destination: AboutInfo.website,
+                    hint: "Opens in your browser"
+                )
+                .accessibilityIdentifier("about-website")
+                SLInfoRow(
+                    title: "Contact",
+                    value: AboutInfo.email,
+                    destination: AboutInfo.mail,
+                    symbol: "envelope",
+                    hint: "Writes an email in your mail app"
+                )
+                .accessibilityIdentifier("about-contact")
+                SLInfoRow(
+                    title: "Source",
+                    value: AboutInfo.repositoryText,
+                    destination: AboutInfo.repository,
+                    hint: "Opens the source code in your browser"
+                )
+                .accessibilityIdentifier("about-source")
             }
             SLNote("Solitus is free and open source under the MIT licence. Everything stays on this device.")
         }

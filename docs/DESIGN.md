@@ -101,7 +101,8 @@ Solitus/
                       its picker beneath it), SLOptionRow (one choice in such a list),
                       SLTintPicker (and SLColorDot), SLIcon (a stored icon: symbol or emoji),
                       SLIconView (draws either, including the faint icon on cards), SLEmojiField,
-                      SLBanner (a brief message at the top, over everything, with an optional action)
+                      SLBanner (a brief message at the top, over everything, with an optional action),
+                      SLInfoRow (a name with its value beneath; a link when given an address)
   Features/
     Tasks/
       Models/         TaskItem.swift, Entry.swift, Slot.swift, LogEvent.swift, TaskCategory.swift,
@@ -143,8 +144,8 @@ Solitus/
                       readings, and the plan against the task), ValueImportPreview (its
                       words), ValueImportSheet
       List/           TaskListView, CategoriesSheet
-      Settings/       SettingsView, EraseDataSheet
-  Resources/          Assets.xcassets
+      Settings/       SettingsView, EraseDataSheet, AboutInfo (the maker's name, addresses and logo)
+  Resources/          Assets.xcassets (the app icon, and the maker's logo, badc0ffe-logo)
 SolitusTests/         unit tests; Fixtures/ holds stores written by 26.0.3 (schema version 1) and
                       26.0.7 (version 2), for the migration tests
 SolitusUITests/       UI tests
@@ -682,7 +683,7 @@ The management list.
 | **Trends** | Tasks in the best and worst groups (default 5). |
 | **Notifications** | Status of the system permission, with a link to system Settings if denied. |
 | **Data** | Export CSV. **Erase data**: erase history (keep tasks) or erase everything (keep settings). Each choice is confirmed on a second page that names what will be lost and how much, and acts only on a hold. |
-| **About** | Version and build, GitHub link, MIT licence. |
+| **About** | The maker's logo (badc0ffe's), centred, 150 points wide; under it "Solitus" and the version and build ("Version 26.0.15 (202612151200)"). Then four rows (`SLInfoRow`), each a name with its value beneath, read by VoiceOver as one element ("Website: badc0ffe.net"): **Built by** badc0ffe; **Website** badc0ffe.net, a link to https://badc0ffe.net; **Contact** info@badc0ffe.net, a `mailto:` link that starts a message in Mail; **Source** github.com/xbadc0ffe/solitus, a link to the repository. The three links show an arrow (an envelope for Contact) and leave the app for the browser or Mail; the app itself makes no request (principle 7 in section 1). Last, the line "Solitus is free and open source under the MIT licence. Everything stays on this device." The addresses are written once, in `AboutInfo`. |
 
 ### 7.9 Categories **(not mocked)**
 

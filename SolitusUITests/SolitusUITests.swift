@@ -1221,4 +1221,28 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertEqual(toggle.value as? String, "Off")
         XCTAssertTrue(app.staticTexts["Week starts on"].exists)
     }
+
+    /// About shows the maker's logo, the app's name and version, who built
+    /// it, and Website, Contact and Source as links, each read as one
+    /// element (DESIGN.md 7.8). The links are not followed: they leave the
+    /// app for the browser or Mail.
+    func testSettingsAboutShowsTheMakerAndTheLinks() {
+        openTab("Settings")
+        let source = app.links["about-source"]
+        scrollIntoView(source)
+        XCTAssertEqual(source.label, "Source: github.com/xbadc0ffe/solitus")
+        let website = app.links["about-website"]
+        XCTAssertTrue(website.isHittable, "Website is not on screen")
+        XCTAssertEqual(website.label, "Website: badc0ffe.net")
+        let contact = app.links["about-contact"]
+        XCTAssertTrue(contact.isHittable, "Contact is not on screen")
+        XCTAssertEqual(contact.label, "Contact: info@badc0ffe.net")
+
+        let maker = app.descendants(matching: .any)["about-maker"]
+        XCTAssertEqual(maker.label, "Built by: badc0ffe")
+        XCTAssertFalse(app.links["about-maker"].exists, "Built by is not a link")
+        XCTAssertTrue(app.images["badc0ffe logo"].exists, "no logo")
+        let version = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Solitus, Version '")).firstMatch
+        XCTAssertTrue(version.exists, "no name and version")
+    }
 }

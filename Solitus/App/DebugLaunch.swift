@@ -9,6 +9,8 @@ import SwiftData
 ///     -openFirstTask            push the first Track card's details
 ///     -openTask Walk            push that task's details
 ///     -detailScroll graph       Task details opens scrolled to a section (calendar, graph, log)
+///     -settingsScroll about     Settings opens scrolled to a group (appearance, tracking,
+///                               streaks, trends, notifications, data, about)
 ///     -openHistory              Task details opens its full history (with -openTask)
 ///     -historyDays 1500         sample tasks get that many days of history (default 120)
 ///     -weightYears 10           the sample Weight task's years of weekly readings (default 2)
@@ -82,6 +84,7 @@ enum DebugLaunch {
     static let openFirstTask = arguments.contains("-openFirstTask")
     static let openTask: String? = value(after: "-openTask")
     static let detailScroll: String? = value(after: "-detailScroll")
+    static let settingsScroll: String? = value(after: "-settingsScroll")
     static let openHistory = arguments.contains("-openHistory")
     static let historyDays: Int? = value(after: "-historyDays").flatMap { Int($0) }
     static let weightYears: Int? = value(after: "-weightYears").flatMap { Int($0) }
@@ -121,6 +124,7 @@ enum DebugLaunch {
     static let openFirstTask = false
     static let openTask: String? = nil
     static let detailScroll: String? = nil
+    static let settingsScroll: String? = nil
     static let openHistory = false
     static let historyDays: Int? = nil
     static let weightYears: Int? = nil
