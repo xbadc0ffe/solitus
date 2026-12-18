@@ -10,6 +10,12 @@ enum AppPreferences {
     /// Track's filter and the app day it was set on (DESIGN.md 7.2,
     /// `TrackFilterMemory`).
     static let trackFilter = "trackFilter"
+    /// Set once any task has existed: Track's welcome is then gone for good
+    /// (DESIGN.md 7.11, `FirstRun`).
+    static let hasHadTasks = "hasHadTasks"
+    /// Set once anything has been logged, or the gesture tips above Track's
+    /// cards are closed: they are not shown again (DESIGN.md 7.11).
+    static let gestureTipsDone = "gestureTipsDone"
 
     /// Where these choices are kept: the standard defaults; in debug builds
     /// started with `-inMemoryStore` (the UI tests), a suite that is emptied

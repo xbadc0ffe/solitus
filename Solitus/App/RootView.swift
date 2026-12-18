@@ -140,8 +140,11 @@ struct RootView: View {
             // The settings just read, not the query, which may not have
             // caught up yet: sample data fills in the app's today.
             SampleData.installIfRequested(context: context, clock: RootView.clock(for: settings))
-            if DebugLaunch.setTask != nil || DebugLaunch.setHistory != nil || DebugLaunch.extraTasks != nil || DebugLaunch.logTasks != nil {
+            if DebugLaunch.changesTasks {
                 DebugLaunch.applyTaskChanges(context: context, clock: RootView.clock(for: settings))
+            }
+            if DebugLaunch.welcomeSeen {
+                AppPreferences.store.set(true, forKey: AppPreferences.hasHadTasks)
             }
             if DebugLaunch.setIcon != nil || DebugLaunch.setNotes != nil {
                 let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
