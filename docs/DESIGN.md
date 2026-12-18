@@ -44,7 +44,7 @@ Out of scope for now: iCloud sync, Apple Watch, sharing, any account system, and
 | App name | Solitus (store name and home-screen name) |
 | Bundle ID | `com.badc0ffe.solitus` |
 | App Group | `group.com.badc0ffe.solitus`: its container holds the SwiftData store and the widget snapshot (section 10) |
-| Platforms | iOS and iPadOS only. iPhone first; iPad layout is an open question (12.12). |
+| Platforms | iOS and iPadOS only. iPhone first; the iPad has the same screens, laid out for its width (7.12). |
 | Minimum OS and tools | Match Pull State's current requirements (iOS 26.4+, Xcode 26+). |
 | Language | Swift 6 language mode, MainActor default isolation. Cross-actor value types are `nonisolated` and `Sendable`. |
 | UI and storage | SwiftUI and SwiftData. Swift Charts for the trend graph. |
@@ -524,7 +524,7 @@ Mockups are in `design/mockups/` (reference only; see that folder's README). Siz
 The main screen. It answers one question: what is done, and what is left?
 
 - **Header**: the date at top left ("Fri, Nov 20"), and at top right the live time and the filter button. No title. The date is the app's day (6.1), the day the cards are tracking: with a 4 AM day start, at 1:30 AM on Saturday it reads "Fri, Nov 20" beside "1:30 AM".
-- **Grid**: two columns of cards, each 108 high, filling the column width. Column gap 12, row gap 16. Ordered by 6.9.
+- **Grid**: two columns of cards on a phone (more on a wider screen, 7.12), each 108 high, filling the column width. Column gap 12, row gap 16. Ordered by 6.9.
 - **Card contents**:
   - Title, top left, one line. 17 semibold, shrinking to a minimum of 12 to fit. Never wraps. A priority task has a small flag after its name, in the secondary text colour (`SLPriorityMark`); VoiceOver reads the card as "Medication, priority, Daily, 2 left today, 1 of 3 done". The flag is a shape, so it does not rest on colour. An Avoid task has a small "no" sign after its name (`SLAvoidMark`, the symbol `nosign`), also in the secondary text colour, never red (since 26.0.13).
   - Period under the title: "Daily", "Weekly" or "Monthly"; for an Avoid task "Avoid · Daily" (since 26.0.13), read by VoiceOver as "Tobacco, Avoid, Daily, None today". With the outline, the sign and the word, an Avoid card does not rest on colour. A first attempt, for the owner to judge on the phone.
@@ -673,7 +673,7 @@ All pop-up pages share one presentation, `SLSheet`:
 - Leaves about 64 points of the screen behind it visible at the top, dimmed by roughly 50% black.
 - The sheet itself is transparent with a strong blur of whatever is behind it, rounded top corners (28), and a small grabber.
 - Dismissed by dragging the grabber down or by tapping the visible strip at the top. (Only the grabber drags, so that the sheet's own content can scroll.)
-- On a wide screen the sheet is at most 640 points wide and centred.
+- On a wide screen the sheet is at most 640 points wide and centred (7.12).
 - With Reduce Transparency on, the sheet becomes an opaque dark surface.
 - **Compact** (after 26.0.6). A sheet that asks one thing (the value sheet, 7.10; the notes sheet, 7.3) is only as tall as its content and sits at the bottom, above the keyboard, so the card it was opened from stays in sight, dimmed, above it. It is the same `SLSheet`, dismissed the same ways; the route says which it is (`SheetRoute.isCompact`). The page behind does not move when the keyboard comes up.
 
@@ -816,6 +816,29 @@ A filter left on while there are no tasks does not matter: the screen is about h
 - The Categories page with none: "No categories yet. A category groups related tasks, and its colour tints their cards unless a task has its own." under the New category field, which is its next step.
 
 **Nothing to export.** With nothing logged, **Export CSV** in Settings and in Erase data is off and says "Nothing has been logged yet, so there is nothing to export." A file of nothing but the header is no use (section 10).
+
+### 7.12 Wide screens
+
+Decided for open question 12.12. The iPad has the phone's screens and looks; only how wide things are and how many columns they have changes. Every choice is made from the width a screen is given, never from the kind of device, the size class or the orientation. An iPad window in a narrow Split View or Slide Over is therefore laid out exactly as a phone of that width, and a phone in portrait is laid out as it always was, since every limit below is wider than a phone. The numbers and the choices are `SLLayout` (`DesignSystem/Theme/SLLayout.swift`, reached as `SLMetrics.layout`), a plain value with unit tests at every width from 320 to 1,400 points. Widths here are of the content, inside the page's 16-point margins.
+
+| Part | Rule | Numbers |
+|---|---|---|
+| Track's grid (7.2) | As many columns as fit cards at least the minimum wide, up to the most columns; with that many, a card grows to its maximum and the grid then stops growing and is centred. | Cards 160 to 240 points wide, at most 6 columns (so at most 1,500 points). A phone has 2, an iPad mini in portrait 4, an iPad Pro 13-inch 5 in portrait and 6 in landscape. |
+| Pages of one column | Tasks, Settings, the full history, and Task details and Trends below the two-column width: one column, centred. | At most 640 points wide. |
+| Task details and Trends | Two columns side by side once the content may be wide enough, centred. Each column is then wide enough for the heat calendar's grid and its panel. | From 960 points (the iPad Pro 13-inch either way up, an 11-inch iPad or an iPad mini in landscape); at most 1,120 points for both; 15 points apart. |
+| Sheets (7.6) | A panel as wide as a page's column, centred, over the dimmed screen; on a phone, the whole width. | At most 640 points. |
+| Tab bar and undo banner | Keep their pill shape, centred. | At most 480 points. |
+| Heat calendar | Its grid of days or months, so the cells stay a comfortable size. | At most 440 points. |
+| Empty states (7.11) | The panel is a page's column wide, centred; the tips note is as wide, at the left over the cards it is about. | At most 640 points. |
+
+**The two columns.** The parts of a page are written once, in the phone's order, and each says which column it takes when there are two (`SLColumnsLayout`, with `slColumn(_:)`); with one column they stack in the written order, so the phone is unchanged.
+
+- **Task details**: on the left, the tracker card, the notes, Undo last, a value task's headline numbers, the two average cards, the streak row and the log; on the right, a value task's graph of readings with Import values, the heat calendar and the graph. A hidden section (7.3) leaves its column shorter, and with Emphasise streaks off the streak row is at the foot of the left column.
+- **Trends**: the title across both; on the left, the heat calendar, the two average cards and Top streaks; on the right, the graph and the Most completed and Most neglected lists. With nothing to chart, the page is its empty state in one column.
+
+**Track's move** (7.2) uses the same geometry (`TrackGridGeometry`, built from `SLLayout`). A change of width while a card travels (the iPad turned, a Split View resized) ends the move at once, in the new order on the new grid.
+
+**The keyboard.** A field low in the form, typed in with the iPad on its side, is scrolled above the keyboard; the compact sheets (7.6) sit above it as on the phone.
 
 ## 8. Interaction
 
@@ -1081,7 +1104,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 9. **Per-task colours.** Decided in 26.0.4 with the owner: a task's colour tints its card (surface, fill, faint icon); precedence is the task's own colour, then its category's, then the glass tint. Eight presets and None (9.1). See 7.2 and 7.4.
 10. **Tasks and Settings screens.** Specified in text only; mock them before or after building.
 11. **Empty and first-run states.** Decided after 26.0.16 (7.11): each empty screen says what will appear there and offers at most one button; a welcome with the card gestures until the first task, then a closable note of the gestures above the cards until the first log; a filter that hides every card names the filter.
-12. **iPad layout.** Not designed. Default: the phone layout, with more grid columns on wide screens.
+12. **iPad layout.** Decided after 26.0.19 (7.12): the phone's screens, laid out from the width alone. Track has up to six columns of cards 160 to 240 points wide; Task details and Trends have two columns from 960 points; other pages and the sheets are one column at most 640 points wide, centred. A narrow Split View or Slide Over window looks like the phone.
 13. **Daily value for weekly and monthly tasks** (6.4), **heat weights** (6.8) and **Track ordering** (6.9), with what it learns from history, are proposals to tune on a device.
 
 ## 13. Later ideas
@@ -1106,6 +1129,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
   - **Words.** Whether the explanations reuse the form's own lines.
   - **"Pick the styles".** The task's colour and icon, or surface styles, which wait for the graphics version (section 2).
   - **Scope.** New tasks only or editing too, what Cancel does halfway, and where the "Guided or manual" choice appears.
+- iPad extras: pointer hover on cards and buttons, keyboard shortcuts (log, undo, new task, switch tabs), and more than one window. Not built; the iPad has the phone's touch interface (7.12).
 - Tip jar, added after release as in Pull State.
 - Finances area.
 
@@ -1115,7 +1139,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 
 **Track and the card**
 
-- The grid uses as many columns as fit cards at least 160 points wide: two on a phone, more on an iPad.
+- The grid uses as many columns as fit cards at least 160 points wide, at most six: two on a phone, more on an iPad (7.12).
 - The quick stat cycles only through stats the task has. No-limit tasks have no averages (since 26.0.13 they have their 7- and 30-day totals instead, 8.1); a no-limit Avoid task has no streak. A saved stat that no longer applies is shown as progress and kept, so it comes back when it applies again (a value task's value, 7.10).
 - An "at least" task past its target shows the count going on ("9/8" "Complete").
 - The hold: the finger rests for 0.12 seconds, then the fill travels for the rest of the 0.6 seconds and the entry is saved when it arrives. Kept down, it continues as in 8.2 (until 26.0.4 nothing more happened until the finger lifted). Moving the finger more than 18 points turns the hold into a scroll and ends it like a lift. Lifting after a hold is not also a tap. A card that leaves the screen mid-hold (another finger on a tab) drops the hold at once and logs nothing more. VoiceOver's "Log one" logs one, with the landing's haptic.
@@ -1153,7 +1177,7 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 **Tasks**
 
 - Each row has a handle on the right; dragging the handle reorders. VoiceOver has "Move up" and "Move down" on the handle.
-- The title and the Add button are a header pinned above the scrolling list (`SLScreen`'s pinned header). The rows scroll up to the header's lower edge and fade out over the last 15 points; at the bottom they still scroll under the tab bar. On a wide screen the header keeps to the page's 720-point column. (The system's soft scroll edge under a bar was tried first; over this background it left the rows readable behind the title.)
+- The title and the Add button are a header pinned above the scrolling list (`SLScreen`'s pinned header). The rows scroll up to the header's lower edge and fade out over the last 15 points; at the bottom they still scroll under the tab bar. On a wide screen the header keeps to the page's 640-point column (7.12). (The system's soft scroll edge under a bar was tried first; over this background it left the rows readable behind the title.)
 - Archived rows have Restore and an edit button.
 
 **Task colour (26.0.4)**
@@ -1231,10 +1255,6 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - Reduce Transparency: every surface gets an opaque dark base and nothing is blurred.
 - Increase Contrast: borders at white 30%, secondary text becomes primary.
 - Only the tab bar, the sheet, and a card while it travels over others (7.2) blur what is behind them. The other surfaces do not, pending a look on a device. A surface's blur is a parameter of `SLSurface` (`lift`), drawn by the style.
-
-**iPad (12.12)**
-
-- iPad uses the phone layout with more grid columns; other pages are at most 720 points wide and centred, and the tab bar at most 480.
 
 **Opening the store**
 
