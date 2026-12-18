@@ -162,7 +162,7 @@ struct TrendsView: View {
                     .padding(.horizontal, 4)
                     .accessibilityIdentifier("no-streaks")
             } else {
-                HStack(spacing: 12) {
+                SLStatGrid {
                     ForEach(streaks, id: \.id) { streak in
                         SLStatCard(value: String(streak.current), label: streak.name)
                     }

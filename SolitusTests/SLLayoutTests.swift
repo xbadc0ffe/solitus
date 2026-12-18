@@ -164,6 +164,17 @@ import Testing
         #expect(page.stack(heights: [], placements: []).height == 0)
     }
 
+    /// Side by side, VoiceOver reads what is across both first, then the
+    /// whole left column, then the right (DESIGN.md 9.5).
+    @Test func voiceOverReadsTheLeftColumnBeforeTheRight() {
+        let order: [SLColumnPlacement] = [.primary, .secondary, .primary, .across, .secondary]
+        let read = order.indices.sorted { a, b in
+            let (pa, pb) = (order[a].readingPriority, order[b].readingPriority)
+            return pa != pb ? pa > pb : a < b
+        }
+        #expect(read == [3, 0, 2, 1, 4])
+    }
+
     // MARK: Sheets
 
     @Test func sheetsAreAtMostAPageColumnWide() {

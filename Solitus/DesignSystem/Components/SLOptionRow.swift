@@ -31,7 +31,10 @@ struct SLOptionRow: View {
                 Text(title)
                     .font(theme.font(.body))
                     .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
-                    .lineLimit(1)
+                    // Wraps rather than cut a long choice short ("Month
+                    // first: March 5, 2014" at a large text size).
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 8)
                 Spacer(minLength: 4)
                 if isSelected {
                     Image(systemName: "checkmark")
@@ -47,6 +50,7 @@ struct SLOptionRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityAddTraits(.isButton)
+        .slSelected(isSelected)
     }
 }

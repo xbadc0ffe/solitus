@@ -22,8 +22,11 @@ struct SLTabBar: View {
                         Image(systemName: section.symbol)
                             .font(.system(size: 18, weight: isSelected ? .semibold : .regular))
                             .frame(width: 22, height: 22)
+                        // The labels stop growing sooner than other text;
+                        // held, a tab shows itself large instead, as the
+                        // system's tab bars do.
                         Text(section.title)
-                            .font(theme.font(isSelected ? .captionStrong : .caption))
+                            .font(theme.typography.font(isSelected ? .captionStrong : .caption, maxScale: theme.typography.compactMaxScale))
                             .lineLimit(1)
                     }
                     .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
@@ -33,7 +36,11 @@ struct SLTabBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(section.title)
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                .slSelected(isSelected)
+                .accessibilityShowsLargeContentViewer {
+                    Image(systemName: section.symbol)
+                    Text(section.title)
+                }
             }
         }
         .frame(height: metrics.tabBarHeight)

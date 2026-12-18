@@ -44,6 +44,10 @@ struct SLSheetHost<Item: Identifiable, SheetContent: View>: ViewModifier {
                     .onTapGesture { dismiss() }
                     .accessibilityLabel("Close")
                     .accessibilityAddTraits(.isButton)
+                    // Left before the sheet in VoiceOver's order: where
+                    // frames overlap, the later element takes a touch, so
+                    // this full-screen button after the sheet would take
+                    // every touch meant for the sheet's controls.
                     .transition(.opacity)
                     .zIndex(1)
             }
@@ -106,6 +110,10 @@ struct SLSheetHost<Item: Identifiable, SheetContent: View>: ViewModifier {
         // (DESIGN.md 7.12).
         .frame(maxWidth: theme.metrics.layout.sheetMaxWidth)
         .background(SLSurface(role: .sheet).ignoresSafeArea(edges: .bottom))
+        // VoiceOver's escape gesture (a two-finger Z) closes it, as it
+        // closes a system sheet.
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { dismiss() }
     }
 
     private func dismiss() {
@@ -143,28 +151,114 @@ struct SLSheetBar: View {
 
     var body: some View {
         let palette = theme.palette
-        ZStack {
+        SLSheetBarLayout {
             Text(title)
                 .font(theme.font(.body).weight(.semibold))
                 .foregroundStyle(palette.textPrimary)
+                .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            HStack {
-                Button(leading, action: onLeading)
-                    .foregroundStyle(palette.textSecondary)
-                    // The scrim and the grabber are also called "Close".
-                    .accessibilityIdentifier("sheet-leading")
-                Spacer()
-                if let trailing {
-                    Button(trailing, action: onTrailing)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(trailingEnabled ? palette.textPrimary : palette.textFaint)
-                        .disabled(!trailingEnabled)
-                }
+            Button(action: onLeading) {
+                barLabel(leading, alignment: .leading)
             }
-            .buttonStyle(.plain)
-            .font(theme.font(.body))
+            .foregroundStyle(palette.textSecondary)
+            // The scrim and the grabber are also called "Close".
+            .accessibilityIdentifier("sheet-leading")
+            if let trailing {
+                Button(action: onTrailing) {
+                    barLabel(trailing, alignment: .trailing)
+                }
+                .fontWeight(.semibold)
+                .foregroundStyle(trailingEnabled ? palette.textPrimary : palette.textFaint)
+                .disabled(!trailingEnabled)
+            }
         }
+        .buttonStyle(.plain)
+        .font(theme.font(.body))
         .frame(minHeight: theme.metrics.minTapTarget)
         .padding(.horizontal, theme.metrics.screenMargin)
+    }
+
+    /// A bar button's word, with a touch area of at least 44 by 44 points
+    /// around it; the word stays at the bar's edge.
+    private func barLabel(_ title: String, alignment: Alignment) -> some View {
+        let tap = theme.metrics.minTapTarget
+        return Text(title)
+            .frame(minWidth: tap, minHeight: tap, alignment: alignment)
+            .contentShape(Rectangle())
+    }
+}
+
+/// A sheet bar's title, centred, with its buttons at either edge. Where
+/// the title would reach a button (long titles, large text) the buttons
+/// keep their row and the title goes on a line of its own beneath them,
+/// rather than running under them. Subviews: the title, the leading
+/// button and, optionally, the trailing one.
+struct SLSheetBarLayout: Layout {
+    /// The least space between the title and a button.
+    var gap: CGFloat = 8
+    /// Between the buttons' row and a title beneath it.
+    var lineSpacing: CGFloat = 2
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? ideal(subviews)
+        let parts = measure(width: width, subviews: subviews)
+        return CGSize(width: width, height: parts.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let title = subviews.first else { return }
+        let parts = measure(width: bounds.width, subviews: subviews)
+        let buttons = subviews.dropFirst()
+        if parts.inline {
+            let midY = bounds.minY + parts.height / 2
+            title.place(at: CGPoint(x: bounds.midX, y: midY), anchor: .center, proposal: ProposedViewSize(parts.title))
+            if let leading = buttons.first {
+                leading.place(at: CGPoint(x: bounds.minX, y: midY), anchor: .leading, proposal: .unspecified)
+            }
+            if buttons.count > 1, let trailing = buttons.last {
+                trailing.place(at: CGPoint(x: bounds.maxX, y: midY), anchor: .trailing, proposal: .unspecified)
+            }
+        } else {
+            let rowMidY = bounds.minY + parts.buttonHeight / 2
+            if let leading = buttons.first {
+                leading.place(at: CGPoint(x: bounds.minX, y: rowMidY), anchor: .leading, proposal: .unspecified)
+            }
+            if buttons.count > 1, let trailing = buttons.last {
+                trailing.place(at: CGPoint(x: bounds.maxX, y: rowMidY), anchor: .trailing, proposal: .unspecified)
+            }
+            title.place(
+                at: CGPoint(x: bounds.midX, y: bounds.minY + parts.buttonHeight + lineSpacing),
+                anchor: .top,
+                proposal: ProposedViewSize(width: bounds.width, height: nil)
+            )
+        }
+    }
+
+    private struct Parts {
+        var inline: Bool
+        var title: CGSize
+        var buttonHeight: CGFloat
+        var height: CGFloat
+    }
+
+    private func ideal(_ subviews: Subviews) -> CGFloat {
+        guard let title = subviews.first else { return 0 }
+        let side = subviews.dropFirst().map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        return title.sizeThatFits(.unspecified).width + 2 * (side + gap)
+    }
+
+    private func measure(width: CGFloat, subviews: Subviews) -> Parts {
+        guard let title = subviews.first else {
+            return Parts(inline: true, title: .zero, buttonHeight: 0, height: 0)
+        }
+        let buttons = subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }
+        let side = buttons.map(\.width).max() ?? 0
+        let buttonHeight = buttons.map(\.height).max() ?? 0
+        let titleIdeal = title.sizeThatFits(.unspecified)
+        if titleIdeal.width + 2 * (side + gap) <= width {
+            return Parts(inline: true, title: titleIdeal, buttonHeight: buttonHeight, height: max(titleIdeal.height, buttonHeight))
+        }
+        let wrapped = title.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return Parts(inline: false, title: wrapped, buttonHeight: buttonHeight, height: buttonHeight + lineSpacing + wrapped.height)
     }
 }

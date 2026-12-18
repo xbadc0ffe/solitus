@@ -27,13 +27,16 @@ struct SolitusApp: App {
 
     var body: some Scene {
         WindowGroup {
-            switch store {
-            case .opened(let container):
-                RootView()
-                    .modelContainer(container)
-            case .failed(let failure):
-                StoreFailureView(failure: failure)
+            Group {
+                switch store {
+                case .opened(let container):
+                    RootView()
+                        .modelContainer(container)
+                case .failed(let failure):
+                    StoreFailureView(failure: failure)
+                }
             }
+            .debugAccessibilityOverrides()
         }
     }
 }

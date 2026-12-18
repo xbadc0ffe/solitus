@@ -116,4 +116,17 @@ struct FillCardContrastTests {
         let last = Level.heatRamp[Level.heatRamp.count - 1]
         #expect(isClose(top.red, last.red) && isClose(top.green, last.green) && isClose(top.blue, last.blue))
     }
+
+    /// A heat cell's day number keeps 4.5:1 on its step's colour (DESIGN.md
+    /// 9.3): light on steps 0 to 3, dark on 4 and 5. The cell is filled
+    /// opaque in the step's colour, so nothing else is behind the number.
+    /// Checked here because XCTest's own contrast audit cannot finish on
+    /// the calendar's 30 cells ("Audit failed to complete in time").
+    @Test func heatCellNumbersKeepTheirContrast() {
+        for (step, color) in Level.heatRamp.enumerated() {
+            let number = step >= 4 ? Level.heatNumberDark : Level.heatNumberLight
+            let ratio = number.contrastRatio(with: color)
+            #expect(ratio >= Self.minimum, "step \(step): \(ratio)")
+        }
+    }
 }

@@ -31,8 +31,10 @@ struct SLBanner: View {
                             .foregroundStyle(palette.textSecondary)
                     }
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                // At accessibility text sizes the words wrap and the
+                // banner grows taller.
+                .lineLimit(theme.dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(SLTypography.minimumTextScale)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("banner-message")

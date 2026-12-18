@@ -13,37 +13,89 @@ struct SLSegmented<Value: Hashable>: View {
     @Namespace private var namespace
 
     var body: some View {
-        let metrics = theme.metrics
-        HStack(spacing: 0) {
-            ForEach(options, id: \.value) { option in
-                let isSelected = option.value == selection
-                Button {
-                    withAnimation(.snappy(duration: 0.22)) {
-                        selection = option.value
-                    }
-                } label: {
-                    Text(option.title)
-                        .font(theme.font(.body))
-                        .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .padding(.horizontal, 6)
-                        .frame(maxWidth: .infinity, minHeight: metrics.minTapTarget - 6)
-                        .background {
-                            if isSelected {
-                                SLSurface(role: .raised)
-                                    .matchedGeometryEffect(id: "selected", in: namespace)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(spokenTitles[option.value] ?? option.title)
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        // Side by side while every option fits its equal share at 80% of
+        // its size or more; otherwise one above another, as at the largest
+        // text sizes, rather than cut short.
+        ViewThatFits(in: .horizontal) {
+            SLEqualRow(minimumScale: SLSegmented.minimumScale) {
+                segments(stacked: false)
+            }
+            VStack(spacing: 0) {
+                segments(stacked: true)
             }
         }
         .padding(3)
         .background(SLSurface(role: .well))
+    }
+
+    /// The least a title shrinks to in a row before the options stack.
+    static var minimumScale: CGFloat { SLTypography.minimumTextScale }
+
+    private func segments(stacked: Bool) -> some View {
+        let metrics = theme.metrics
+        return ForEach(options, id: \.value) { option in
+            let isSelected = option.value == selection
+            Button {
+                withAnimation(.snappy(duration: 0.22)) {
+                    selection = option.value
+                }
+            } label: {
+                Text(option.title)
+                    .font(theme.font(.body))
+                    .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
+                    .lineLimit(stacked ? nil : 1)
+                    .minimumScaleFactor(stacked ? 1 : SLSegmented.minimumScale)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: stacked)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, stacked ? 8 : 0)
+                    .frame(maxWidth: .infinity, minHeight: metrics.minTapTarget - 6)
+                    .background {
+                        if isSelected {
+                            SLSurface(role: .raised)
+                                .matchedGeometryEffect(id: "selected", in: namespace)
+                        }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(spokenTitles[option.value] ?? option.title)
+            .slSelected(isSelected)
+        }
+    }
+}
+
+/// A row of views of equal width, side by side (a segmented control's
+/// options). Its ideal width is what the widest needs, at `minimumScale`
+/// of its size, times their number: inside a `ViewThatFits`, the row is
+/// taken only where every view gets that much.
+struct SLEqualRow: Layout {
+    var minimumScale: CGFloat = 1
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let count = CGFloat(subviews.count)
+        let width: CGFloat
+        if let proposed = proposal.width, proposed.isFinite {
+            width = proposed
+        } else {
+            let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+            width = widest * minimumScale * count
+        }
+        let share = width / count
+        let height = subviews.map { $0.sizeThatFits(ProposedViewSize(width: share, height: proposal.height)).height }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let share = bounds.width / CGFloat(subviews.count)
+        for (index, subview) in subviews.enumerated() {
+            subview.place(
+                at: CGPoint(x: bounds.minX + share * CGFloat(index), y: bounds.minY),
+                proposal: ProposedViewSize(width: share, height: bounds.height)
+            )
+        }
     }
 }
 
@@ -60,28 +112,65 @@ struct SLStepper: View {
     @Environment(\.slTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .font(theme.font(.body))
-                .foregroundStyle(theme.palette.textPrimary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 4)
-            button("minus", enabled: value - step >= range.lowerBound) { value -= step }
-                .accessibilityLabel("Less")
-            Text(format(value))
-                .font(theme.font(.body).weight(.semibold))
-                .foregroundStyle(theme.palette.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(minWidth: 58)
-                .contentTransition(.numericText())
-            button("plus", enabled: value + step <= range.upperBound) { value += step }
-                .accessibilityLabel("More")
+        Group {
+            // At accessibility text sizes the label goes above the buttons
+            // and wraps, rather than being cut short beside them.
+            if theme.dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    labelText
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        controls
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                // One row, the controls as siblings of the label, so the
+                // value keeps its full width beside a long label.
+                HStack(spacing: 8) {
+                    labelText
+                        .lineLimit(2)
+                        .minimumScaleFactor(SLTypography.minimumTextScale)
+                    Spacer(minLength: 4)
+                    controls
+                }
+            }
         }
-        .accessibilityElement(children: .contain)
+        // One element for VoiceOver: swiping up or down changes the value,
+        // as on the system's steppers.
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(format(value))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                if value + step <= range.upperBound { value += step }
+            case .decrement:
+                if value - step >= range.lowerBound { value -= step }
+            @unknown default:
+                break
+            }
+        }
+    }
+
+    private var labelText: some View {
+        Text(label)
+            .font(theme.font(.body))
+            .foregroundStyle(theme.palette.textPrimary)
+    }
+
+    @ViewBuilder private var controls: some View {
+        button("minus", enabled: value - step >= range.lowerBound) { value -= step }
+            .accessibilityLabel("Less")
+        Text(format(value))
+            .font(theme.font(.body).weight(.semibold))
+            .foregroundStyle(theme.palette.textPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(SLTypography.minimumTextScale)
+            .frame(minWidth: 58)
+            .contentTransition(.numericText())
+        button("plus", enabled: value + step <= range.upperBound) { value += step }
+            .accessibilityLabel("More")
     }
 
     private func button(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -175,7 +264,7 @@ struct SLChip: View {
                 .font(theme.font(.body))
                 .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(SLTypography.minimumTextScale)
                 .padding(.horizontal, gap > 0 ? gap / 2 + 4 : 10)
                 .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget)
                 .background(
@@ -185,7 +274,7 @@ struct SLChip: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .slSelected(isSelected)
     }
 }
 
@@ -202,8 +291,15 @@ struct SLTextField: View {
     /// Makes the field multi-line: Return starts a new line, and the field
     /// grows with its text between these numbers of lines, then scrolls.
     var lines: ClosedRange<Int>?
+    /// What VoiceOver calls the field; the placeholder when nil. Every
+    /// field has a name, also once it holds text.
+    var label: String?
 
     @Environment(\.slTheme) private var theme
+    /// Focus when the caller gives none.
+    @FocusState private var ownFocus: Bool
+
+    private var focusBinding: FocusState<Bool>.Binding { focus ?? $ownFocus }
 
     var body: some View {
         let palette = theme.palette
@@ -217,14 +313,14 @@ struct SLTextField: View {
             if let lines {
                 TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(palette.textFaint), axis: .vertical)
                     .lineLimit(lines)
-                    .modifier(SLOptionalFocus(focus: focus))
+                    .focused(focusBinding)
                     .font(theme.font(.body))
                     .foregroundStyle(palette.textPrimary)
                     .tint(palette.textPrimary)
                     .padding(.vertical, 11)
             } else {
                 TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(palette.textFaint))
-                    .modifier(SLOptionalFocus(focus: focus))
+                    .focused(focusBinding)
                     .font(theme.font(.body))
                     .foregroundStyle(palette.textPrimary)
                     .tint(palette.textPrimary)
@@ -247,19 +343,16 @@ struct SLTextField: View {
         }
         .padding(.horizontal, 12)
         .frame(minHeight: theme.metrics.minTapTarget)
-        .background(SLSurface(role: .well))
-    }
-}
-
-private struct SLOptionalFocus: ViewModifier {
-    let focus: FocusState<Bool>.Binding?
-
-    func body(content: Content) -> some View {
-        if let focus {
-            content.focused(focus)
-        } else {
-            content
+        .background {
+            // A touch on the well around the text focuses the field: a
+            // multi-line field is only as tall as its text, inside 11
+            // points of well above and below. The field itself, in front,
+            // takes its own touches.
+            SLSurface(role: .well)
+                .contentShape(Rectangle())
+                .onTapGesture { focusBinding.wrappedValue = true }
         }
+        .accessibilityLabel(label ?? placeholder)
     }
 }
 

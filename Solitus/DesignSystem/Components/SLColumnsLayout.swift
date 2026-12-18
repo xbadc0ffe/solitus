@@ -48,7 +48,35 @@ private nonisolated struct SLColumnKey: LayoutValueKey {
 extension View {
     /// Where this part of a page goes when it has two columns
     /// (`SLColumnsLayout`). With one column it stays where it is written.
+    /// With two, VoiceOver reads it in its column's turn
+    /// (`SLColumnPlacement.readingPriority`); a part left in the left
+    /// column by default needs nothing.
     func slColumn(_ placement: SLColumnPlacement) -> some View {
-        layoutValue(key: SLColumnKey.self, value: placement)
+        modifier(SLColumnPart(placement: placement))
+    }
+}
+
+private struct SLColumnPart: ViewModifier {
+    let placement: SLColumnPlacement
+
+    @Environment(\.slColumnsSideBySide) private var sideBySide
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .contain)
+            .accessibilitySortPriority(sideBySide ? placement.readingPriority : 0)
+            .layoutValue(key: SLColumnKey.self, value: placement)
+    }
+}
+
+private struct SLColumnsSideBySideKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether the page's `SLColumnsLayout` has two columns now.
+    var slColumnsSideBySide: Bool {
+        get { self[SLColumnsSideBySideKey.self] }
+        set { self[SLColumnsSideBySideKey.self] = newValue }
     }
 }

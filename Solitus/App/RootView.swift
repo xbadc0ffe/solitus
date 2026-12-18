@@ -59,6 +59,10 @@ struct RootView: View {
                 // The keyboard belongs to a sheet; the page behind it stays
                 // where it is.
                 .ignoresSafeArea(.keyboard, edges: .bottom)
+                // VoiceOver reads the page before the tab bar, as it is
+                // drawn, rather than the bar first. The bar, later, also
+                // takes a touch where the page scrolls under it.
+                .accessibilitySortPriority(1)
 
             SLTabBar(sections: sections, selection: $selection)
                 .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -73,6 +77,7 @@ struct RootView: View {
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         }
+        .accessibilityElement(children: .contain)
         .slSheet(item: $router.sheet, isCompact: \.isCompact) { route in
             switch route {
             case .addTask:

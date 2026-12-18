@@ -17,7 +17,12 @@ nonisolated enum SLPaletteLevels {
     /// The red of a logged Avoid task.
     static let alert = SLRGB(226, 92, 72)
     static let alertEdgeColor = SLRGB(240, 128, 108)
-    static let alertText = SLRGB(244, 140, 120)
+    /// Text for destructive actions, and an over-the-limit count. On a
+    /// raised button it lies on the brightest plain surface the app draws:
+    /// measured from screenshots at 5.1:1 on the Erase data sheet and 6.0:1
+    /// in Settings (it was 244, 140, 120: 4.2:1 and 4.9:1, and 4.5:1 in
+    /// Settings on a larger phone).
+    static let alertText = SLRGB(252, 164, 146)
 
     // MARK: Text, as white at these opacities
 

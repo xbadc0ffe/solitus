@@ -18,6 +18,8 @@ struct SLScreen<Header: View, Content: View>: View {
     var fadesUnderBar = false
 
     @Environment(\.slTheme) private var theme
+    /// Whether `SLColumnsLayout` has two columns, for VoiceOver's order.
+    @State private var sideBySide = false
 
     /// Space above the first thing on the page.
     private static var topPadding: CGFloat { 20 }
@@ -80,6 +82,11 @@ struct SLScreen<Header: View, Content: View>: View {
                     SLColumnsLayout(layout: metrics.layout, spacing: metrics.panelSpacing) {
                         content
                     }
+                    .environment(\.slColumnsSideBySide, sideBySide)
+                    .accessibilityElement(children: .contain)
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        metrics.layout.pageColumns(width: proxy.size.width, spacing: metrics.panelSpacing).count == 2
+                    } action: { sideBySide = $0 }
                 } else {
                     VStack(alignment: .leading, spacing: metrics.panelSpacing) {
                         content
@@ -150,7 +157,7 @@ struct SLScreenTitle: View {
         Text(text)
             .font(theme.font(.header))
             .foregroundStyle(theme.palette.textPrimary)
-            .frame(height: theme.metrics.headerHeight)
+            .frame(minHeight: theme.metrics.headerHeight)
             .padding(.horizontal, 4)
             .accessibilityAddTraits(.isHeader)
     }

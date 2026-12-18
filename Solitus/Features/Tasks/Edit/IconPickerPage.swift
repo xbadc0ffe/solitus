@@ -137,7 +137,7 @@ struct IconPickerPage: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(icon.spokenName)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .slSelected(isSelected)
         .accessibilityIdentifier(identifier)
     }
 

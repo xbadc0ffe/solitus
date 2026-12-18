@@ -85,6 +85,19 @@ nonisolated enum SLColumnPlacement: Hashable, Sendable {
     case secondary
     /// Across both, below everything before it (a page title).
     case across
+
+    /// With two columns, the order VoiceOver reads the parts in, as a sort
+    /// priority (higher first): what is across both, then the left column,
+    /// then the right, each top to bottom. Left alone, VoiceOver goes by
+    /// height and jumps between the columns. The one part across both,
+    /// Trends' title, is at the top.
+    var readingPriority: Double {
+        switch self {
+        case .across: 1
+        case .primary: 0
+        case .secondary: -1
+        }
+    }
 }
 
 /// One or two columns of a page, and where each part goes (DESIGN.md 7.12).

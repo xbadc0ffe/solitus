@@ -84,8 +84,9 @@ struct TrackFilterStrip: View {
                     Text(name)
                         .font(theme.font(.body).weight(.semibold))
                         .foregroundStyle(palette.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        // Wraps at accessibility text sizes.
+                        .lineLimit(theme.dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .minimumScaleFactor(SLTypography.minimumTextScale)
                         .contentTransition(.opacity)
                     Text(count)
                         .font(theme.font(.secondary))

@@ -76,7 +76,6 @@ struct PreferredSlotsGroup: View {
 
     // MARK: Rows
 
-    private static let rowHeight: CGFloat = 50
     private static let rowSpacing: CGFloat = 8
     /// Extra space between an open picker and the next row.
     private static let editorGap: CGFloat = 10
@@ -86,40 +85,26 @@ struct PreferredSlotsGroup: View {
     private static let chipGap: CGFloat = 4
 
     private func slotRow(_ slot: SlotRule?, at index: Int) -> some View {
-        let palette = theme.palette
         let isEditing = editingSlot == index
         let name = TaskDraft.slotName(index: index, period: draft.period)
         let value = slot.map(slotTitle) ?? TaskDraft.emptySlotTitle(period: draft.period)
-        let symbol = isEditing ? "chevron.up" : (slot == nil ? "plus" : "chevron.down")
         return Button {
             toggleSlot(slot, at: index)
         } label: {
-            HStack(spacing: 12) {
-                Text(name)
-                    .font(theme.font(.secondary))
-                    .foregroundStyle(palette.textSecondary)
-                    .lineLimit(1)
-                    .frame(minWidth: 84, alignment: .leading)
-                Text(value)
-                    .font(theme.font(.body))
-                    .foregroundStyle(slot == nil ? palette.textFaint : palette.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 4)
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isEditing ? palette.textPrimary : palette.textFaint)
-            }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: PreferredSlotsGroup.rowHeight)
-            .background(SLSurface(role: isEditing ? .raised : .well, cornerRadius: theme.metrics.wellRadius))
-            .contentShape(Rectangle())
+            SLChoiceRowLabel(
+                title: name,
+                value: value,
+                isPlaceholder: slot == nil,
+                isOpen: isEditing,
+                symbol: !isEditing && slot == nil ? "plus" : nil
+            )
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name): \(slot == nil ? "not set" : value)")
         .accessibilityHint(isEditing ? "Closes the picker" : "Opens a picker under this row")
-        .accessibilityAddTraits(isEditing ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityAddTraits(.isButton)
+        .slSelected(isEditing)
         .accessibilityIdentifier("slot-\(index)")
     }
 
@@ -360,17 +345,21 @@ struct PreferredSlotsGroup: View {
     /// The reminder's own text (DESIGN.md 10), with the default as its
     /// placeholder: what the first reminder would say without it.
     private var reminderText: some View {
-        VStack(alignment: .leading, spacing: PreferredSlotsGroup.rowSpacing) {
-            HStack(spacing: 12) {
+        // At accessibility text sizes the name goes above the field.
+        let messageRow = theme.dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return VStack(alignment: .leading, spacing: PreferredSlotsGroup.rowSpacing) {
+            messageRow {
                 Text("Message")
                     .font(theme.font(.body))
                     .foregroundStyle(theme.palette.textPrimary)
                     .accessibilityHidden(true)
                 SLTextField(
                     placeholder: draft.reminderTextPlaceholder(calendar: clock.calendar),
-                    text: $draft.reminderText
+                    text: $draft.reminderText,
+                    label: "Reminder message"
                 )
-                .accessibilityLabel("Reminder message")
                 .accessibilityIdentifier("reminder-text")
             }
             SLNote(draft.reminderTextNote)

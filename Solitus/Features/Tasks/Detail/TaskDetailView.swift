@@ -175,14 +175,10 @@ struct TaskDetailView: View {
     private func valueCards(history: TaskHistory) -> some View {
         let cards = ValueStats(values: history.values, today: now.today)
             .cards(format: task.valueFormat, calendar: clock.calendar)
-        return VStack(spacing: 12) {
-            ForEach([Array(cards.prefix(3)), Array(cards.dropFirst(3))], id: \.first?.id) { row in
-                HStack(spacing: 12) {
-                    ForEach(row) { card in
-                        SLStatCard(value: card.value, label: card.label, spokenValue: card.spokenValue)
-                            .accessibilityIdentifier("value-stat-" + card.id)
-                    }
-                }
+        return SLStatGrid {
+            ForEach(cards) { card in
+                SLStatCard(value: card.value, label: card.label, spokenValue: card.spokenValue)
+                    .accessibilityIdentifier("value-stat-" + card.id)
             }
         }
     }
@@ -262,7 +258,7 @@ struct TaskDetailView: View {
     private func streaks(history: TaskHistory, snapshot: TaskSnapshot) -> some View {
         let hasStreak = history.rules.isScored || history.rules.kind == .do
         let streak = snapshot.streak
-        return HStack(spacing: 12) {
+        return SLStatGrid {
             SLStatCard(value: hasStreak ? String(streak.current) : CardStatusFormatter.dash, label: "Current")
             SLStatCard(
                 value: hasStreak ? streak.average.formatted(.number.precision(.fractionLength(0...1))) : CardStatusFormatter.dash,

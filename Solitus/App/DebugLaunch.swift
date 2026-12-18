@@ -83,6 +83,16 @@ import SwiftData
 ///                               device's clock (yyyy-MM-ddTHH:mm, local time)
 ///     -dayStartMinutes 240      set the day start (minutes after midnight) at launch,
 ///                               before `-seedSampleData` fills in today
+///     -reduceMotion             the app sees the system's Reduce Motion, Reduce Transparency,
+///     -reduceTransparency       Increase Contrast or Bold Text as on, whatever the device's
+///     -increaseContrast         settings: SwiftUI's environment values are overridden at the
+///     -boldText                 root (`debugAccessibilityOverrides`), for screenshots and UI
+///                               tests. The text size needs no argument of the app's: UIKit
+///                               reads `-UIPreferredContentSizeCategoryName
+///                               UICTContentSizeCategoryAccessibilityXXXL`
+///     -dumpAccessibility 3      after that many seconds, write the elements VoiceOver can reach,
+///                               in its order, to a11y-dump.txt in the app's temporary folder
+///                               (`AccessibilityDump`)
 enum DebugLaunch {
     #if DEBUG
     private static let arguments = ProcessInfo.processInfo.arguments
@@ -135,6 +145,11 @@ enum DebugLaunch {
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
     static let fixedNow: Date? = value(after: "-fixedNow").flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
     static let dayStartMinutes: Int? = value(after: "-dayStartMinutes").flatMap { Int($0) }
+    static let reduceMotion = arguments.contains("-reduceMotion")
+    static let reduceTransparency = arguments.contains("-reduceTransparency")
+    static let increaseContrast = arguments.contains("-increaseContrast")
+    static let boldText = arguments.contains("-boldText")
+    static let dumpAccessibility: Double? = value(after: "-dumpAccessibility").flatMap { Double($0) }
     #else
     static let startTab: AppSection? = nil
     static let openFirstTask = false
@@ -173,6 +188,11 @@ enum DebugLaunch {
     static let simulateStoreFailure = false
     static let fixedNow: Date? = nil
     static let dayStartMinutes: Int? = nil
+    static let reduceMotion = false
+    static let reduceTransparency = false
+    static let increaseContrast = false
+    static let boldText = false
+    static let dumpAccessibility: Double? = nil
     #endif
 
     /// Whether the app runs on the App Group's store, as it always does in

@@ -68,6 +68,10 @@ struct TaskListView: View {
     private func row(_ task: TaskItem, in ordered: [TaskItem]) -> some View {
         let palette = theme.palette
         let tap = theme.metrics.minTapTarget
+        // At accessibility text sizes the name and summary wrap, and the
+        // category goes on a line of its own.
+        let large = theme.dynamicTypeSize.isAccessibilitySize
+        let subtitle = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
         return HStack(spacing: 12) {
             Button {
                 router.sheet = .editTask(task)
@@ -80,24 +84,28 @@ struct TaskListView: View {
                             Text(task.name)
                                 .font(theme.font(.body))
                                 .foregroundStyle(palette.textPrimary)
-                                .lineLimit(1)
+                                .lineLimit(large ? nil : 1)
                             if task.isPriority {
                                 SLPriorityMark()
                             }
                         }
-                        HStack(spacing: 6) {
+                        subtitle {
                             Text(CardStatusFormatter.summary(rules: task.rules(in: clock.appDay)))
-                                .lineLimit(1)
+                                .lineLimit(large ? nil : 1)
                                 .layoutPriority(1)
                             // The category, as a label: a dot of its colour
                             // and its name.
                             if let category = task.category {
-                                Text("·")
-                                    .accessibilityHidden(true)
-                                SLColorDot(hex: category.colorHex ?? "", size: 7)
-                                Text(category.name)
-                                    .lineLimit(1)
-                                    .accessibilityLabel("Category \(category.name)")
+                                HStack(spacing: 6) {
+                                    if !large {
+                                        Text("·")
+                                            .accessibilityHidden(true)
+                                    }
+                                    SLColorDot(hex: category.colorHex ?? "", size: 7)
+                                    Text(category.name)
+                                        .lineLimit(large ? nil : 1)
+                                        .accessibilityLabel("Category \(category.name)")
+                                }
                             }
                         }
                         .font(theme.font(.secondary))
@@ -162,7 +170,7 @@ struct TaskListView: View {
                         Text(task.name)
                             .font(theme.font(.body))
                             .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
+                            .lineLimit(theme.dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         Spacer(minLength: 0)
                         SLButton(title: "Restore") {
                             task.isArchived = false

@@ -93,7 +93,8 @@ struct ValueGraphPanel: View {
                     .font(theme.font(.secondary).weight(.semibold))
                     .foregroundStyle(theme.palette.textPrimary)
             }
-            .lineLimit(1)
+            // Wraps at accessibility text sizes.
+            .lineLimit(theme.dynamicTypeSize.isAccessibilitySize ? nil : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -203,7 +204,7 @@ struct ValueGraph: View {
                 AxisValueLabel {
                     if let number = value.as(Double.self) {
                         Text(labels.number(number))
-                            .font(theme.font(.caption))
+                            .font(theme.typography.font(.caption, maxScale: theme.typography.compactMaxScale))
                             .foregroundStyle(palette.textSecondary)
                     }
                 }
@@ -215,7 +216,7 @@ struct ValueGraph: View {
                 AxisValueLabel {
                     if let date = value.as(Date.self), date >= labelFrom, date <= labelTo {
                         Text(axisLabel(date, stride: stride))
-                            .font(theme.font(.caption))
+                            .font(theme.typography.font(.caption, maxScale: theme.typography.compactMaxScale))
                             .foregroundStyle(palette.textSecondary)
                     }
                 }

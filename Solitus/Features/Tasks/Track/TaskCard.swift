@@ -135,13 +135,17 @@ struct TaskCard: View {
             Spacer(minLength: 8)
             // A caption with a shorter form uses it where the whole one
             // does not fit (a 375-point phone). A done card's check mark
-            // stays; its caption goes if there is no room for both.
+            // stays; its caption goes if there is no room for both. At
+            // accessibility text sizes the caption goes under the status
+            // instead, and the card grows taller.
             ViewThatFits(in: .horizontal) {
                 statusLine(caption: status.caption)
                 if let short = status.shortCaption {
                     statusLine(caption: short)
                 }
-                if emphasis.showsCheckMark {
+                if theme.dynamicTypeSize.isAccessibilitySize {
+                    stackedStatus
+                } else if emphasis.showsCheckMark {
                     statusLine(caption: nil)
                 }
             }
@@ -206,6 +210,14 @@ struct TaskCard: View {
                 Button(ClearOffer.actionName(for: rules)) { offerClear(fromHold: false) }
             }
         }
+        // Only Track's card opens the details; on Task details there is
+        // nothing to open.
+        .accessibilityActions {
+            if style == .track {
+                Button("Open details") { onOpen() }
+            }
+        }
+        // Outermost, so VoiceOver offers it first.
         .accessibilityAction(named: "Log one") {
             // A value task asks for its number first, as a hold does.
             if HoldSequence(rules: rules, count: count).asksForValue {
@@ -224,7 +236,6 @@ struct TaskCard: View {
             }
             justHeld = false
         }
-        .accessibilityAction(named: "Open details") { onOpen() }
     }
 
     /// The surface, the fill and the faint icon, in the card's colour or,
@@ -266,7 +277,32 @@ struct TaskCard: View {
                     .font(theme.font(.secondary))
                     .foregroundStyle(theme.palette.cardTextSecondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(SLTypography.minimumTextScale)
+                    .accessibilityIdentifier(SLTypography.givesWayIdentifier)
+            }
+        }
+    }
+
+    /// The status with its whole caption beneath it, wrapping: the last
+    /// form at accessibility text sizes.
+    private var stackedStatus: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if emphasis.showsCheckMark {
+                    SLDoneMark()
+                }
+                Text(status.value)
+                    .font(theme.font(.status))
+                    .foregroundStyle(theme.palette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(SLTypography.minimumTextScale)
+                    .contentTransition(.numericText())
+            }
+            if !status.caption.isEmpty {
+                Text(status.caption)
+                    .font(theme.font(.secondary))
+                    .foregroundStyle(theme.palette.cardTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

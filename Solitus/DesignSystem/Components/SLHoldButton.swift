@@ -39,7 +39,7 @@ struct SLHoldButton: View {
                 Text(isHolding && reduceMotion ? "Keep holding" : title)
                     .font(theme.font(.body))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(SLTypography.minimumTextScale)
             }
             .foregroundStyle(tone == .destructive ? palette.alertText : palette.textPrimary)
             .padding(.horizontal, 16)

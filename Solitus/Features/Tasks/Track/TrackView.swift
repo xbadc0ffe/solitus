@@ -183,13 +183,24 @@ struct TrackView: View {
     /// The date is the app's day, the day the cards track: with a 4 AM day
     /// start, at 1:30 AM on Saturday it still says Friday, beside "1:30 AM".
     private func header(filter: TrackFilter, name: String, cards: [TrackFilterCard], categories: [TrackFilterCategory]) -> some View {
-        TimelineView(.everyMinute) { _ in
+        // At accessibility text sizes the date and the time go one above
+        // the other, rather than being cut short side by side.
+        let large = theme.dynamicTypeSize.isAccessibilitySize
+        let dateAndTime = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
+        return TimelineView(.everyMinute) { _ in
             HStack(spacing: 10) {
-                Text(TrackView.dateText(now.today, calendar: clock.calendar))
-                    .accessibilityIdentifier("track-date")
-                Spacer(minLength: 0)
-                Text(clock.now.formatted(date: .omitted, time: .shortened))
-                    .accessibilityIdentifier("track-time")
+                dateAndTime {
+                    Text(TrackView.dateText(now.today, calendar: clock.calendar))
+                        .accessibilityIdentifier("track-date")
+                    if !large {
+                        Spacer(minLength: 0)
+                    }
+                    Text(clock.now.formatted(date: .omitted, time: .shortened))
+                        .accessibilityIdentifier("track-time")
+                }
+                if large {
+                    Spacer(minLength: 0)
+                }
                 TrackFilterButton(
                     filter: filter,
                     name: name,
@@ -206,7 +217,8 @@ struct TrackView: View {
             .font(theme.font(.header))
             .foregroundStyle(theme.palette.textPrimary)
             .lineLimit(1)
-            .frame(height: theme.metrics.headerHeight)
+            .minimumScaleFactor(large ? SLTypography.minimumTextScale : 1)
+            .frame(minHeight: theme.metrics.headerHeight)
             .padding(.leading, 4)
         }
     }

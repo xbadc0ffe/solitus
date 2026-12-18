@@ -114,9 +114,9 @@ struct NotesSheet: View {
                     placeholder: TaskNotes.placeholder,
                     text: $draft.text,
                     focus: $focused,
-                    lines: dynamicTypeSize.isAccessibilitySize ? TaskNotes.sheetLinesAtLargeText : TaskNotes.sheetLines
+                    lines: dynamicTypeSize.isAccessibilitySize ? TaskNotes.sheetLinesAtLargeText : TaskNotes.sheetLines,
+                    label: "Notes for \(task.name)"
                 )
-                .accessibilityLabel("Notes for \(task.name)")
                 .accessibilityIdentifier("notes-field")
                 SLNote(failure ?? "Closing keeps what you typed. Cancel leaves the notes as they were.")
                     .padding(.horizontal, 4)

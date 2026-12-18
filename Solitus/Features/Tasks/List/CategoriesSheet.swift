@@ -135,14 +135,15 @@ struct CategoriesSheet: View {
                     SLColorDot(hex: category.colorHex, size: 12)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
+                        // Both wrap at accessibility text sizes.
                         Text(category.name)
                             .font(theme.font(.body))
                             .foregroundStyle(palette.textPrimary)
-                            .lineLimit(1)
+                            .lineLimit(theme.dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         Text(count)
                             .font(theme.font(.secondary))
                             .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
+                            .lineLimit(theme.dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: isOpen ? "chevron.up" : "chevron.down")
@@ -156,7 +157,8 @@ struct CategoriesSheet: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(category.name), \(TaskTint.name(of: category.colorHex)), \(count)")
             .accessibilityHint(isOpen ? "Closes the editor" : "Opens the editor to rename, recolour or delete")
-            .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : [.isButton])
+            .accessibilityAddTraits(.isButton)
+            .slSelected(isOpen)
             .accessibilityIdentifier("category-row-" + category.name)
 
             Image(systemName: "line.3.horizontal")
@@ -178,9 +180,8 @@ struct CategoriesSheet: View {
     @ViewBuilder
     private func editor(_ category: TaskCategory) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SLTextField(placeholder: "Category name", text: $renameText)
+            SLTextField(placeholder: "Category name", text: $renameText, label: "Name")
                 .onSubmit(commitRename)
-                .accessibilityLabel("Name")
                 .accessibilityIdentifier("category-rename")
             if let renameProblem {
                 SLNote(renameProblem)

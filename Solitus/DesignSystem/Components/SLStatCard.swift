@@ -10,24 +10,157 @@ struct SLStatCard: View {
 
     @Environment(\.slTheme) private var theme
 
+    /// The least either line shrinks to. `SLStatGrid` puts fewer cards to
+    /// a row where they would need to shrink further.
+    static let minimumScale = SLTypography.minimumTextScale
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value)
-                .font(theme.font(.largeNumber))
-                .foregroundStyle(theme.palette.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(label)
-                .font(theme.font(.secondary))
-                .foregroundStyle(theme.palette.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+        // The lines' ideal width is what they need at `minimumScale`,
+        // measured on a hidden copy at that size: `SLStatGrid` reads it.
+        SLLeastWidthLayout {
+            lines
+            lines(at: SLStatCard.minimumScale)
+                .hidden()
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, theme.metrics.innerPadding)
         .frame(maxWidth: .infinity, minHeight: theme.metrics.statCardHeight, alignment: .leading)
         .background(SLSurface(role: .statCard))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label): \(spokenValue ?? value)")
+    }
+
+    private var lines: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value)
+                .font(theme.font(.largeNumber))
+                .foregroundStyle(theme.palette.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(SLStatCard.minimumScale)
+                .accessibilityIdentifier(SLTypography.givesWayIdentifier)
+            Text(label)
+                .font(theme.font(.secondary))
+                .foregroundStyle(theme.palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(SLStatCard.minimumScale)
+                .accessibilityIdentifier(SLTypography.givesWayIdentifier)
+        }
+    }
+
+    private func lines(at scale: CGFloat) -> some View {
+        let typography = theme.typography
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(typography.font(.largeNumber, shrunkTo: scale))
+            Text(label).font(typography.font(.secondary, shrunkTo: scale))
+        }
+        .lineLimit(1)
+    }
+}
+
+/// Its first view as proposed, but with the second's ideal width as its
+/// own: a hidden copy of the first's text at its smallest, so a container
+/// asking for the ideal size learns what the text needs before it is cut
+/// short. The copy is placed with the first and drawn by no one.
+private struct SLLeastWidthLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let shown = subviews.first else { return .zero }
+        guard proposal.width == nil, subviews.count > 1 else {
+            return shown.sizeThatFits(proposal)
+        }
+        let least = subviews[1].sizeThatFits(.unspecified).width
+        return CGSize(width: least, height: shown.sizeThatFits(ProposedViewSize(width: least, height: proposal.height)).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            subview.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+        }
+    }
+}
+
+/// Stat cards in rows of up to `columns`, as many to a row as have room
+/// for their numbers and labels at `SLStatCard.minimumScale` of their size
+/// or more. At large text sizes rows hold fewer cards and the grid grows
+/// taller, rather than the cards cutting their text short.
+struct SLStatGrid<Content: View>: View {
+    var columns = 3
+    @ViewBuilder let content: Content
+
+    static var spacing: CGFloat { 12 }
+
+    var body: some View {
+        SLStatGridLayout(fit: SLStatGridFit(columns: columns, spacing: SLStatGrid.spacing)) {
+            content
+        }
+    }
+}
+
+/// How many stat cards go to a row: the most, up to `columns`, whose share
+/// of the width holds the widest card.
+nonisolated struct SLStatGridFit: Equatable {
+    var columns: Int
+    var spacing: CGFloat
+
+    /// `widestCard` is the most any card needs: its text at
+    /// `SLStatCard.minimumScale`, as the card measures it, and its padding.
+    func columns(for width: CGFloat, cards: Int, widestCard: CGFloat) -> Int {
+        let most = max(min(columns, cards), 1)
+        for count in stride(from: most, to: 1, by: -1) {
+            let share = (width - spacing * CGFloat(count - 1)) / CGFloat(count)
+            if widestCard <= share {
+                return count
+            }
+        }
+        return 1
+    }
+}
+
+/// Lays out an `SLStatGrid`: rows of equal-width cards, each row as tall
+/// as its tallest card.
+struct SLStatGridLayout: Layout {
+    let fit: SLStatGridFit
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        guard let width = proposal.width, width.isFinite else {
+            // Ideally, every card in one row at its full size.
+            let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+            let width = sizes.reduce(0) { $0 + $1.width } + fit.spacing * CGFloat(sizes.count - 1)
+            return CGSize(width: width, height: sizes.map(\.height).max() ?? 0)
+        }
+        let rows = rows(width: width, subviews: subviews)
+        let height = rows.reduce(0) { $0 + $1.height } + fit.spacing * CGFloat(rows.count - 1)
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(width: bounds.width, subviews: subviews) {
+            for (column, index) in row.indices.enumerated() {
+                subviews[index].place(
+                    at: CGPoint(x: bounds.minX + (row.share + fit.spacing) * CGFloat(column), y: y),
+                    proposal: ProposedViewSize(width: row.share, height: row.height)
+                )
+            }
+            y += row.height + fit.spacing
+        }
+    }
+
+    private struct Row {
+        var indices: Range<Int>
+        var share: CGFloat
+        var height: CGFloat
+    }
+
+    private func rows(width: CGFloat, subviews: Subviews) -> [Row] {
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let count = fit.columns(for: width, cards: subviews.count, widestCard: widest)
+        let share = (width - fit.spacing * CGFloat(count - 1)) / CGFloat(count)
+        return stride(from: 0, to: subviews.count, by: count).map { start in
+            let indices = start..<min(start + count, subviews.count)
+            let height = indices.map { subviews[$0].sizeThatFits(ProposedViewSize(width: share, height: nil)).height }.max() ?? 0
+            return Row(indices: indices, share: share, height: height)
+        }
     }
 }
 
@@ -51,16 +184,23 @@ struct SLFillCard: View {
     var body: some View {
         let metrics = theme.metrics
         let radius = compact ? metrics.rowRadius : metrics.statCardRadius
-        HStack {
-            Text(label)
-                .font(theme.font(.body))
-                .foregroundStyle(theme.palette.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Spacer(minLength: 8)
-            Text(value)
-                .font(theme.font(compact ? .body : .status))
-                .foregroundStyle(theme.palette.textPrimary)
+        Group {
+            // At accessibility text sizes a label too long for the row goes
+            // above the value and wraps, and the card grows taller.
+            if theme.dynamicTypeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    row(shrinks: false)
+                    VStack(alignment: .leading, spacing: 2) {
+                        labelText
+                            .fixedSize(horizontal: false, vertical: true)
+                        valueText
+                    }
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                row(shrinks: true)
+            }
         }
         .padding(.horizontal, metrics.innerPadding)
         .frame(maxWidth: .infinity, minHeight: compact ? metrics.rowHeight - 8 : metrics.fillCardHeight)
@@ -75,6 +215,28 @@ struct SLFillCard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label): \(value)")
+    }
+
+    private var labelText: some View {
+        Text(label)
+            .font(theme.font(.body))
+            .foregroundStyle(theme.palette.textPrimary)
+    }
+
+    private var valueText: some View {
+        Text(value)
+            .font(theme.font(compact ? .body : .status))
+            .foregroundStyle(theme.palette.textPrimary)
+    }
+
+    private func row(shrinks: Bool) -> some View {
+        HStack {
+            labelText
+                .lineLimit(1)
+                .minimumScaleFactor(shrinks ? SLTypography.minimumTextScale : 1)
+            Spacer(minLength: 8)
+            valueText
+        }
     }
 
     private func fill(level: Double) -> some View {
@@ -165,7 +327,7 @@ struct SLSwatch: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .slSelected(isSelected)
     }
 
     @ViewBuilder

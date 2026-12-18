@@ -150,8 +150,7 @@ struct TaskEditSheet: View {
             }
             // The task's notes, under its name (DESIGN.md 7.4): Return
             // starts a new line, and the field grows with the text.
-            SLTextField(placeholder: TaskNotes.placeholder, text: $draft.notes, lines: TaskNotes.formLines)
-                .accessibilityLabel("Notes")
+            SLTextField(placeholder: TaskNotes.placeholder, text: $draft.notes, lines: TaskNotes.formLines, label: "Notes")
                 .accessibilityIdentifier("task-notes")
         }
     }
@@ -206,14 +205,17 @@ struct TaskEditSheet: View {
             )
             .accessibilityIdentifier("value-switch")
             if draft.tracksValue {
-                HStack(spacing: 12) {
+                // At accessibility text sizes the name goes above the field.
+                let unitRow = theme.dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                unitRow {
                     Text("Unit")
                         .font(theme.font(.body))
                         .foregroundStyle(theme.palette.textPrimary)
-                    SLTextField(placeholder: "lb, kg, hours", text: $draft.unit)
+                    SLTextField(placeholder: "lb, kg, hours", text: $draft.unit, label: "Unit")
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .accessibilityLabel("Unit")
                         .accessibilityIdentifier("value-unit")
                 }
                 SLStepper(
@@ -252,19 +254,30 @@ struct TaskEditSheet: View {
     /// stand on the page.
     private var detailsGroup: some View {
         SLGroup("On Task details") {
-            HStack(spacing: 0) {
-                ForEach(DetailSections.Section.allCases, id: \.self) { section in
-                    let shown = draft.sections.shows(section)
-                    SLChip(title: section.title, isSelected: shown, gap: 8) {
-                        draft.sections.toggle(section)
-                    }
-                    .accessibilityValue(shown ? "Shown" : "Hidden")
-                    .accessibilityHint(shown ? "Hides it on Task details" : "Shows it on Task details")
-                    .accessibilityIdentifier("detail-switch-" + section.rawValue)
+            // Side by side while the names fit at 80% or more, otherwise one
+            // above another (the largest text sizes).
+            ViewThatFits(in: .horizontal) {
+                SLEqualRow(minimumScale: SLTypography.minimumTextScale) {
+                    sectionChips
+                }
+                VStack(spacing: 4) {
+                    sectionChips
                 }
             }
             .padding(.horizontal, -4)
             SLNote(draft.sections.note)
+        }
+    }
+
+    private var sectionChips: some View {
+        ForEach(DetailSections.Section.allCases, id: \.self) { section in
+            let shown = draft.sections.shows(section)
+            SLChip(title: section.title, isSelected: shown, gap: 8) {
+                draft.sections.toggle(section)
+            }
+            .accessibilityValue(shown ? "Shown" : "Hidden")
+            .accessibilityHint(shown ? "Hides it on Task details" : "Shows it on Task details")
+            .accessibilityIdentifier("detail-switch-" + section.rawValue)
         }
     }
 
