@@ -383,7 +383,7 @@ nonisolated enum CardStatusFormatter {
     /// - Avoid, none allowed: empty, then red across the whole card once
     ///   anything is logged; a hold sweeps the red.
     /// - Avoid with an allowance of N: the allowance used, in the card's
-    ///   colour, in N sections; once it is used up, the next hold sweeps
+    ///   colour, in N sections; once it is used up, the next landing sweeps
     ///   red across the whole card. Over the limit only the red is drawn,
     ///   as on a card with none allowed: red over a full fill would leave
     ///   the caption under 4.5:1 on the palest tints (`TintContrastTests`).

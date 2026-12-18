@@ -13,19 +13,21 @@ import Testing
     /// would: timers fire at their times, logs land in a counter that keeps
     /// the "exactly" and yes/no rules, and the finger lifts at `duration`.
     /// Returns the final count, the feels played, whether the last thing
-    /// was a drain, and whether the clear sheet was offered.
+    /// was a drain, whether the clear sheet was offered, and when each
+    /// landing came, in seconds from finger down.
     private func press(
         _ rules: TaskRules,
         from start: Int,
         for duration: Double
-    ) -> (count: Int, feels: [HoldFeel], drained: Bool, offered: Bool) {
+    ) -> (count: Int, feels: [HoldFeel], drained: Bool, offered: Bool, landedAt: [Double]) {
         var sequence = HoldSequence(rules: rules, count: start)
         var count = start
         var feels: [HoldFeel] = []
         var drained = false
         var offered = false
+        var landedAt: [Double] = []
         var now = SLHoldTiming.rest
-        guard duration > now else { return (count, feels, drained, offered) }
+        guard duration > now else { return (count, feels, drained, offered, landedAt) }
 
         var pending: (time: Double, event: (inout HoldSequence) -> [HoldEffect])?
         func run(_ effects: [HoldEffect]) {
@@ -46,6 +48,7 @@ import Testing
                     run(sequence.landed(outcome))
                 case .feel(let feel):
                     feels.append(feel)
+                    if feel.pops { landedAt.append(now) }
                 case .drain:
                     drained = true
                 case .settle:
@@ -65,22 +68,52 @@ import Testing
             run(next.event(&sequence))
         }
         run(sequence.lift())
-        return (count, feels, drained, offered)
+        return (count, feels, drained, offered, landedAt)
+    }
+
+    private func expectTimes(_ times: [Double], _ expected: [Double], sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(times.count == expected.count, "landed at \(times)", sourceLocation: sourceLocation)
+        for (time, want) in zip(times, expected) {
+            #expect(abs(time - want) < 0.001, "landed at \(time), not \(want)", sourceLocation: sourceLocation)
+        }
     }
 
     // MARK: Lengths of hold
 
     /// The regression that matters most: a hold of ordinary length logs
-    /// exactly one, even on a task with more to do.
+    /// exactly one, even on a task that could take more. On an Avoid task
+    /// the longer pause leaves more room still.
     @Test func anOrdinaryHoldLogsOne() {
         for duration in [0.7, 0.8, 1.0, 1.2] {
             let result = press(rules(.do, .exactly, 3), from: 0, for: duration)
             #expect(result.count == 1, "a \(duration) s hold")
         }
+        for avoid in [rules(.avoid, .atMost, 2), rules(.avoid, .noLimit)] {
+            for duration in [0.7, 1.0, 1.5, 1.9] {
+                #expect(press(avoid, from: 0, for: duration).count == 1, "a \(duration) s hold on Avoid")
+            }
+        }
         // Nothing new starts moving within a one-second hold.
         #expect(SLHoldTiming.firstHold + SLHoldTiming.repeatPause > 1.0)
         // Someone who meant one has most of a second after the first pop.
         #expect(SLHoldTiming.repeatPause + SLHoldTiming.repeatTravel >= 0.9)
+        // On an Avoid task nothing new moves until 1.5 s at the earliest.
+        #expect(SLHoldTiming.avoidRepeatPause > SLHoldTiming.repeatPause)
+        #expect(SLHoldTiming.firstHold + SLHoldTiming.avoidRepeatPause >= 1.5)
+    }
+
+    /// The lengths the UI tests hold for (`HoldLength` in `SolitusUITests`,
+    /// which cannot import these constants), each with 0.3 s to spare
+    /// either way: 1.0 s logs one on an Avoid task, 2.82 s two, and 2.07 s
+    /// on Water at 7 of "at least 8" two. A change of timing that breaks
+    /// them fails here first.
+    @Test func theUITestsHoldLengths() {
+        for slack in [-0.3, 0, 0.3] {
+            #expect(press(rules(.avoid, .noLimit), from: 2, for: 1.0 + slack).count == 3)
+            #expect(press(rules(.avoid, .noLimit), from: 2, for: 2.82 + slack).count == 4)
+            #expect(press(rules(.avoid, .atMost, 1), from: 0, for: 2.82 + slack).count == 2)
+            #expect(press(rules(.do, .atLeast, 8), from: 7, for: 2.07 + slack).count == 9)
+        }
     }
 
     @Test func aShortPressLogsNothing() {
@@ -88,11 +121,13 @@ import Testing
         #expect(press(rules(.do, .exactly, 3), from: 0, for: 0.5).count == 0)
     }
 
-    /// One long hold completes all three, then stops.
+    /// One long hold completes all three, then stops: an "exactly" task
+    /// can take no more.
     @Test func oneLongHoldCompletesEveryRepetition() {
         let result = press(rules(.do, .exactly, 3), from: 0, for: 2.7)
         #expect(result.count == 3)
         #expect(result.feels == [.step(number: 1), .step(number: 2), .complete])
+        expectTimes(result.landedAt, [0.6, 1.58, 2.56])
         // Holding on does nothing more, not even the soft "at target" tap.
         let longer = press(rules(.do, .exactly, 3), from: 0, for: 8)
         #expect(longer.count == 3)
@@ -122,12 +157,22 @@ import Testing
         #expect(result.feels == [.step(number: 1), .complete])
     }
 
-    /// "At least" stops at the target too; past it, each hold logs one.
-    @Test func atLeastStopsAtTheTargetAndPastItLogsOnePerHold() {
-        #expect(press(rules(.do, .atLeast, 2), from: 0, for: 5).count == 2)
-        let past = press(rules(.do, .atLeast, 8), from: 8, for: 5)
-        #expect(past.count == 9)
-        #expect(past.feels == [.step(number: 1)])
+    /// "At least" goes on through its target without stopping, at the Do
+    /// rhythm: the landing that meets it is the success, the ones past it
+    /// are steps, still rising.
+    @Test func atLeastKeepsCountingThroughAndPastItsTarget() {
+        let through = press(rules(.do, .atLeast, 2), from: 0, for: 4.6)
+        #expect(through.count == 5)
+        #expect(through.feels == [.step(number: 1), .complete, .step(number: 3), .step(number: 4), .step(number: 5)])
+        #expect(!through.offered)
+        expectTimes(through.landedAt, [0.6, 1.58, 2.56, 3.54, 4.52])
+        // Started at or past the target, it keeps counting too.
+        let past = press(rules(.do, .atLeast, 8), from: 8, for: 2.1)
+        #expect(past.count == 10)
+        #expect(past.feels == [.step(number: 1), .step(number: 2)])
+        let further = press(rules(.do, .atLeast, 8), from: 12, for: 4.6)
+        #expect(further.count == 17)
+        #expect(!further.offered)
     }
 
     /// A card with nothing to add, an "exactly" task at its target or a
@@ -201,25 +246,41 @@ import Testing
         #expect(sequence.stage == .idle)
     }
 
-    /// Avoid cards never repeat: logging a bad habit three times by resting
-    /// a thumb would be an accident.
-    @Test func avoidLogsOnePerHold() {
-        for avoid in [rules(.avoid, .atMost, 0), rules(.avoid, .atMost, 3), rules(.avoid, .noLimit)] {
-            let result = press(avoid, from: 0, for: 6)
-            #expect(result.count == 1)
-            #expect(result.feels == [.step(number: 1)])
-        }
+    /// An Avoid task with an allowance keeps counting while the finger
+    /// stays down, through the allowance and over it: going over is the
+    /// user's to record. The pause between landings is the longer Avoid
+    /// one, and every landing is a step, never the success.
+    @Test func avoidWithAnAllowanceKeepsCountingPastIt() {
+        let result = press(rules(.avoid, .atMost, 2), from: 0, for: 5.2)
+        #expect(result.count == 4)
+        #expect(result.feels == (1...4).map { HoldFeel.step(number: $0) })
+        #expect(!result.offered)
+        expectTimes(result.landedAt, [0.6, 2.08, 3.56, 5.04])
+        // From the limit, and from over it, the same.
+        #expect(press(rules(.avoid, .atMost, 2), from: 2, for: 2.8).count == 4)
+        #expect(press(rules(.avoid, .atMost, 2), from: 5, for: 2.8).count == 7)
     }
 
-    /// An allowance and no limit keep counting, one per hold, at the limit
-    /// and past it: only none allowed is yes or no.
-    @Test func countedAvoidKeepsAddingOnePerHold() {
-        for (avoid, from) in [(rules(.avoid, .atMost, 2), 2), (rules(.avoid, .atMost, 2), 5), (rules(.avoid, .noLimit), 7)] {
-            let result = press(avoid, from: from, for: 6)
-            #expect(result.count == from + 1)
-            #expect(!result.offered)
-            #expect(result.feels == [.step(number: 1)])
-        }
+    /// With no limit, the same: two drinks, one hold.
+    @Test func avoidWithNoLimitKeepsCountingUntilTheLift() {
+        let result = press(rules(.avoid, .noLimit), from: 2, for: 2.8)
+        #expect(result.count == 4)
+        #expect(result.feels == [.step(number: 1), .step(number: 2)])
+        expectTimes(result.landedAt, [0.6, 2.08])
+        let long = press(rules(.avoid, .noLimit), from: 0, for: 7.5)
+        #expect(long.count == 5)
+        #expect(!long.feels.contains(.complete))
+        #expect(!long.offered)
+    }
+
+    /// A yes/no Avoid task logs once and stops, however long the finger
+    /// stays: it can take no more.
+    @Test func aYesNoAvoidTaskLogsOnceAndStops() {
+        let result = press(rules(.avoid, .atMost, 0), from: 0, for: 8)
+        #expect(result.count == 1)
+        #expect(result.feels == [.step(number: 1)])
+        #expect(!result.offered)
+        #expect(!result.drained)
     }
 
     /// A no-limit Do card keeps counting while the finger stays down, a
@@ -249,6 +310,23 @@ import Testing
         #expect(sequence.stage == .idle)
     }
 
+    /// An Avoid hold runs the same way with the longer pause, and goes on
+    /// at its limit and past it.
+    @Test func theEffectsOfAnAvoidHoldInOrder() {
+        var sequence = HoldSequence(rules: rules(.avoid, .atMost, 1), count: 0)
+        #expect(sequence.begin() == [.fill(seconds: SLHoldTiming.firstTravel, token: 1)])
+        #expect(sequence.arrived(token: 1) == [.log])
+        #expect(sequence.landed(.logged(periodCount: 1)) == [.settle, .feel(.step(number: 1)), .pause(seconds: SLHoldTiming.avoidRepeatPause, token: 3)])
+        #expect(sequence.pauseEnded(token: 3) == [.fill(seconds: SLHoldTiming.repeatTravel, token: 4)])
+        #expect(sequence.arrived(token: 4) == [.log])
+        #expect(sequence.landed(.logged(periodCount: 2)) == [.settle, .feel(.step(number: 2)), .pause(seconds: SLHoldTiming.avoidRepeatPause, token: 6)])
+        #expect(sequence.stage == .pausing)
+        // Lifted in the pause: what landed stays, nothing drains.
+        #expect(sequence.lift() == [])
+        #expect(sequence.landings == 2)
+        #expect(sequence.pauseEnded(token: 6) == [])
+    }
+
     /// A timer that fires after the lift, or after a later step, does
     /// nothing; nor does a second begin.
     @Test func staleTimersAndRepeatedEventsAreIgnored() {
@@ -275,27 +353,54 @@ import Testing
         #expect(sequence.landings == 0)
     }
 
-    @Test func whichTasksRepeat() {
-        #expect(HoldRepeat.of(rules(.do, .exactly, 3)) == .untilCount(3))
-        #expect(HoldRepeat.of(rules(.do, .atLeast, 8)) == .untilCount(8))
-        #expect(HoldRepeat.of(rules(.do, .noLimit)) == .unlimited)
-        #expect(HoldRepeat.of(rules(.avoid, .atMost, 2)) == .once)
-        #expect(HoldRepeat.of(rules(.avoid, .noLimit)) == .once)
-        #expect(HoldRepeat.untilCount(3).continues(after: 2))
-        #expect(!HoldRepeat.untilCount(3).continues(after: 3))
-        #expect(!HoldRepeat.untilCount(3).continues(after: 4))
+    /// Every task but a value task repeats, a Do task after the ordinary
+    /// pause and an Avoid task after the longer one; another landing
+    /// follows wherever the task can take it.
+    @Test func whichTasksRepeatAndAfterWhichPause() {
+        let doPause = HoldRepeat.repeats(pause: SLHoldTiming.repeatPause)
+        let avoidPause = HoldRepeat.repeats(pause: SLHoldTiming.avoidRepeatPause)
+        #expect(HoldRepeat.of(rules(.do, .exactly, 3)) == doPause)
+        #expect(HoldRepeat.of(rules(.do, .atLeast, 8)) == doPause)
+        #expect(HoldRepeat.of(rules(.do, .noLimit)) == doPause)
+        #expect(HoldRepeat.of(rules(.avoid, .atMost, 0)) == avoidPause)
+        #expect(HoldRepeat.of(rules(.avoid, .atMost, 2)) == avoidPause)
+        #expect(HoldRepeat.of(rules(.avoid, .noLimit)) == avoidPause)
+
+        let exactly = HoldSequence(rules: rules(.do, .exactly, 3), count: 0)
+        #expect(exactly.pauseBeforeNext(after: 2) == SLHoldTiming.repeatPause)
+        #expect(exactly.pauseBeforeNext(after: 3) == nil)
+        #expect(exactly.pauseBeforeNext(after: 4) == nil)
+        let atLeast = HoldSequence(rules: rules(.do, .atLeast, 8), count: 0)
+        #expect(atLeast.pauseBeforeNext(after: 7) == SLHoldTiming.repeatPause)
+        #expect(atLeast.pauseBeforeNext(after: 8) == SLHoldTiming.repeatPause)
+        #expect(atLeast.pauseBeforeNext(after: 12) == SLHoldTiming.repeatPause)
+        let noLimit = HoldSequence(rules: rules(.do, .noLimit), count: 0)
+        #expect(noLimit.pauseBeforeNext(after: 30) == SLHoldTiming.repeatPause)
+        let yesNo = HoldSequence(rules: rules(.avoid, .atMost, 0), count: 0)
+        #expect(yesNo.pauseBeforeNext(after: 1) == nil)
+        let allowance = HoldSequence(rules: rules(.avoid, .atMost, 2), count: 0)
+        #expect(allowance.pauseBeforeNext(after: 1) == SLHoldTiming.avoidRepeatPause)
+        #expect(allowance.pauseBeforeNext(after: 2) == SLHoldTiming.avoidRepeatPause)
+        #expect(allowance.pauseBeforeNext(after: 5) == SLHoldTiming.avoidRepeatPause)
+        let avoidNoLimit = HoldSequence(rules: rules(.avoid, .noLimit), count: 0)
+        #expect(avoidNoLimit.pauseBeforeNext(after: 9) == SLHoldTiming.avoidRepeatPause)
     }
 
-    /// Each landing of a hold is a little stronger; the one that completes
-    /// the task is the success haptic.
+    /// Each landing of a hold is a little stronger, up to full; the one
+    /// that meets a Do task's target is the success haptic, and an Avoid
+    /// landing never is, at its limit or over it.
     @Test func landingsFeelDistinct() {
         #expect(HoldFeel.step(number: 1).intensity == SLHoldTiming.stepIntensity)
         #expect(HoldFeel.step(number: 2).intensity > HoldFeel.step(number: 1).intensity)
         #expect(HoldFeel.step(number: 9).intensity == 1)
         #expect(HoldFeel.landing(rules: rules(.do, .exactly, 3), count: 3, number: 3) == .complete)
         #expect(HoldFeel.landing(rules: rules(.do, .exactly, 3), count: 2, number: 2) == .step(number: 2))
+        #expect(HoldFeel.landing(rules: rules(.do, .atLeast, 8), count: 8, number: 2) == .complete)
         #expect(HoldFeel.landing(rules: rules(.do, .atLeast, 8), count: 9, number: 1) == .step(number: 1))
+        #expect(HoldFeel.landing(rules: rules(.do, .atLeast, 8), count: 9, number: 3) == .step(number: 3))
         #expect(HoldFeel.landing(rules: rules(.avoid, .atMost, 0), count: 1, number: 1) == .step(number: 1))
+        #expect(HoldFeel.landing(rules: rules(.avoid, .atMost, 2), count: 2, number: 2) == .step(number: 2))
+        #expect(HoldFeel.landing(rules: rules(.avoid, .atMost, 2), count: 3, number: 3) == .step(number: 3))
         #expect(HoldFeel.landing(rules: rules(.do, .noLimit), count: 1, number: 1) == .step(number: 1))
         #expect(HoldFeel.complete.pops && HoldFeel.step(number: 1).pops && !HoldFeel.atTarget.pops)
     }
@@ -339,6 +444,7 @@ import Testing
         // is asked for on its own hold.
         var sequence = HoldSequence(rules: rules(.exactly, 3), count: 0)
         #expect(sequence.repeatRule == .once)
+        #expect(sequence.pauseBeforeNext(after: 1) == nil)
         _ = arrive(&sequence)
         let effects = sequence.answered(.logged(periodCount: 1))
         #expect(effects == [.settle, .feel(.step(number: 1))])

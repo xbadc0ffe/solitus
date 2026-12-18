@@ -1,46 +1,38 @@
 import Foundation
 
 /// Whether a hold keeps logging while the finger stays down (DESIGN.md 8.2).
+/// Kept down, a hold goes on adding, one landing after another, wherever
+/// the task can take another (`TaskRules.acceptsLog`): an "exactly" task
+/// stops at its target and a yes/no Avoid task after its one log; every
+/// other task, "at least" past its target and Avoid with an allowance or no
+/// limit included, keeps counting until the finger lifts.
 nonisolated enum HoldRepeat: Hashable, Sendable {
-    /// One log per hold. Avoid tasks: resting a thumb must never log a bad
-    /// habit three times.
+    /// One landing, then the hold stops: a value task, which asks for its
+    /// number (DESIGN.md 7.10), never a second reading under a resting thumb.
     case once
-    /// Keep logging while the period's count is below this: Do tasks with
-    /// a target, "exactly" and "at least" alike. Going past an "at least"
-    /// target takes a fresh hold, which logs one.
-    case untilCount(Int)
-    /// Keep logging until the finger lifts: no-limit Do tasks, which have
-    /// no end to stop at.
-    case unlimited
+    /// After each landing the task can follow, keep still for `pause`,
+    /// then fill the next section.
+    case repeats(pause: TimeInterval)
 
     static func of(_ rules: TaskRules) -> HoldRepeat {
-        // A value task stops after one landing and asks for its number
-        // (DESIGN.md 7.10): never a second reading under a resting thumb.
         if rules.tracksValue { return .once }
         switch rules.kind {
-        case .avoid: return .once
-        case .do: return rules.isScored ? .untilCount(rules.doTarget) : .unlimited
-        }
-    }
-
-    /// Whether another repetition follows a landing that left the period's
-    /// count at `count`.
-    func continues(after count: Int) -> Bool {
-        switch self {
-        case .once: return false
-        case .untilCount(let target): return count < target
-        case .unlimited: return true
+        case .do: return .repeats(pause: SLHoldTiming.repeatPause)
+        case .avoid: return .repeats(pause: SLHoldTiming.avoidRepeatPause)
         }
     }
 }
 
 /// How a landing feels (DESIGN.md 8.2).
 nonisolated enum HoldFeel: Hashable, Sendable {
-    /// A repetition landed and the task is not finished by it: an impact,
-    /// a little stronger with each landing of the same hold. `number` is
-    /// 1 for the first landing of the hold.
+    /// A landing that does not meet a Do task's target: a step toward it,
+    /// a count past an "at least" target or with no limit, or an Avoid
+    /// occurrence. An impact, a little stronger with each landing of the
+    /// same hold, up to full. `number` is 1 for the first landing of the
+    /// hold.
     case step(number: Int)
-    /// The landing that met the target: the success haptic and a larger pop.
+    /// The landing that met a Do task's target: the success haptic and a
+    /// larger pop. A hold on an "at least" task goes on past it with steps.
     case complete
     /// Nothing logged: an "exactly" task already at its target, or a
     /// yes/no Avoid task already logged, reached by VoiceOver's "Log one".
@@ -123,10 +115,11 @@ nonisolated enum HoldEffect: Hashable, Sendable {
 ///
 /// The first section fills; on arrival one is logged and lands (pop,
 /// haptic, saved at that moment). While the finger stays down and the task
-/// has more to do (`HoldRepeat`), there is a pause and the next section
-/// fills, and so on until the target is met. Lifting keeps what has landed
-/// and cancels only the section in progress. Timer callbacks carry a token,
-/// so one that arrives after a lift or a later step does nothing.
+/// can take another (`HoldRepeat`), there is a pause and the next section
+/// fills, and so on, until an "exactly" target is met, a yes/no Avoid task
+/// is logged, or the finger lifts. Lifting keeps what has landed and
+/// cancels only the section in progress. Timer callbacks carry a token, so
+/// one that arrives after a lift or a later step does nothing.
 ///
 /// A fresh hold on a card with nothing to add (an "exactly" task at its
 /// target, a yes/no Avoid task logged) presses the card in instead of
@@ -235,8 +228,16 @@ nonisolated struct HoldSequence: Hashable, Sendable {
         return landed(outcome)
     }
 
+    /// The pause before another landing, after one that left the period's
+    /// count at `count`; nil where the hold stops there: a value task, an
+    /// "exactly" target met, a yes/no Avoid task logged.
+    func pauseBeforeNext(after count: Int) -> TimeInterval? {
+        guard case .repeats(let pause) = repeatRule, rules.acceptsLog(count: count) else { return nil }
+        return pause
+    }
+
     /// The log's result. A saved one lands; another follows after a pause
-    /// if the task has more to do.
+    /// if the task can take it.
     mutating func landed(_ outcome: HoldOutcome) -> [HoldEffect] {
         guard stage == .filling else { return [] }
         switch outcome {
@@ -244,10 +245,10 @@ nonisolated struct HoldSequence: Hashable, Sendable {
             count = periodCount
             landings += 1
             let feel = HoldFeel.landing(rules: rules, count: periodCount, number: landings)
-            if repeatRule.continues(after: periodCount) {
+            if let pause = pauseBeforeNext(after: periodCount) {
                 stage = .pausing
                 token += 1
-                return [.settle, .feel(feel), .pause(seconds: SLHoldTiming.repeatPause, token: token)]
+                return [.settle, .feel(feel), .pause(seconds: pause, token: token)]
             }
             stage = .finished
             return [.settle, .feel(feel)]

@@ -129,7 +129,7 @@ final class ClearSheetUITests: SolitusUITestCase {
     }
 
     /// "At least" past its target, and an Avoid task with no limit, keep
-    /// adding one per hold, and never offer.
+    /// adding, and never offer. (Each hold here is 1.0 s, one landing.)
     func testAtLeastAndNoLimitStillAdd() {
         let water = card("Water"), drinks = card("Drinks")
         XCTAssertTrue(water.waitForExistence(timeout: 10))
