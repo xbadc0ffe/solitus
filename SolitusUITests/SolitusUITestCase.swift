@@ -53,6 +53,18 @@ class SolitusUITestCase: XCTestCase {
         app.buttons[name].firstMatch.tap()
     }
 
+    /// An empty state's words, read as one element ("welcome", "noTasks",
+    /// "filtered", "listEmpty", ...; DESIGN.md 7.11). Its label holds the
+    /// title, the message and any hints.
+    func emptyState(_ kind: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "empty-" + kind).firstMatch
+    }
+
+    /// The empty state's one button.
+    func emptyStateAction(_ kind: String) -> XCUIElement {
+        app.buttons.matching(identifier: "empty-" + kind + "-action").firstMatch
+    }
+
     /// Scrolls the page until the element stands clear of the bars: its top
     /// at least 100 points below the window's top, its bottom at least 120
     /// above the window's bottom, or as far up as the page will go.

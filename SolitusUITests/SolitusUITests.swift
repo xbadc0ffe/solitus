@@ -1032,11 +1032,11 @@ final class SolitusUITests: SolitusUITestCase {
         app.launchArguments = ["-inMemoryStore"]
         app.launch()
 
-        XCTAssertTrue(app.staticTexts["Nothing to track yet"].waitForExistence(timeout: 10))
+        XCTAssertTrue(emptyState("welcome").waitForExistence(timeout: 10))
         openTab("Trends")
-        XCTAssertTrue(app.staticTexts["Nothing to chart yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(emptyState("trendsNoTasks").waitForExistence(timeout: 5))
         openTab("Tasks")
-        XCTAssertTrue(app.staticTexts["No tasks yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(emptyState("listEmpty").waitForExistence(timeout: 5))
 
         openTab("Settings")
         let load = app.buttons["Load sample tasks"]
@@ -1154,10 +1154,13 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(app.staticTexts["Erase data"].waitForNonExistence(timeout: 5))
 
         XCTAssertEqual(app.buttons["Emphasise streaks"].firstMatch.value as? String, "Off")
+        // Tasks have existed, so Track says there is nothing to track rather
+        // than welcoming (DESIGN.md 7.11).
         openTab("Track")
-        XCTAssertTrue(app.staticTexts["Nothing to track yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(emptyState("noTasks").waitForExistence(timeout: 5))
+        XCTAssertFalse(emptyState("welcome").exists)
         openTab("Tasks")
-        XCTAssertTrue(app.staticTexts["No tasks yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(emptyState("listEmpty").waitForExistence(timeout: 5))
     }
 
     // MARK: The day start
