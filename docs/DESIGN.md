@@ -136,6 +136,9 @@ Solitus/
                       PreferredSlotsGroup (the form's preferred times or days and Remind me),
                       SlotWording ("The 28th", "Last Thursday"),
                       CategoryColourGroup (the form's category and colour choices)
+      Guided/         The guided new-task mode's engine (13), used by no screen yet: GuidedStep (a
+                      question as data: its kind of answer, when it is asked, what it writes into the
+                      draft), GuidedFlow (the walk: answers, back, skip, progress, the TaskDraft it builds)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
       Values/         Value tasks (7.10): ValueFormat (how their numbers are written),
                       ValueInput and ValueEntryDraft (what the value sheet takes and says),
@@ -1030,7 +1033,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 - A customisable Track screen with saved filters and sorts. Filters for expiring and neglected tasks (asked for with 12.3; the filter of 26.0.6 has neither).
 - A day view with Calendar events and Reminders (the Schedule area).
 - Widgets: a today list, a single-task card, a heat map, a trend.
-- A guided new-task mode. Creating a task first asks "Guided or manual". Manual is the current form. Guided is a question-and-answer walk-through that builds the task for you, explaining what each option means as it goes and letting you pick the styles. (Requested 2026-12-08; not designed.)
+- A guided new-task mode. Creating a task first asks "Guided or manual". Manual is the current form. Guided is a question-and-answer walk-through that builds the task for you, explaining what each option means as it goes and letting you pick the styles. (Requested 2026-12-08.) **The engine exists; the walk is not designed.** `GuidedStep` and `GuidedFlow` (`Features/Tasks/Guided/`) are plain values. A question set is one static list of steps, each with its kind of answer (one of several options, several of them, yes or no, a whole number in a range, text, a time of day, weekdays), when it is asked (a rule that sees only the steps before it), its words (fixed, or made from the answers so far), a default for Skip if it has one, and what its answer writes into a `TaskDraft`, through the draft's own setters. The flow walks the list: answer and go on, go back with every answer kept, skip to the default, step n of the m now asked. An answer that hides a later step drops that step's answer, and an answer that does not fit its step is refused with the reason. The result is the draft the form would hold for the same choices, so it is saved by the form's Save (`GuidedFlowTests` show this with a question set invented for the tests). No screen uses the engine and the app holds no question set: the questions, their words and order, the screens and the way in (the "Guided or manual" choice) are still to be designed with the owner.
 - Tip jar, added after release as in Pull State.
 - Finances area.
 
