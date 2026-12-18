@@ -7,7 +7,7 @@ import Testing
 /// and the plan of a move.
 @Suite struct TrackReorderTests {
     /// A phone: two columns of 179-point cards, 108 high.
-    private let phone = TrackGridGeometry(width: 370, rowHeight: 108, minCellWidth: 160, columnGap: 12, rowGap: 16)
+    private let phone = TrackGridGeometry(width: 370, rowHeight: 108, minCellWidth: 160, maxColumns: 6, columnGap: 12, rowGap: 16)
 
     private let ids = (0..<8).map { _ in UUID() }
 
@@ -30,6 +30,43 @@ import Testing
         var iPad = phone
         iPad.width = 990
         #expect(iPad.columns == 5)
+        // Seven would fit; six is the most (DESIGN.md 7.12).
+        iPad.width = 1344
+        #expect(iPad.columns == 6)
+        #expect(iPad.cellWidth == 214)
+    }
+
+    /// Track's grid from the layout's numbers, at the widths of the phones
+    /// and iPads (content width, inside the margins), one to six columns.
+    @Test func theLayoutGivesOneToSixColumns() {
+        func grid(_ width: CGFloat) -> TrackGridGeometry {
+            TrackGridGeometry(layout: .standard, width: width, rowHeight: 108, columnGap: 12, rowGap: 16)
+        }
+        #expect(grid(288).columns == 1)   // Slide Over, 320 wide
+        #expect(grid(343).columns == 2)   // a 375-point phone
+        #expect(grid(370).columns == 2)   // iPhone 17
+        #expect(grid(370).cellWidth == 179)
+        #expect(grid(530).columns == 3)
+        #expect(grid(712).columns == 4)   // iPad mini, portrait
+        #expect(grid(1000).columns == 5)  // iPad Pro 13-inch, portrait
+        #expect(grid(1101).columns == 6)  // iPad mini, landscape
+        #expect(grid(1344).columns == 6)  // iPad Pro 13-inch, landscape
+        #expect(grid(1500).cellWidth == SLLayout.standard.trackCardMaxWidth)
+    }
+
+    /// The same move on a six-column iPad grid: a card from the first row
+    /// travels to the second, and the places are the grid's.
+    @Test func aMoveOnAWideGridUsesItsPlaces() {
+        let wide = TrackGridGeometry(layout: .standard, width: 1344, rowHeight: 108, columnGap: 12, rowGap: 16)
+        let before = slots([0, 1, 2, 3, 4, 5, 6, 7], groups: [7: .met])
+        let after = slots([1, 2, 3, 4, 5, 6, 0, 7], groups: [0: .met, 7: .met])
+        let move = TrackReorder.plan(from: before.map(\.id), to: after, previousGroups: groups(before), geometry: wide, style: .choreographed)
+        #expect(move.travellers == [ids[0]])
+        // Place 0 to place 6, the start of the second row.
+        #expect(move.offsets[ids[0]] == CGSize(width: 0, height: 124))
+        // Place 6 back to place 5, the end of the first row.
+        #expect(move.offsets[ids[6]] == CGSize(width: 5 * 226, height: -124))
+        #expect(move.offsets[ids[1]] == CGSize(width: -226, height: 0))
     }
 
     @Test func placesFillRowsLeftToRight() {
@@ -161,5 +198,55 @@ import Testing
         let onScreen = TrackReorder.plan(from: before.map(\.id), to: after, previousGroups: groups(before), geometry: phone, visible: all, style: .choreographed)
         #expect(onScreen.exits.isEmpty)
         #expect(onScreen.offsets[ids[0]] == CGSize(width: 0, height: 372))
+    }
+
+    // MARK: A change of width mid-move
+
+    /// Turning an iPad, or resizing a Split View, while cards travel: the
+    /// places move under the cards, so the move ends at once in the new
+    /// order, with no card left offset (DESIGN.md 7.12).
+    @Test func aChangeOfWidthMidMoveEndsTheMove() async throws {
+        let choreographer = TrackChoreographer()
+        choreographer.gridSizeChanged(CGSize(width: 370, height: phone.height(for: 8)))
+        let before = slots([0, 1, 2, 3, 4, 5, 6, 7], groups: [7: .met])
+        choreographer.update(target: before, visible: true, style: .choreographed)
+        #expect(choreographer.shown == before.map(\.id))
+
+        let after = slots([1, 2, 3, 4, 5, 6, 0, 7], groups: [0: .met, 7: .met])
+        choreographer.update(target: after, visible: true, style: .choreographed)
+        // The move starts at once (nothing holds it back) and lasts about a
+        // second; wait until the cards are on their way.
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(3)
+        while choreographer.offsets.isEmpty && clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(!choreographer.offsets.isEmpty, "the move did not start")
+        #expect(choreographer.shown == before.map(\.id), "the old order is laid out while the cards travel")
+
+        // Turned to landscape: the grid is wider and has fewer rows.
+        let wide = TrackGridGeometry(layout: .standard, width: 1344, rowHeight: 108, columnGap: 12, rowGap: 16)
+        choreographer.gridSizeChanged(CGSize(width: 1344, height: wide.height(for: 8)))
+        #expect(choreographer.offsets.isEmpty)
+        #expect(choreographer.travellers.isEmpty)
+        #expect(choreographer.shown == after.map(\.id))
+    }
+
+    /// A new height alone (a card grows with its text) does not end a move.
+    @Test func aChangeOfHeightAloneKeepsTheMove() async throws {
+        let choreographer = TrackChoreographer()
+        choreographer.gridSizeChanged(CGSize(width: 370, height: phone.height(for: 8)))
+        let before = slots([0, 1, 2, 3, 4, 5, 6, 7], groups: [7: .met])
+        choreographer.update(target: before, visible: true, style: .choreographed)
+        let after = slots([1, 2, 3, 4, 5, 6, 0, 7], groups: [0: .met, 7: .met])
+        choreographer.update(target: after, visible: true, style: .choreographed)
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(3)
+        while choreographer.offsets.isEmpty && clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(!choreographer.offsets.isEmpty, "the move did not start")
+        choreographer.gridSizeChanged(CGSize(width: 370, height: phone.height(for: 8) + 40))
+        #expect(!choreographer.offsets.isEmpty)
     }
 }

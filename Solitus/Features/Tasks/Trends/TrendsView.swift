@@ -21,15 +21,19 @@ struct TrendsView: View {
         let calc = TaskCalc(weekStart: settings?.weekStart ?? 1)
         let histories = tasks.map { $0.history(in: clock.appDay) }
         let eligible = calc.trends.eligible(histories)
+        let empty = EmptyStates.trends(
+            activeTasks: tasks.count,
+            archivedTasks: archivedTasks.count,
+            chartedTasks: eligible.count
+        )
 
         NavigationStack(path: $path) {
-            SLScreen {
+            // On a wide screen the graph and the lists go to a second
+            // column beside the calendar (DESIGN.md 7.12).
+            SLScreen(width: empty == nil ? .columns : .readable) {
                 SLScreenTitle("Trends")
-                if let empty = EmptyStates.trends(
-                    activeTasks: tasks.count,
-                    archivedTasks: archivedTasks.count,
-                    chartedTasks: eligible.count
-                ) {
+                    .slColumn(.across)
+                if let empty {
                     // DESIGN.md 7.11.
                     SLEmptyState(empty) { _ in router.sheet = .addTask }
                 } else {
@@ -57,6 +61,7 @@ struct TrendsView: View {
         )
 
         graphPanel(histories: histories, calc: calc, groupSize: groupSize)
+            .slColumn(.secondary)
 
         averageCard("All tasks, last 30 days", calc.trends.totalAverage(histories, window: RunningAverage.shortWindow, endingOn: today, today: today))
         averageCard("All tasks, last 90 days", calc.trends.totalAverage(histories, window: RunningAverage.longWindow, endingOn: today, today: today))
@@ -65,7 +70,9 @@ struct TrendsView: View {
         // 30-day averages.
         let groups = calc.trends.groups(histories, window: RunningAverage.shortWindow, today: today, groupSize: groupSize)
         taskRows("Most completed", ids: groups.best, histories: histories, calc: calc)
+            .slColumn(.secondary)
         taskRows("Most neglected", ids: groups.worst, histories: histories, calc: calc)
+            .slColumn(.secondary)
 
         if settings?.streakEmphasis ?? true {
             topStreaks(histories: histories, calc: calc)

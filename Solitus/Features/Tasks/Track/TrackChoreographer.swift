@@ -200,9 +200,9 @@ final class TrackChoreographer {
     private func geometry(count: Int) -> TrackGridGeometry? {
         guard gridSize.width > 0, gridSize.height > 0, count > 0 else { return nil }
         var geometry = TrackGridGeometry(
+            layout: metrics.layout,
             width: gridSize.width,
             rowHeight: 0,
-            minCellWidth: metrics.cardMinWidth,
             columnGap: metrics.gridColumnGap,
             rowGap: metrics.gridRowGap
         )

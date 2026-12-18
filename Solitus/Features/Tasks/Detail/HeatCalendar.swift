@@ -46,8 +46,6 @@ struct HeatCalendar: View {
         _month = State(initialValue: today.month)
     }
 
-    private static let maxGridWidth: CGFloat = 440
-
     /// Month and weekday names in the user's language.
     private static let symbols: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
@@ -69,7 +67,7 @@ struct HeatCalendar: View {
                 }
             }
             // On a wide screen the cells stay a comfortable size.
-            .frame(maxWidth: HeatCalendar.maxGridWidth)
+            .frame(maxWidth: theme.metrics.layout.heatGridMaxWidth)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, theme.metrics.innerPadding)

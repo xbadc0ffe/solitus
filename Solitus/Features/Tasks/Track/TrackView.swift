@@ -70,7 +70,7 @@ struct TrackView: View {
         )
 
         NavigationStack(path: $path) {
-            SLScreen(maxWidth: nil) {
+            SLScreen(width: .track) {
                 header(filter: filter, name: filterName, cards: cards, categories: categories)
                 // With no cards at all the filter has nothing to narrow.
                 if !filter.isAll && !items.isEmpty {
@@ -102,10 +102,9 @@ struct TrackView: View {
                     }
                     .transition(.opacity)
                 }
-                // OPEN: 12.12 the iPad layout is not designed. The grid simply
-                // takes as many columns as fit.
+                // Columns from the width, at most six (DESIGN.md 7.12).
                 TrackGrid(
-                    minCellWidth: metrics.cardMinWidth,
+                    layout: metrics.layout,
                     columnGap: metrics.gridColumnGap,
                     rowGap: metrics.gridRowGap
                 ) {

@@ -102,7 +102,9 @@ struct SLSheetHost<Item: Identifiable, SheetContent: View>: ViewModifier {
             sheetContent(item)
                 .slDesign(theme: theme, surfaceStyle: surfaceStyle, tilt: tilt)
         }
-        .frame(maxWidth: 640)
+        // On a wide screen a centred panel, as wide as a page's column
+        // (DESIGN.md 7.12).
+        .frame(maxWidth: theme.metrics.layout.sheetMaxWidth)
         .background(SLSurface(role: .sheet).ignoresSafeArea(edges: .bottom))
     }
 

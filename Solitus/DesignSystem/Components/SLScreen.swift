@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The frame every scrolling page shares: the background, the screen
 /// margins, room for the floating tab bar, and a width limit so pages do
-/// not stretch across a wide screen.
+/// not stretch across a wide screen (`SLScreenWidth`, DESIGN.md 7.12).
 ///
 /// A page may pin a header (its title and an action) to the top: the
 /// header stays put while the content scrolls below it, fading out at the
@@ -10,8 +10,7 @@ import SwiftUI
 /// buttons float over the top of the screen (Task details), can have its
 /// content fade out the same way below them (`fadesUnderBar`).
 struct SLScreen<Header: View, Content: View>: View {
-    /// Nil lets the content use the full width (the Track grid does).
-    let maxWidth: CGFloat?
+    let width: SLScreenWidth
     let header: Header?
     let content: Content
     /// The content fades out where the navigation bar's buttons begin,
@@ -24,11 +23,11 @@ struct SLScreen<Header: View, Content: View>: View {
     private static var topPadding: CGFloat { 20 }
 
     init(
-        maxWidth: CGFloat? = SLMetrics.standard.pageMaxWidth,
+        width: SLScreenWidth = .readable,
         @ViewBuilder pinnedHeader: () -> Header,
         @ViewBuilder content: () -> Content
     ) {
-        self.maxWidth = maxWidth
+        self.width = width
         self.header = pinnedHeader()
         self.content = content()
     }
@@ -74,11 +73,19 @@ struct SLScreen<Header: View, Content: View>: View {
     private func scrollView(topPadding: CGFloat) -> some View {
         let metrics = theme.metrics
         return ScrollView {
-            column(
-                VStack(alignment: .leading, spacing: metrics.panelSpacing) {
-                    content
+            column(Group {
+                if width == .columns {
+                    // One column on a phone, two side by side on a wide
+                    // screen; each part says which (`slColumn`).
+                    SLColumnsLayout(layout: metrics.layout, spacing: metrics.panelSpacing) {
+                        content
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: metrics.panelSpacing) {
+                        content
+                    }
                 }
-            )
+            })
             .padding(.top, topPadding)
             // Leave room for the floating tab bar.
             .padding(.bottom, metrics.tabBarHeight + metrics.tabBarBottomInset + metrics.panelSpacing)
@@ -86,18 +93,43 @@ struct SLScreen<Header: View, Content: View>: View {
         .scrollIndicators(.hidden)
     }
 
+    /// The widest the page's content grows.
+    private var maxWidth: CGFloat {
+        let metrics = theme.metrics
+        switch width {
+        case .readable: return metrics.layout.readableWidth
+        case .columns: return metrics.layout.twoColumnMaxWidth
+        case .track: return metrics.layout.trackMaxWidth(columnGap: metrics.gridColumnGap)
+        }
+    }
+
     /// The page's column: its width limit, centred, inside the margins.
     private func column(_ view: some View) -> some View {
         view
-            .frame(maxWidth: maxWidth ?? .infinity, alignment: .leading)
+            .frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, theme.metrics.screenMargin)
     }
 }
 
+/// How wide a page's content may grow (DESIGN.md 7.12). The numbers are
+/// `SLLayout`'s.
+enum SLScreenWidth: Equatable {
+    /// One column, at most `SLLayout.readableWidth`, centred: Tasks,
+    /// Settings, the full history.
+    case readable
+    /// Two columns side by side once there is room
+    /// (`SLLayout.twoColumnMinWidth`), at most `twoColumnMaxWidth` together;
+    /// below that one column, as `readable`, in the order the parts are
+    /// written. Task details and Trends.
+    case columns
+    /// As wide as Track's grid may grow (`SLLayout.trackMaxWidth`).
+    case track
+}
+
 extension SLScreen where Header == EmptyView {
-    init(maxWidth: CGFloat? = SLMetrics.standard.pageMaxWidth, fadesUnderBar: Bool = false, @ViewBuilder content: () -> Content) {
-        self.maxWidth = maxWidth
+    init(width: SLScreenWidth = .readable, fadesUnderBar: Bool = false, @ViewBuilder content: () -> Content) {
+        self.width = width
         self.header = nil
         self.content = content()
         self.fadesUnderBar = fadesUnderBar
@@ -201,6 +233,10 @@ struct SLEmptyState: View {
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
         .background(SLSurface(role: .panel))
+        // On Track, which spans a wide screen, the panel keeps a page's
+        // width and is centred (DESIGN.md 7.12).
+        .frame(maxWidth: theme.metrics.layout.readableWidth)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -239,6 +275,9 @@ struct SLTipNote: View {
         }
         .padding(.leading, theme.metrics.innerPadding)
         .padding(.trailing, 2)
+        // Above Track's cards on a wide screen it keeps a page's width, at
+        // the cards' left edge (DESIGN.md 7.12).
+        .frame(maxWidth: theme.metrics.layout.readableWidth)
         .background(SLSurface(role: .panel))
     }
 }

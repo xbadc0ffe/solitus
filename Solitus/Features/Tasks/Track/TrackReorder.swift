@@ -91,18 +91,22 @@ nonisolated enum TrackMoveStyle: Hashable, Sendable {
 }
 
 /// The Track grid's geometry: as many columns as fit cards at least
-/// `minCellWidth` wide (as `GridItem(.adaptive)` would), every row as high
-/// as the tallest card. `TrackGrid` lays the cards out with it, and the
-/// move uses it to know where each place is.
+/// `minCellWidth` wide (as `GridItem(.adaptive)` would), up to
+/// `maxColumns`, every row as high as the tallest card. `TrackGrid` lays
+/// the cards out with it, and the move uses it to know where each place
+/// is. How wide the grid may grow is Track's frame (`SLLayout`), so with
+/// the most columns no card is wider than `SLLayout.trackCardMaxWidth`.
 nonisolated struct TrackGridGeometry: Hashable, Sendable {
     var width: CGFloat
     var rowHeight: CGFloat
     var minCellWidth: CGFloat
+    var maxColumns: Int
     var columnGap: CGFloat
     var rowGap: CGFloat
 
     var columns: Int {
-        max(1, Int(((width + columnGap) / (minCellWidth + columnGap)).rounded(.down)))
+        let fit = Int(((width + columnGap) / (minCellWidth + columnGap)).rounded(.down))
+        return min(max(1, fit), max(1, maxColumns))
     }
 
     var cellWidth: CGFloat {
@@ -120,6 +124,20 @@ nonisolated struct TrackGridGeometry: Hashable, Sendable {
         guard count > 0 else { return 0 }
         let rows = (count + columns - 1) / columns
         return CGFloat(rows) * rowHeight + CGFloat(rows - 1) * rowGap
+    }
+}
+
+extension TrackGridGeometry {
+    /// The grid with the card widths and column limit of `layout`.
+    nonisolated init(layout: SLLayout, width: CGFloat, rowHeight: CGFloat, columnGap: CGFloat, rowGap: CGFloat) {
+        self.init(
+            width: width,
+            rowHeight: rowHeight,
+            minCellWidth: layout.trackCardMinWidth,
+            maxColumns: layout.trackMaxColumns,
+            columnGap: columnGap,
+            rowGap: rowGap
+        )
     }
 }
 

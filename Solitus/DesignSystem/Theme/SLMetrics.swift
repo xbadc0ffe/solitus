@@ -14,11 +14,6 @@ struct SLMetrics: Equatable {
     var gridColumnGap: CGFloat = 12
     var gridRowGap: CGFloat = 16
     var cardHeight: CGFloat = 108
-    /// Narrowest a Track card may be; decides the number of grid columns
-    /// (two on a phone, more on wide screens).
-    var cardMinWidth: CGFloat = 160
-    /// Widest a scrolling page's content grows on a wide screen.
-    var pageMaxWidth: CGFloat = 720
     var trackerCardHeight: CGFloat = 112
     /// The width of a surface's tint border (`SLSurfaceBorder.tint`).
     var tintBorderWidth: CGFloat = 1.5
@@ -42,6 +37,10 @@ struct SLMetrics: Equatable {
     var heatCellRadius: CGFloat = 7
     var yearTileRadius: CGFloat = 12
     var sheetRadius: CGFloat = 28
+
+    /// The widths that decide how a wide screen is used (DESIGN.md 7.12):
+    /// Track's columns, the page and sheet widths, two columns.
+    var layout = SLLayout()
 
     static let standard = SLMetrics()
 

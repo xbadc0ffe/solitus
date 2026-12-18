@@ -58,8 +58,10 @@ struct TaskDetailView: View {
 
         return ScrollViewReader { proxy in
             // Back and Edit float over the top of the page; the content
-            // fades out below them instead of running behind them.
-            SLScreen(fadesUnderBar: true) {
+            // fades out below them instead of running behind them. On a
+            // wide screen the graph and the calendar go to a second column
+            // beside the rest (DESIGN.md 7.12).
+            SLScreen(width: .columns, fadesUnderBar: true) {
                 TaskCard(
                     task: task,
                     rules: history.rules,
@@ -88,8 +90,10 @@ struct TaskDetailView: View {
                     valueCards(history: history)
                     if sections.graph {
                         graphPanel(history: history, calc: calc)
+                            .slColumn(.secondary)
                     }
                     importRow
+                        .slColumn(.secondary)
                 }
 
                 averages(history: history, snapshot: snapshot, calc: calc)
@@ -112,10 +116,12 @@ struct TaskDetailView: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("detail-calendar")
                     .id(DetailSection.calendar)
+                    .slColumn(.secondary)
                 }
 
                 if sections.graph && !history.rules.tracksValue {
                     graphPanel(history: history, calc: calc)
+                        .slColumn(.secondary)
                 }
 
                 if sections.log {

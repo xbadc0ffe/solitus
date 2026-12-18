@@ -56,7 +56,7 @@ struct SLBanner: View {
         .padding(.trailing, actionTitle == nil ? 18 : 8)
         .frame(minHeight: SLBanner.height)
         .background(SLSurface(role: .bar))
-        .frame(maxWidth: 480)
+        .frame(maxWidth: theme.metrics.layout.barMaxWidth)
         .padding(.horizontal, theme.metrics.screenMargin)
     }
 
