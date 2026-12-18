@@ -86,21 +86,72 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(waitForLabel(tracker, containing: "Done"), "the tracker card did not complete all three: " + tracker.label)
     }
 
-    /// An Avoid card never repeats, and past an "at least" target each hold
-    /// logs one. Tobacco, with none allowed, is yes or no: it reads
-    /// "Logged", and a long hold does not count it twice.
-    func testALongHoldOnAnAvoidOrPastAtLeastLogsOne() {
+    /// Tobacco, with none allowed, is yes or no and takes one a day: a long
+    /// hold logs it once and stops. It reads "Logged", never "2 times".
+    func testALongHoldLogsAYesNoAvoidTaskOnce() {
         let tobacco = card("Tobacco")
         XCTAssertTrue(tobacco.waitForExistence(timeout: 10))
         tobacco.press(forDuration: 3.0)
         XCTAssertTrue(waitForLabel(tobacco, containing: "Logged today"), tobacco.label)
         XCTAssertFalse(waitForLabel(tobacco, containing: "2 times", timeout: 1.5), tobacco.label)
+    }
 
-        let water = card("Water")
-        XCTAssertTrue(water.label.contains("Done today"), water.label)
-        water.press(forDuration: 3.0)
-        XCTAssertTrue(waitForLabel(water, containing: "9 today"), water.label)
-        XCTAssertFalse(waitForLabel(water, containing: "10 today", timeout: 1.5), water.label)
+    /// Kept down, an Avoid task keeps counting, over its allowance too.
+    /// Drinks with one allowed, held from none for two landings, goes to
+    /// the limit and over it in one hold. Its first landing puts it among
+    /// the logged Avoid tasks at the top, but it stays under the finger and
+    /// goes up only after the lift. Each landing is its own log: Undo last
+    /// takes back one.
+    func testHoldingAnAvoidTaskLogsTwoInOneHold() {
+        app.terminate()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-setTask", "Drinks:goal=atMost,target=1,count=0"]
+        app.launch()
+        let drinks = card("Drinks"), walk = card("Walk")
+        XCTAssertTrue(drinks.waitForExistence(timeout: 10))
+        XCTAssertTrue(drinks.label.contains("None today"), drinks.label)
+        XCTAssertTrue(isBefore(walk, drinks), "the clear Drinks card does not start below Walk")
+
+        drinks.press(forDuration: HoldLength.twoAvoidLandings)
+        XCTAssertTrue(waitForLabel(drinks, containing: "2 today, 1 over the limit"), "the hold did not log two: " + drinks.label)
+        XCTAssertFalse(waitForLabel(drinks, containing: "3 today", timeout: 2.5), "the hold logged a third: " + drinks.label)
+        let moved = expectation(for: NSPredicate { _, _ in self.isBefore(drinks, walk) }, evaluatedWith: nil)
+        wait(for: [moved], timeout: 6)
+
+        drinks.doubleTap()
+        let undo = app.buttons["Undo last"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "details did not open")
+        undo.tap()
+        XCTAssertTrue(waitForLabel(card("Drinks"), containing: "1 today, at the limit"), card("Drinks").label)
+    }
+
+    /// A hold of ordinary length on an Avoid task that could take more logs
+    /// exactly one: Drinks (no limit, 2 today) held for 1.0 s.
+    func testAnOrdinaryHoldOnAnAvoidTaskLogsOne() {
+        let drinks = card("Drinks")
+        XCTAssertTrue(drinks.waitForExistence(timeout: 10))
+        XCTAssertTrue(drinks.label.hasSuffix(", 2 today"), drinks.label)
+        drinks.press(forDuration: HoldLength.ordinary)
+        XCTAssertTrue(waitForLabel(drinks, containing: "3 today"), drinks.label)
+        XCTAssertFalse(waitForLabel(drinks, containing: "4 today", timeout: 2.5), "a 1-second hold logged two: " + drinks.label)
+    }
+
+    /// Kept down, an "at least" task goes on through its target without
+    /// stopping. Water at 7 of "at least 8", held for two landings, is done
+    /// with 9, and goes down to the done tasks only after the lift.
+    func testAHoldGoesOnThroughAnAtLeastTarget() {
+        app.terminate()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-setTask", "Water:count=7"]
+        app.launch()
+        let water = card("Water"), tobacco = card("Tobacco")
+        XCTAssertTrue(water.waitForExistence(timeout: 10))
+        XCTAssertTrue(water.label.contains("1 left today"), water.label)
+        XCTAssertTrue(isBefore(water, tobacco), "Water at 7 of 8 does not start above the clear Avoid card")
+
+        water.press(forDuration: HoldLength.twoDoLandings)
+        XCTAssertTrue(waitForLabel(water, containing: "Done, 9 today"), "the hold stopped at the target: " + water.label)
+        XCTAssertFalse(waitForLabel(water, containing: "10 today", timeout: 2), "the hold logged a third: " + water.label)
+        let moved = expectation(for: NSPredicate { _, _ in self.isBefore(tobacco, water) }, evaluatedWith: nil)
+        wait(for: [moved], timeout: 6)
     }
 
     func testHoldingAnAvoidCardRecordsAnOccurrence() {
@@ -1221,4 +1272,27 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertEqual(toggle.value as? String, "Off")
         XCTAssertTrue(app.staticTexts["Week starts on"].exists)
     }
+}
+
+/// How long the continued-hold tests hold a card, worked out from the
+/// app's `SLHoldTiming`, which this target cannot import. The first
+/// landing comes at `firstHold`, 0.6 s after the finger goes down; each
+/// further one a pause and a fill later: `repeatPause` (0.5 s) on a Do
+/// task, `avoidRepeatPause` (1.0 s) on an Avoid task, then `repeatTravel`
+/// (0.48 s). A hold for some landings lifts midway between the last of
+/// them and the next. `HoldSequenceTests.theUITestsHoldLengths` checks
+/// these lengths against the app's constants, with 0.3 s to spare.
+private enum HoldLength {
+    static let firstLanding = 0.6
+    static let doStep = 0.5 + 0.48       // 0.98 s
+    static let avoidStep = 1.0 + 0.48    // 1.48 s
+    /// An ordinary deliberate hold, 1.0 s: one landing on any task. The
+    /// next fill starts at 1.1 s on a Do task and 1.6 s on an Avoid task.
+    static let ordinary = 1.0
+    /// Two landings on a Do task (0.6 and 1.58 s; the third at 2.56):
+    /// 2.07 s.
+    static let twoDoLandings = firstLanding + doStep * 1.5
+    /// Two landings on an Avoid task (0.6 and 2.08 s; the third at 3.56):
+    /// 2.82 s.
+    static let twoAvoidLandings = firstLanding + avoidStep * 1.5
 }

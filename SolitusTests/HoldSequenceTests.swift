@@ -102,15 +102,17 @@ import Testing
         #expect(SLHoldTiming.firstHold + SLHoldTiming.avoidRepeatPause >= 1.5)
     }
 
-    /// The lengths the UI tests hold for (`SolitusUITests`), from these
-    /// timings, each with 0.3 s to spare either way: 1.0 s logs one on an
-    /// Avoid task, 2.8 s two, and 2.1 s on Water at 7 of "at least 8" two.
+    /// The lengths the UI tests hold for (`HoldLength` in `SolitusUITests`,
+    /// which cannot import these constants), each with 0.3 s to spare
+    /// either way: 1.0 s logs one on an Avoid task, 2.82 s two, and 2.07 s
+    /// on Water at 7 of "at least 8" two. A change of timing that breaks
+    /// them fails here first.
     @Test func theUITestsHoldLengths() {
         for slack in [-0.3, 0, 0.3] {
             #expect(press(rules(.avoid, .noLimit), from: 2, for: 1.0 + slack).count == 3)
-            #expect(press(rules(.avoid, .noLimit), from: 2, for: 2.8 + slack).count == 4)
-            #expect(press(rules(.avoid, .atMost, 1), from: 0, for: 2.8 + slack).count == 2)
-            #expect(press(rules(.do, .atLeast, 8), from: 7, for: 2.1 + slack).count == 9)
+            #expect(press(rules(.avoid, .noLimit), from: 2, for: 2.82 + slack).count == 4)
+            #expect(press(rules(.avoid, .atMost, 1), from: 0, for: 2.82 + slack).count == 2)
+            #expect(press(rules(.do, .atLeast, 8), from: 7, for: 2.07 + slack).count == 9)
         }
     }
 
