@@ -22,6 +22,8 @@ struct RootView: View {
     @State private var now = AppNow(clock: DebugLaunch.clock(dayStart: .midnight))
     /// Shake to undo and its banner (DESIGN.md 8.3).
     @State private var logUndo = LogUndo()
+    /// The file widgets read (DESIGN.md section 10).
+    @State private var widgets = WidgetRefresher(file: DebugLaunch.usesAppStore ? WidgetSnapshotFile.inAppGroup() : nil)
     @AppStorage(AppPreferences.shakeToUndo, store: AppPreferences.store) private var shakeToUndo = true
 
     private let sections = AppSection.tasksSections
@@ -156,7 +158,7 @@ struct RootView: View {
                 )
             }
             refreshNow()
-            rescheduleReminders()
+            rebuildRemindersAndWidgets()
             switch DebugLaunch.openSheet {
             case "add": router.sheet = .addTask
             case "edit":
@@ -205,14 +207,14 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 refreshNow()
-                rescheduleReminders()
+                rebuildRemindersAndWidgets()
             }
             updateMotion()
         }
-        // Reminders are rebuilt whenever a task is saved or an entry changes
-        // (DESIGN.md section 10).
+        // Reminders and the widget snapshot are rebuilt whenever a task is
+        // saved or an entry changes (DESIGN.md section 10).
         .onChange(of: router.changeCount) {
-            rescheduleReminders()
+            rebuildRemindersAndWidgets()
             logUndo.routerChanged(to: router.changeCount)
         }
         .onChange(of: reduceMotion) { updateMotion() }
@@ -266,19 +268,23 @@ struct RootView: View {
         }
     }
 
-    private func rescheduleReminders() {
+    /// The reminders and the widget snapshot, both worked out from the
+    /// store and today, change together (DESIGN.md section 10).
+    private func rebuildRemindersAndWidgets() {
         ReminderCoordinator.reschedule(context: context, clock: clock, weekStart: settings?.weekStart ?? 1)
+        widgets.refresh(context: context, clock: clock, settings: settings)
     }
 
     /// Reads the clock again. A new day (a rollover, or a new day start)
-    /// also rebuilds the reminders, whose plan starts from today.
+    /// also rebuilds the reminders, whose plan starts from today, and the
+    /// widget snapshot.
     private func refreshNow() {
         let fresh = AppNow(clock: clock)
         guard fresh != now else { return }
         let newDay = fresh.today != now.today || fresh.dayStart != now.dayStart
         now = fresh
         if newDay {
-            rescheduleReminders()
+            rebuildRemindersAndWidgets()
         }
     }
 

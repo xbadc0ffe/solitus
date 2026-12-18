@@ -155,6 +155,13 @@ enum DebugLaunch {
     static let dayStartMinutes: Int? = nil
     #endif
 
+    /// Whether the app runs on the App Group's store, as it always does in
+    /// a release build. On an in-memory or a named store the widget
+    /// snapshot is not written: it would describe a store no widget reads.
+    static var usesAppStore: Bool {
+        !inMemoryStore && storeFile == nil && !simulateStoreFailure
+    }
+
     /// Gives the task named in `-setIcon Name:icon` that icon. Debug
     /// builds only; does nothing without the argument.
     static func applyIcon(to tasks: [TaskItem]) {

@@ -43,7 +43,7 @@ Out of scope for now: iCloud sync, Apple Watch, sharing, any account system, and
 |---|---|
 | App name | Solitus (store name and home-screen name) |
 | Bundle ID | `com.badc0ffe.solitus` |
-| App Group | `group.com.badc0ffe.solitus` (shared SwiftData container, for widgets later) |
+| App Group | `group.com.badc0ffe.solitus`: its container holds the SwiftData store and the widget snapshot (section 10) |
 | Platforms | iOS and iPadOS only. iPhone first; iPad layout is an open question (12.12). |
 | Minimum OS and tools | Match Pull State's current requirements (iOS 26.4+, Xcode 26+). |
 | Language | Swift 6 language mode, MainActor default isolation. Cross-actor value types are `nonisolated` and `Sendable`. |
@@ -70,6 +70,7 @@ Out of scope for now: iCloud sync, Apple Watch, sharing, any account system, and
 - **DesignSystem**: theme, surfaces, fill effects, motion, shared components. Prefix `SL`.
 - **Features**: one folder per feature area. Only `Tasks` exists now.
 - **App**: the entry point, the model container, and the root shell.
+- **Shared**: files an app extension can compile as they are: Foundation only, using no other file of the app. Today the App Group and the widget snapshot (section 10).
 
 Services are plain types with no SwiftUI imports, so every rule in section 6 can be unit tested without a simulator.
 
@@ -149,6 +150,11 @@ Solitus/
                       words), ValueImportSheet
       List/           TaskListView, CategoriesSheet
       Settings/       SettingsView, EraseDataSheet, AboutInfo (the maker's name, addresses and logo)
+      Widgets/        WidgetSnapshotBuilder (the snapshot from plain values, with Track's services),
+                      WidgetRefresher (reads the store, writes the file, reloads widgets; section 10)
+  Shared/             For app extensions as well (4.1): AppGroup (the group's identifier and container),
+                      WidgetSnapshot (what a widget reads, and its JSON), WidgetSnapshotFile (reading
+                      and writing the file)
   Resources/          Assets.xcassets (the app icon, and the maker's logo, badc0ffe-logo)
 SolitusTests/         unit tests; Fixtures/ holds stores written by 26.0.3 (schema version 1) and
                       26.0.7 (version 2), for the migration tests
@@ -993,7 +999,12 @@ On task cards this is checked by calculation (`TintContrastTests`), from the lev
 
 **CSV export.** One row per entry: `task_name, kind, period, goal_mode, target, date, count, category, value`. The category's name is empty for a task without one. `value` is a value task's value for the day (7.10), written plainly whatever the region (a point for the decimal mark, no grouping, as many places as it has, up to six), and empty for other tasks and for a logged day with no value. New columns are added at the end, so a sheet built on the earlier columns still finds them in the same places. Shared through the system share sheet. An export can be imported back into a value task (7.10, Import): the import sees the `task_name` column, reads only that task's rows and says so ("The file holds other tasks too; only the rows for Weight are read."), and takes `value` as the value column.
 
-**Widgets.** Not in the first builds. The shared App Group container exists from the start so widgets can be added without moving the database.
+**Widgets.** There is no widget and no widget extension target yet (the ideas are in section 13). What exists is the data they will read, so that a widget never opens the store:
+
+- **The snapshot** (`WidgetSnapshot`). One JSON file, `widget-snapshot.json`, at the top of the App Group container. It holds a format version (`currentFormatVersion`, now 1), the app's day (6.1) as `yyyy-MM-dd`, when it was made, when that day ends (the next day start, when a widget should expect a new day), the glass tint, and a summary: the active tasks, how many are done and how many to do (as Track's filter counts Complete and Incomplete, 7.2), and Trends' Total line (6.6), the mean 30-day average over the last 42 days (`historyDays`). Then every active task in Track order (6.9), each with its id, name, icon (a symbol or an emoji), colour (its own, else its category's; none takes the glass tint), kind, period, priority, its card's progress status (6.2: the period's count, the target or allowance, the large value and the small word, VoiceOver's words, whether it is done, whether it is over its limit, and complete or incomplete as the filter says), its 30-day average, and its heat steps (6.8) for the last 42 days, none before its first day. The status is the progress view whatever quick stat the card is set to, so tapping a card does not leave the file behind.
+- **Built as the screens build them.** `WidgetSnapshotBuilder` uses the services Track uses (`TaskCalc`, `PriorityRanker`, `CardStatusFormatter`, `HeatCalculator`, `TrackTaskState`), with the habits Track learns (`TrackHabits`), so the order and the words are Track's. Days come from the clock (`AppClock`).
+- **Kept current with the reminders.** `WidgetRefresher` rebuilds it wherever the reminders are rebuilt (above: a task saved, an entry changed, the day rolling over or its start changing, the app coming forward). It reads the tasks from the store on the main actor as plain values; building, encoding and writing happen off it, one refresh after another, so the newest always lands last. The file is written in one step (a new file moved into place), and not at all when its content, the time it was made aside, is unchanged; after a write, widgets are asked to reload (`WidgetCenter.reloadAllTimelines`). Between those moments the file is as it was when made: Track's place for a task coming due during the day (6.9), and a new glass tint or "Let streaks raise priority" (which rebuild no reminders), reach it at the next refresh. Debug launches on an in-memory or a named store do not write it.
+- **Reading it.** `WidgetSnapshotFile.read` returns nil for a missing or unreadable file, for one missing a field, and for one of a later format version, and never throws. The three files in `Solitus/Shared` (`AppGroup`, `WidgetSnapshot`, `WidgetSnapshotFile`) import only Foundation and use no other file of the app, so a widget extension compiles them as they are, with no SwiftData. A field added later is optional, so a file written before it still reads, and needs no new version (a reader ignores fields it does not know); renaming, retyping or removing one raises the version.
 
 ## 11. Build order
 
@@ -1038,7 +1049,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 - Card shapes: circles and other outlines.
 - A customisable Track screen with saved filters and sorts. Filters for expiring and neglected tasks (asked for with 12.3; the filter of 26.0.6 has neither).
 - A day view with Calendar events and Reminders (the Schedule area).
-- Widgets: a today list, a single-task card, a heat map, a trend.
+- Widgets: a today list, a single-task card, a heat map, a trend. The data they need is written already (section 10, Widgets).
 - A guided new-task mode. Creating a task first asks "Guided or manual". Manual is the current form. Guided is a question-and-answer walk-through that builds the task for you, explaining what each option means as it goes and letting you pick the styles. (Requested 2026-12-08.) **The engine exists; the walk is not designed.** `GuidedStep` and `GuidedFlow` (`Features/Tasks/Guided/`) are plain values. A question set is one static list of steps, each with its kind of answer (one of several options, several of them, yes or no, a whole number in a range, text, a time of day, weekdays), when it is asked (a rule that sees only the steps before it), its words (fixed, or made from the answers so far), a default for Skip if it has one, and what its answer writes into a `TaskDraft`, through the draft's own setters. The flow walks the list: answer and go on, go back with every answer kept, skip to the default, step n of the m now asked. An answer that hides a later step drops that step's answer, and an answer that does not fit its step is refused with the reason. The result is the draft the form would hold for the same choices, so it is saved by the form's Save (`GuidedFlowTests` show this with a question set invented for the tests). No screen uses the engine and the app holds no question set: the questions, their words and order, the screens and the way in (the "Guided or manual" choice) are still to be designed with the owner. To settle then:
   - **Icon.** The engine has no kind of answer for the icon picker with its search and emoji: hand over to `IconPickerPage`, or offer a short list.
   - **Category.** Its choices come from the store, plus a new one with a typed name, while a step's options are fixed: feed them in through the context, or leave the category to the form.

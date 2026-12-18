@@ -82,14 +82,11 @@ extension RankInput {
     @MainActor
     init(task: TaskItem, history: TaskHistory, snapshot: TaskSnapshot, habits: LearnedHabits) {
         self.init(
-            id: task.id,
-            rules: history.rules,
+            history: history,
             slots: task.slotRules,
             pinWhenLogged: task.pinWhenLogged,
             sortOrder: task.sortOrder,
-            periodCount: snapshot.periodCount,
-            todayCount: snapshot.todayCount,
-            currentStreak: snapshot.streak.current,
+            snapshot: snapshot,
             habits: habits
         )
     }
