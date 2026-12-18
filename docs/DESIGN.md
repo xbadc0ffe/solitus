@@ -18,7 +18,7 @@ Solitus is a personal task and habit tracker for iPhone and iPad. You hold a car
 
 1. **Tracking is simple; the feel is the product.** The data is small and the logic is modest. The spare processing power goes into material, light and motion, used with restraint.
 2. **Trends over streaks.** Running averages and heat maps are the main feedback. Streaks are tracked and shown as plain numbers, never as the headline.
-3. **Flat first, then glass.** A flat, fully functional app ships first. The 3D glass style is the next step, built as a layer that can be switched off.
+3. **Function first, then graphics.** A flat, fully functional app ships first, and its release line is about function only. The 3D glass style and the other graphics work are a later major version of their own, built as a layer that can be switched off.
 4. **Styles and effects must be easy to add.** New surface styles (wood, leaves), new fill effects (water, fire, crumble) and new card shapes are planned. No view may hard-code a material, colour or animation. See section 4.3.
 5. **Respect the phone's settings.** Reduce Motion, Reduce Transparency, Increase Contrast, Dynamic Type and Low Power Mode all change behaviour. See section 9.5.
 6. **Good defaults, deep options.** Everything is configurable, but a new user should never need Settings.
@@ -30,7 +30,8 @@ Solitus is a personal task and habit tracker for iPhone and iPad. You hold a car
 | Stage | Contents |
 |---|---|
 | **Now: Tasks (26.0.x)** | Track, Task details, Add/Edit, Trends, Tasks list, Settings, notifications, CSV export. Flat style. Testing continues through 26.0.x and possibly 27.0.x. |
-| **Next** | 3D glass style with device motion. More styles, fill effects and card shapes after that. Widgets. |
+| **Next** | Function only: what is still open in sections 12 and 13 that changes what the app does. Widgets. |
+| **A later major version: graphics** | 3D glass style with device motion. More styles, fill effects and card shapes after that. |
 | **Later: Schedule** | A day view that places tasks alongside the phone's Calendar events and Reminders (EventKit, optional, read-only at first). The earlier "day ring" idea belongs here, on its own page, not on Track. |
 | **Far future: Finances** | A manual finance section modelled on the owner's existing spreadsheet system. No bank sync. |
 
@@ -938,9 +939,9 @@ Black to bright orange, six steps. There is no red or burgundy.
 
 Cells at step 2 and above glow in their own colour; the glow's radius and strength grow with the step. Continuous uses (fill colour, year-view bloom) interpolate between the stops in sRGB (`SLPaletteLevels.heatColor(level:)`), which is also how the contrast checks calculate them. Until 26.0.6 they were mixed by SwiftUI's perceptual blend, which the checks could not follow.
 
-### 9.4 The 3D glass style (next stage, not the first build)
+### 9.4 The 3D glass style (a later major version, not the first release line)
 
-This is the target look shown in the mockups with effects on. Do not build it in the first pass, but keep the seams in 4.3 ready for it.
+This is the target look shown in the mockups with effects on. Do not build it in the first release line, which is about function only (section 2), but keep the seams in 4.3 ready for it.
 
 - **Material**: every surface is a slab of transparent glass with a strong background blur.
 - **Depth**: a visible edge about 5 points thick along the bottom, a bevel (light on the top-left edges, dark on the bottom-right), and a cast shadow.
@@ -998,8 +999,8 @@ Each phase should leave the app runnable.
 | **5. Trends** | All-tasks calendar, graph, lists, the trend sheet. |
 | **6. Settings and system** | Settings, notifications, CSV export, section 9.5 behaviours. |
 | **7. TestFlight polish** | Empty and first-run states, iPad pass, performance. |
-| **8. 3D glass** | The style in 9.4 and device motion. |
-| **9. Beyond** | More styles, fill effects, shapes, widgets. |
+| **8. Function** | The functional items still open in sections 12 and 13, and widgets. |
+| **9. Graphics (a later major version)** | The 3D glass style in 9.4 and device motion, then more styles, fill effects and shapes. |
 
 The first Windows session should complete phases 0 and 1 and may begin phase 2. The first Mac session builds, fixes and runs the tests before anything else.
 
