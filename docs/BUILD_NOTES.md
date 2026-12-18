@@ -1,6 +1,6 @@
 # Build notes
 
-State on 2026-11-20, version 26.0.3. Phases 0 to 7 of DESIGN.md section 11 are built. Everything was built and tested on the Mac mini; the look and feel on a real phone is for TestFlight testing to judge.
+Phases 0 to 7 of DESIGN.md section 11 are built. Everything was built and tested on the Mac mini; the owner judges the look and feel on a real phone through TestFlight.
 
 ## 1. Verified state
 
@@ -224,6 +224,6 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 
 ## 8. What comes next
 
-26.0.7 is on TestFlight (uploaded 2026-12-09); 26.0.4 to 26.0.6 were never uploaded, so it is the first build after 26.0.3 and the first to migrate a device's store to schema version 2. Next: a round of testing 26.0.7 on the phone and the iPad (section 4 lists what only a device can judge), then Phase 8 (DESIGN.md section 11): the 3D glass style and device motion. The whole UI suite passed on the commit before 26.0.7; on 26.0.7 itself one test, `testAWeeklyValueTaskPlotsAReadingEachWeek`, failed once in the full run (the graph was not scrolled into view) and passed twice on its own; the cause is found and fixed in 26.0.13 (section 1).
+Next: Phase 8 (DESIGN.md section 11), the 3D glass style and device motion. Still to come from the last round of owner feedback: importing every task's history, including the owner's previous app's export, which waits for that file.
 
-26.0.13 was uploaded to TestFlight on 2026-12-15 (build 202612151413), one build holding everything since 26.0.7 (26.0.8 to 26.0.12 were never made): card words and tap views, the clear sheet, yes/no Avoid tasks, heat for Avoid tasks, card looks, the predicted Track order, a task's notes, and reminders that say their time (or the task's own text) and clear themselves once done. It brings schema version 3, so it migrates every device's store again, from version 2 (or from 1 through 2). 26.0.14 followed on the same day with the card status changed back to counts, and 26.0.15 with a shake asking before it undoes (section 1). Still to come from the same round of feedback: importing every task's history, including the owner's previous app's export, which waits for that file.
+26.0.13 was uploaded to TestFlight on 2026-12-15 (build 202612151413), one build holding everything since 26.0.7 (26.0.8 to 26.0.12 were never made): card words and tap views, the clear sheet, yes/no Avoid tasks, heat for Avoid tasks, card looks, the predicted Track order, a task's notes, and reminders that say their time (or the task's own text) and clear themselves once done. It brings schema version 3, so it migrates every device's store again, from version 2 (or from 1 through 2). 26.0.14 followed on the same day with the card status changed back to counts, and 26.0.15 with a shake asking before it undoes (section 1).

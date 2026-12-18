@@ -1,12 +1,17 @@
 # Solitus: rules for Claude Code sessions
 
-Read `docs/DESIGN.md` before changing anything. It is the specification. Once code exists and the two disagree, the code wins and the document gets updated in the same change.
+Read `docs/DESIGN.md` before changing anything. It is the specification.
+
+- Gate: `scripts/smoke` (needs the Mac; the PC cannot build Swift). On the Mac it also runs as the pre-push hook; see `docs/BUILD_NOTES.md` section 2.
+- TODO: there is no single TODO file yet. Next work is in `docs/BUILD_NOTES.md` section 8; the build order, open questions and later ideas are in `docs/DESIGN.md` sections 11 to 13.
+- Docs: `docs/DESIGN.md` (the spec) and `docs/BUILD_NOTES.md` (verified state, commands, what is still unverified).
+- Version: `MARKETING_VERSION` in `Solitus.xcodeproj/project.pbxproj`, the same in every target.
 
 ## Project
 
 - iOS and iPadOS app. SwiftUI, SwiftData, Swift Charts. Swift 6 language mode, MainActor default isolation.
 - Bundle ID `com.badc0ffe.solitus`. App Group `group.com.badc0ffe.solitus`.
-- Version scheme `<year>.<major>.<minor>`. Minor goes up by one on every upload. Build number is a `yyyyMMddHHmm` timestamp set by `ship`.
+- Build number is a `yyyyMMddHHmm` timestamp set by `ship`.
 - MIT licence. Repository `xbadc0ffe/solitus`.
 
 ## Hard rules
@@ -31,18 +36,12 @@ Read `docs/DESIGN.md` before changing anything. It is the specification. Once co
 
 ## Working method
 
-- Follow the build order in DESIGN.md section 11. Finish and verify a phase before starting the next.
-- One feature per version increment. Describe the plan before implementing anything not covered by DESIGN.md.
+- Follow the build order in DESIGN.md section 11.
+- Describe the plan before implementing anything not covered by DESIGN.md.
 - Do not decide the open questions in DESIGN.md section 12. Implement the stated default and leave a `// OPEN: 12.x` comment.
 - Items marked "v1 proposal" keep their numbers as named constants in one place, so they can be tuned.
 - The mockups in `design/mockups/` are reference for layout and values. They are not runnable and are not to be ported line by line.
-- Run `scripts/smoke` before any push or `ship`, and do not push or upload unless it passes (on the Mac it also runs as the pre-push hook; see `docs/BUILD_NOTES.md` section 2).
 
-## Machines
+## Mac
 
-- **Windows PC**: writes code and pushes. It cannot build or run Swift. State clearly in the commit message that the code is unverified.
-- **Mac mini (CoffeeDev)**, headless over SSH: builds and tests with `xcodebuild`, archives, and uploads to TestFlight with `ship Solitus <version>`. Nothing can tap the simulator by hand there; use the UI tests, and the launch arguments in `App/DebugLaunch.swift` for screenshots. Testing by a person happens on a physical phone through TestFlight, not over USB.
-
-## Commits
-
-Small, focused commits with a plain summary line. Do not commit build products, user data or signing material.
+- Upload to TestFlight with `ship Solitus <version>` from the repository root, after `scripts/smoke` passes. Screenshots come from the launch arguments in `Solitus/App/DebugLaunch.swift` (listed in `docs/BUILD_NOTES.md` section 2).

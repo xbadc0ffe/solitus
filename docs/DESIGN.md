@@ -56,7 +56,7 @@ Out of scope for now: iCloud sync, Apple Watch, sharing, any account system, and
 **Development flow.**
 
 1. A Claude Code session on the Windows PC creates the repository and the initial code, and pushes to GitHub. That machine cannot compile Swift, so nothing it writes is verified.
-2. The repository is pulled on the Mac mini (CoffeeDev), driven headless over SSH. The first Mac session's job is to make the project build and the tests pass with `xcodebuild`.
+2. The repository is pulled on the Mac mini, driven headless over SSH. The first Mac session's job is to make the project build and the tests pass with `xcodebuild`.
 3. Builds go to TestFlight and are tested on the phone, later the iPad.
 
 **Xcode project.** Use file-system-synchronised groups (Xcode 16 and later) so that adding a Swift file never requires editing `project.pbxproj`. The project has an app target `Solitus`, a unit-test target `SolitusTests` and a UI-test target `SolitusUITests`. The App Group entitlement is present from the first commit.
@@ -986,7 +986,7 @@ On task cards this is checked by calculation (`TintContrastTests`), from the lev
 
 ## 11. Build order
 
-Each phase should leave the app runnable. Do not start the next until the current one works on a device.
+Each phase should leave the app runnable.
 
 | Phase | Contents |
 |---|---|

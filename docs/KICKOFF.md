@@ -28,6 +28,6 @@ Before writing code, give me a short plan and wait for my go-ahead.
 
 ---
 
-# First Mac session (CoffeeDev), for reference
+# First Mac session, for reference
 
 Pull the repository, read `docs/BUILD_NOTES.md`, then: build with `xcodebuild`, fix compile errors, run the unit tests until they pass, and report what had to change. Only then continue with phase 2.
