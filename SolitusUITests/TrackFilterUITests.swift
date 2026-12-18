@@ -6,9 +6,32 @@ import XCTest
 /// tasks read as in the mockups: Medication 1 of 3 (priority), Gym 2 of 4
 /// this week, Walk and Read to do, Journal 1 (no limit), Stretch, Water and
 /// Budget review done, Drinks 2 and Tobacco clear (Avoid), and Weight
-/// (weekly, a value task) not yet weighed this week.
+/// (weekly, a value task) not yet weighed this week. Weeks begin on Sunday,
+/// so two days are left in this one: Gym and Weight are expiring (6.11),
+/// and Gym, at 3 of 4 and 1 of 4 the two weeks before, is neglected.
 final class TrackFilterUITests: SolitusUITestCase {
     private static let allTasks = ["Medication", "Drinks", "Gym", "Walk", "Read", "Journal", "Tobacco", "Budget review", "Stretch", "Water", "Weight"]
+
+    /// The tasks of `launchAttentionTasks`.
+    private static let attentionTasks = ["Laundry", "Floss", "Plants", "Read", "Walk", "Gym"]
+
+    /// Six plain tasks instead of the sample ones, on Friday Nov 20 (two
+    /// days left in the week), none in a category (DESIGN.md 6.11):
+    /// Laundry, weekly, 1 of 2 since Monday (its first day), is expiring
+    /// and too young to be neglected; Floss, daily, made on the 17th and
+    /// missed every day since, is neglected; Plants, weekly, made on Sunday
+    /// Nov 1 and never done, is both; Read is done today; Walk, done on the
+    /// 17th, has missed only two days; Gym, weekly, is done this week.
+    private func launchAttentionTasks(_ extra: [String] = []) {
+        app.terminate()
+        app.launchArguments = [
+            "-inMemoryStore", "-fixedNow", "2026-11-20T11:17",
+            "-addTasks", Self.attentionTasks.joined(separator: ","),
+            "-setTask", "Laundry:period=weekly,target=2;Plants:period=weekly;Gym:period=weekly",
+            "-setHistory", "Laundry:10000;Floss:0000;Plants:" + String(repeating: "0", count: 20) + ";Read:1101;Walk:1000;Gym:01",
+        ] + extra
+        app.launch()
+    }
 
     override func setUp() {
         continueAfterFailure = false
@@ -78,6 +101,8 @@ final class TrackFilterUITests: SolitusUITestCase {
             ("Incomplete", ["Medication", "Gym", "Walk", "Read", "Weight"], "5 of 11"),
             ("Complete", ["Journal", "Budget review", "Stretch", "Water"], "4 of 11"),
             ("High priority", ["Medication"], "1 of 11"),
+            ("Expiring", ["Gym", "Weight"], "2 of 11"),
+            ("Neglected", ["Gym"], "1 of 11"),
         ]
         for (name, cards, count) in steps {
             filterButton.tap()
@@ -183,5 +208,99 @@ final class TrackFilterUITests: SolitusUITestCase {
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Walk"), undoBanner.label)
         XCTAssertTrue(card("Walk").waitForExistence(timeout: 5), "Walk did not come back when undone")
         XCTAssertTrue(waitForLabel(strip, containing: "5 of 11"), strip.label)
+    }
+
+    /// With no categories, the seventh tap is Expiring and the eighth
+    /// Neglected, each showing exactly its cards; the ninth is All.
+    func testExpiringAndNeglectedAreStepsOfTheCycle() {
+        launchAttentionTasks()
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 10))
+        expectCards(Self.attentionTasks)
+        for name in ["Daily", "Weekly", "Monthly", "Incomplete", "Complete", "High priority"] {
+            filterButton.tap()
+            waitForFilter(name)
+            pause()
+        }
+        filterButton.tap()
+        waitForFilter("Expiring")
+        expectCards(["Laundry", "Plants"])
+        XCTAssertTrue(waitForLabel(strip, containing: "Showing Expiring, 2 of 6"), "strip: " + strip.label)
+        pause()
+
+        filterButton.tap()
+        waitForFilter("Neglected")
+        expectCards(["Floss", "Plants"])
+        XCTAssertTrue(waitForLabel(strip, containing: "Showing Neglected, 2 of 6"), "strip: " + strip.label)
+        pause()
+
+        filterButton.tap()
+        waitForFilter("All")
+        expectCards(Self.attentionTasks)
+
+        // From Expiring a double tap goes to High priority, as from any
+        // other step; High priority shows nothing here.
+        launchAttentionTasks(["-startFilter", "expiring"])
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 10))
+        waitForFilter("Expiring")
+        filterButton.doubleTap()
+        waitForFilter("High priority")
+        XCTAssertTrue(app.staticTexts["No high-priority tasks"].waitForExistence(timeout: 3))
+    }
+
+    /// On the filter page the two switches combine with each other and
+    /// with the rest.
+    func testThePageCombinesExpiringAndNeglected() {
+        launchAttentionTasks()
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 10))
+        filterButton.press(forDuration: 1.0)
+        XCTAssertTrue(app.staticTexts["Filter"].waitForExistence(timeout: 5), "the filter page did not open")
+        let count = app.descendants(matching: .any).matching(identifier: "filter-count").firstMatch
+        let expiring = app.buttons["filter-expiring"]
+        let neglected = app.buttons["filter-neglected"]
+
+        expiring.tap()
+        XCTAssertTrue(waitForLabel(count, containing: "Showing 2 of 6 tasks"), count.label)
+        XCTAssertEqual(expiring.value as? String, "On")
+        neglected.tap()
+        XCTAssertTrue(waitForLabel(count, containing: "Showing 1 of 6 tasks"), count.label)
+        app.buttons["sheet-leading"].tap()
+        XCTAssertTrue(app.staticTexts["Filter"].waitForNonExistence(timeout: 5))
+        waitForFilter("Expiring · Neglected")
+        expectCards(["Plants"])
+
+        // Neglected with Daily, Expiring off.
+        strip.tap()
+        XCTAssertTrue(app.staticTexts["Filter"].waitForExistence(timeout: 5))
+        expiring.tap()
+        sheetButton("Daily").tap()
+        XCTAssertTrue(waitForLabel(count, containing: "Showing 1 of 6 tasks"), count.label)
+        app.buttons["sheet-leading"].tap()
+        waitForFilter("Daily · Neglected")
+        expectCards(["Floss"])
+    }
+
+    /// Under Expiring, a card held until its week is met finishes where it
+    /// is and leaves; when none is left Track says "Nothing is expiring".
+    /// Plants, met this week, is no longer neglected either.
+    func testAnExpiringCardLeavesOnceMet() {
+        launchAttentionTasks(["-startFilter", "expiring"])
+        XCTAssertTrue(filterButton.waitForExistence(timeout: 10))
+        waitForFilter("Expiring")
+        expectCards(["Laundry", "Plants"])
+
+        // Laundry, 1 of 2, held once: 2 of 2.
+        let laundry = card("Laundry")
+        laundry.press(forDuration: 1.0)
+        XCTAssertTrue(laundry.waitForNonExistence(timeout: 5), "Laundry stayed under Expiring once met")
+        expectCards(["Plants"])
+        let plants = card("Plants")
+        plants.press(forDuration: 1.0)
+        XCTAssertTrue(plants.waitForNonExistence(timeout: 5), "Plants stayed under Expiring once met")
+        XCTAssertTrue(app.staticTexts["Nothing is expiring"].waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForLabel(strip, containing: "0 of 6"), strip.label)
+
+        filterButton.tap()
+        waitForFilter("Neglected")
+        expectCards(["Floss"])
     }
 }
