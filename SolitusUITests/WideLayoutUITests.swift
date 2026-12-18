@@ -166,11 +166,14 @@ final class WideLayoutUITests: SolitusUITestCase {
     }
 
     /// Every card the same size, each row's cards on one line, and no two
-    /// overlapping. Within two points: the frame XCTest reads for a card
-    /// that has just landed can keep the last step of its pop.
+    /// overlapping. Within half a point: the columns are laid on whole
+    /// pixels, so cards in different columns can differ by one pixel (a
+    /// third of a point on the phone). A pop or a rise ends exactly at rest
+    /// (`testAPopLeavesTheCardAtItsSize`), so a card that has just landed is
+    /// held to the same.
     private static func isGrid(_ frames: [CGRect]) -> Bool {
         guard let first = frames.first, frames.allSatisfy({ $0.width > 0 && $0.minX.isFinite }) else { return false }
-        let sameSize = frames.allSatisfy { abs($0.width - first.width) < 2 && abs($0.height - first.height) < 2 }
+        let sameSize = frames.allSatisfy { abs($0.width - first.width) < 0.5 && abs($0.height - first.height) < 0.5 }
         let onRows = Dictionary(grouping: frames) { $0.midY.rounded() }.values.allSatisfy { row in
             row.allSatisfy { abs($0.midY - row[0].midY) < 1 }
         }

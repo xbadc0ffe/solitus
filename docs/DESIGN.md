@@ -96,7 +96,8 @@ Solitus/
     Surface/          SLSurface.swift, SLSurfaceStyle.swift, FlatSurface.swift
     Fill/             SLFillEffect.swift, SweepFill.swift
     Motion/           SLMotionProvider.swift, StaticMotion.swift,
-                      SLHoldTiming (every timing and strength of the hold on a card)
+                      SLHoldTiming (every timing and strength of the hold on a card),
+                      SLKeyframes (the pop, and a settle that ends exactly at rest)
     Components/       SLBackground, SLTabBar, SLScreen (page frame, pinned header, title, empty state,
                       SLHintList and SLTipNote, 7.11),
                       SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote),
@@ -874,7 +875,7 @@ Recognising a double tap delays the single tap slightly. If that feels sluggish 
 The long press is the app's signature moment.
 
 - While the finger is down, the fill advances toward the next step. It starts fast and eases out, slowing as it nears the end.
-- When it arrives, the fill settles with a small "pop" (a brief scale overshoot) and a haptic. The entry is saved at that moment.
+- When it arrives, the fill settles with a small "pop" (a brief scale overshoot) and a haptic. The entry is saved at that moment. The pop, like a moving card's rise (7.2) and the filter strip's pulse, ends exactly at the card's size: each ends on a short closing keyframe onto its resting value (`SLKeyframes.settle`), since a spring cut off at the end of its time stops short and would leave the card slightly enlarged.
 - **Keep holding for the next one** (26.0.4). If the finger stays down and the task can take another, the card keeps still for a short pause, then the next section starts to fill, lands the same way, and so on, until the task can take no more or the finger lifts. A hold adds wherever adding is possible (`TaskRules.acceptsLog`, 6.2):
   - An "exactly" task stops when its target is met. A yes/no Avoid task stops after its one log.
   - An "at least" task goes on through its target without stopping and keeps counting past it, also when the hold starts at or past it.

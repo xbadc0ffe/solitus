@@ -346,12 +346,7 @@ struct TrackSlotView: View {
             .keyframeAnimator(initialValue: 1.0, trigger: choreographer.lifts[id] ?? 0) { view, scale in
                 view.scaleEffect(scale)
             } keyframes: { _ in
-                // Rises as it leaves, settles back as it arrives.
-                KeyframeTrack {
-                    CubicKeyframe(TrackMotion.liftScale, duration: TrackMotion.liftRise)
-                    LinearKeyframe(TrackMotion.liftScale, duration: TrackMotion.travelResponse * 0.4)
-                    SpringKeyframe(1.0, duration: TrackMotion.liftSettle)
-                }
+                TrackSlotView.liftKeyframes
             }
             .offset(offset)
             .animation(choreographer.animation(for: id), value: offset)
@@ -365,5 +360,14 @@ struct TrackSlotView: View {
             .opacity(isHidden ? 0 : 1)
             .animation(.easeInOut(duration: isHidden ? TrackMotion.fadeOut : TrackMotion.fadeIn), value: isHidden)
             .zIndex(choreographer.travellers.contains(id) ? 1 : 0)
+    }
+
+    /// Rises as it leaves, settles back exactly to its size as it arrives.
+    static var liftKeyframes: some Keyframes<Double> {
+        KeyframeTrack {
+            CubicKeyframe(TrackMotion.liftScale, duration: TrackMotion.liftRise)
+            LinearKeyframe(TrackMotion.liftScale, duration: TrackMotion.travelResponse * 0.4)
+            SLKeyframes.settle(duration: TrackMotion.liftSettle)
+        }
     }
 }

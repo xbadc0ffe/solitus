@@ -172,10 +172,7 @@ struct TaskCard: View {
         } keyframes: { _ in
             // The "pop": a brief overshoot when a hold lands, a little
             // larger for the landing that completes the task.
-            KeyframeTrack {
-                SpringKeyframe(popScale, duration: 0.12)
-                SpringKeyframe(1.0, duration: 0.28)
-            }
+            SLKeyframes.pop(to: popScale)
         }
         // OPEN: 12.7 recognising the double tap delays the single tap
         // slightly. Judge it on a device.

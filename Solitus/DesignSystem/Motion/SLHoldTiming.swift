@@ -54,6 +54,10 @@ nonisolated enum SLHoldTiming {
     static let popScale = 1.035
     /// The pop of the landing that completes the task: a little larger.
     static let completePopScale = 1.05
+    /// The pop's two parts, 0.4 s in all: the spring toward its scale, then
+    /// the settle back (`SLKeyframes.pop`).
+    static let popRise: TimeInterval = 0.12
+    static let popSettle: TimeInterval = 0.28
     /// The haptic of a landing that does not complete the task: an impact
     /// at this intensity for the first landing of a hold, rising by
     /// `stepIntensityRise` for each further one, up to 1. The landing that

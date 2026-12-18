@@ -121,10 +121,7 @@ struct TrackFilterStrip: View {
         .keyframeAnimator(initialValue: 1.0, trigger: name) { view, scale in
             view.scaleEffect(scale, anchor: .leading)
         } keyframes: { _ in
-            KeyframeTrack {
-                CubicKeyframe(reduceMotion ? 1.0 : TrackFilterViews.pulseScale, duration: 0.12)
-                SpringKeyframe(1.0, duration: 0.3)
-            }
+            TrackFilterViews.pulse(to: reduceMotion ? 1.0 : TrackFilterViews.pulseScale)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -133,6 +130,16 @@ struct TrackFilterStrip: View {
 enum TrackFilterViews {
     /// How far the strip swells when the filter changes. **v1 proposal.**
     static let pulseScale = 1.04
+    /// The swell, then the settle back exactly to its size.
+    static let pulseRise: TimeInterval = 0.12
+    static let pulseSettle: TimeInterval = 0.3
+
+    static func pulse(to scale: Double) -> some Keyframes<Double> {
+        KeyframeTrack {
+            CubicKeyframe(scale, duration: pulseRise)
+            SLKeyframes.settle(duration: pulseSettle)
+        }
+    }
 }
 
 /// The filter page (DESIGN.md 7.2), opened by holding the filter button or

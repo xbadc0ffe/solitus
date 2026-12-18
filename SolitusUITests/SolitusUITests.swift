@@ -42,6 +42,35 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertTrue(medication.label.contains("1 left today, 2 of 3 done"), medication.label)
     }
 
+    /// A landing's pop ends exactly at the card's size, and so does a
+    /// completed card's rise as it travels to the done cards. A pop that
+    /// ended on a spring cut off before it settled left the card about 0.3%
+    /// larger (179.6 points for 179) until its next pop.
+    func testAPopLeavesTheCardAtItsSize() {
+        app.terminate()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-fixedNow", "2026-11-20T11:17"]
+        app.launch()
+        let medication = card("Medication")
+        XCTAssertTrue(medication.waitForExistence(timeout: 10))
+        let before = medication.frame
+        medication.press(forDuration: HoldLength.ordinary)
+        XCTAssertTrue(waitForLabel(medication, containing: "1 left today, 2 of 3 done"), medication.label)
+        // The pop lasts 0.4 s from the landing, which came before the lift.
+        let rested = expectation(for: NSPredicate { _, _ in medication.frame == before }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [rested], timeout: 3), .completed, "after the pop \(medication.frame), before \(before)")
+
+        // The completing landing pops further, and the card then rises and
+        // settles as it travels.
+        let walk = card("Walk")
+        let size = walk.frame.size
+        walk.press(forDuration: HoldLength.ordinary)
+        XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
+        let moved = expectation(for: NSPredicate { _, _ in self.isBefore(self.card("Tobacco"), walk) }, evaluatedWith: nil)
+        wait(for: [moved], timeout: 6)
+        let settled = expectation(for: NSPredicate { _, _ in walk.frame.size == size }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [settled], timeout: 3), .completed, "after the move \(walk.frame.size), before \(size)")
+    }
+
     // MARK: The continued hold
 
     /// One long hold on a task done three times a day, from none, completes
