@@ -33,6 +33,8 @@ nonisolated struct TrackFilterCard: Hashable, Sendable {
     var categoryID: UUID?
     var periodCount: Int
     var isMet: Bool
+    /// Expiring and neglected (DESIGN.md 6.11).
+    var attention: TaskAttention = .none
 }
 
 /// A category the filter can show, in the order of the Categories page.
@@ -49,9 +51,15 @@ nonisolated struct TrackFilter: Hashable, Sendable {
     var categoryID: UUID?
     var state: TrackTaskState?
     var highPriorityOnly = false
+    /// Only tasks whose period is about to end unmet (6.11).
+    var expiringOnly = false
+    /// Only tasks whose last periods were all missed (6.11).
+    var neglectedOnly = false
 
     static let all = TrackFilter()
     static let highPriority = TrackFilter(highPriorityOnly: true)
+    static let expiring = TrackFilter(expiringOnly: true)
+    static let neglected = TrackFilter(neglectedOnly: true)
 
     var isAll: Bool { self == .all }
 
@@ -60,6 +68,8 @@ nonisolated struct TrackFilter: Hashable, Sendable {
         if let categoryID, card.categoryID != categoryID { return false }
         if let state, TrackTaskState.of(card) != state { return false }
         if highPriorityOnly, !card.rules.isPriority { return false }
+        if expiringOnly, !card.attention.isExpiring { return false }
+        if neglectedOnly, !card.attention.isNeglected { return false }
         return true
     }
 
@@ -80,13 +90,15 @@ nonisolated struct TrackFilter: Hashable, Sendable {
     // MARK: The tap cycle
 
     /// What a tap steps through: All, Daily, Weekly, Monthly, each category
-    /// (none when there are none), Incomplete, Complete, High priority, and
-    /// back to All.
+    /// (none when there are none), Incomplete, Complete, High priority,
+    /// Expiring, Neglected, and back to All. Like Incomplete, Complete and
+    /// High priority, Expiring and Neglected are steps even when they show
+    /// no card, so the number of taps to reach one never changes.
     static func cycle(categories: [TrackFilterCategory]) -> [TrackFilter] {
         var steps: [TrackFilter] = [.all]
         steps += TaskPeriod.allCases.map { TrackFilter(period: $0) }
         steps += categories.map { TrackFilter(categoryID: $0.id) }
-        steps += [TrackFilter(state: .incomplete), TrackFilter(state: .complete), .highPriority]
+        steps += [TrackFilter(state: .incomplete), TrackFilter(state: .complete), .highPriority, .expiring, .neglected]
         return steps
     }
 
@@ -148,8 +160,9 @@ nonisolated struct TrackFilterTaps: Sendable {
 
 /// The words for the filter (DESIGN.md 7.2).
 nonisolated enum TrackFilterWording {
-    /// "All", "Weekly", "Health", "Incomplete", "High priority", or the
-    /// parts joined: "Weekly · Health · Incomplete".
+    /// "All", "Weekly", "Health", "Incomplete", "High priority",
+    /// "Expiring", "Neglected", or the parts joined: "Weekly · Health ·
+    /// Incomplete".
     static func name(_ filter: TrackFilter, categories: [TrackFilterCategory]) -> String {
         var parts: [String] = []
         if let period = filter.period {
@@ -164,8 +177,17 @@ nonisolated enum TrackFilterWording {
         if filter.highPriorityOnly {
             parts.append("High priority")
         }
+        if filter.expiringOnly {
+            parts.append(expiringName)
+        }
+        if filter.neglectedOnly {
+            parts.append(neglectedName)
+        }
         return parts.isEmpty ? "All" : parts.joined(separator: " · ")
     }
+
+    static let expiringName = "Expiring"
+    static let neglectedName = "Neglected"
 
     static func periodName(_ period: TaskPeriod) -> String {
         switch period {
@@ -198,7 +220,10 @@ nonisolated enum TrackFilterWording {
 
     /// The empty Track's title when the filter shows no card.
     static func emptyTitle(_ filter: TrackFilter) -> String {
-        let parts = [filter.period != nil, filter.categoryID != nil, filter.state != nil, filter.highPriorityOnly]
+        let parts = [
+            filter.period != nil, filter.categoryID != nil, filter.state != nil,
+            filter.highPriorityOnly, filter.expiringOnly, filter.neglectedOnly,
+        ]
         guard parts.filter({ $0 }).count == 1 else { return "No tasks match" }
         if let period = filter.period {
             return "No " + periodName(period).lowercased() + " tasks"
@@ -209,14 +234,52 @@ nonisolated enum TrackFilterWording {
         switch filter.state {
         case .incomplete: return "Nothing left to do"
         case .complete: return "Nothing complete yet"
-        case nil: return "No high-priority tasks"
+        case nil: break
         }
+        if filter.expiringOnly {
+            return "Nothing is expiring"
+        }
+        if filter.neglectedOnly {
+            return "Nothing is neglected"
+        }
+        return "No high-priority tasks"
     }
 
     static let emptyMessage = "Every task is still there, under All."
     static let showAll = "Show all"
     /// Under the State choice on the filter page.
     static let stateNote = "Avoid tasks have nothing to finish, so they are neither incomplete nor complete, except one with none allowed: once logged, it counts as complete."
+
+    /// Under "Expiring only" on the filter page: "A weekly task in the last
+    /// 2 days of its week, or a monthly one in the last 5 days of its
+    /// month, not yet met."
+    static var expiringNote: String {
+        let week = AttentionCalculator.expiringWeeklyDays
+        let month = AttentionCalculator.expiringMonthlyDays
+        return "A weekly task in the last \(days(week)) of its week, or a monthly one in the last \(days(month)) of its month, not yet met."
+    }
+
+    /// Under "Neglected only": "Missed the last 3 days, the last 2 weeks or
+    /// the last month, and not yet met this time."
+    static var neglectedNote: String {
+        let day = AttentionCalculator.neglectedDailyPeriods
+        let week = AttentionCalculator.neglectedWeeklyPeriods
+        let month = AttentionCalculator.neglectedMonthlyPeriods
+        return "Missed \(last(day, "day")), \(last(week, "week")) or \(last(month, "month")), and not yet met this time."
+    }
+
+    /// Under the group of the two.
+    static let attentionNote = "Avoid tasks and tasks with no limit are never expiring or neglected, and daily tasks are never expiring: Incomplete shows what is left today."
+
+    /// "2 days", "1 day".
+    private static func days(_ count: Int) -> String {
+        count == 1 ? "day" : "\(count) days"
+    }
+
+    /// "the last 3 days", "the last month".
+    private static func last(_ count: Int, _ unit: String) -> String {
+        count == 1 ? "the last " + unit : "the last \(count) \(unit)s"
+    }
 }
 
 /// The filter is kept for the rest of the app's day, then Track starts the
@@ -229,7 +292,13 @@ nonisolated enum TrackFilterMemory {
         var category: UUID?
         var state: String?
         var highPriority: Bool?
+        var expiring: Bool?
+        var neglected: Bool?
     }
+
+    /// Every key a kept filter may have. A key outside these was written by
+    /// a later version, which this one cannot read.
+    private static let knownKeys: Set<String> = ["day", "period", "category", "state", "highPriority", "expiring", "neglected"]
 
     /// The text to keep: empty for All.
     static func encode(_ filter: TrackFilter, on day: DayKey) -> String {
@@ -239,23 +308,35 @@ nonisolated enum TrackFilterMemory {
             period: filter.period?.rawValue,
             category: filter.categoryID,
             state: filter.state?.rawValue,
-            highPriority: filter.highPriorityOnly ? true : nil
+            highPriority: filter.highPriorityOnly ? true : nil,
+            expiring: filter.expiringOnly ? true : nil,
+            neglected: filter.neglectedOnly ? true : nil
         )
         guard let data = try? JSONEncoder().encode(saved) else { return "" }
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// The kept filter if it was set today, else All.
+    /// The kept filter if it was set today, else All. A filter kept by an
+    /// earlier version reads as it was; one with a part this version does
+    /// not know (a later version's) reads as All rather than as some of it.
     static func decode(_ text: String, today: DayKey) -> TrackFilter {
+        let data = Data(text.utf8)
         guard !text.isEmpty,
-              let saved = try? JSONDecoder().decode(Saved.self, from: Data(text.utf8)),
+              let keys = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              Set(keys.keys).isSubset(of: knownKeys),
+              let saved = try? JSONDecoder().decode(Saved.self, from: data),
               saved.day == today.string
         else { return .all }
+        let period = saved.period.flatMap(TaskPeriod.init(rawValue:))
+        let state = saved.state.flatMap(TrackTaskState.init(rawValue:))
+        guard (saved.period == nil) == (period == nil), (saved.state == nil) == (state == nil) else { return .all }
         return TrackFilter(
-            period: saved.period.flatMap(TaskPeriod.init(rawValue:)),
+            period: period,
             categoryID: saved.category,
-            state: saved.state.flatMap(TrackTaskState.init(rawValue:)),
-            highPriorityOnly: saved.highPriority ?? false
+            state: state,
+            highPriorityOnly: saved.highPriority ?? false,
+            expiringOnly: saved.expiring ?? false,
+            neglectedOnly: saved.neglected ?? false
         )
     }
 }

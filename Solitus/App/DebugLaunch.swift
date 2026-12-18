@@ -43,7 +43,7 @@ import SwiftData
 ///     -setIcon Walk:🚶          give a task an icon (a symbol name or an emoji) after seeding
 ///     -setNotes "Walk:One\nTwo" give a task notes after seeding; "\n" is a line break
 ///     -setTask "Drinks:target=2,count=1;Tobacco:goal=noLimit"
-///                               change sample tasks after seeding: kind, goal, target,
+///                               change sample tasks after seeding: kind, period, goal, target,
 ///                               count (today's count), stat (the card's quick stat:
 ///                               progress, value, avg30, avg90, total7, total30, streak), and
 ///                               for a value task value=1, unit and places; tasks separated
@@ -63,8 +63,12 @@ import SwiftData
 ///                               a hold would (with its record), for shake to undo
 ///     -startFilter weekly,Health,incomplete,priority
 ///                               start Track with that filter: a period, a category's name,
-///                               a state and "priority", any of them. (Not "-trackFilter":
-///                               an argument named as a defaults key overrides that key.)
+///                               a state, "priority", "expiring" and "neglected", any of them.
+///                               (Not "-trackFilter": an argument named as a defaults key
+///                               overrides that key.)
+///     -addTasks Laundry,Floss   add plain daily tasks (exactly once a day) with these names,
+///                               after any sample tasks, their first day 30 days back; shape
+///                               them with -setTask (period=weekly) and -setHistory
 ///     -inMemoryStore            start with an empty store that is not kept (UI tests)
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
 ///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the
@@ -105,6 +109,7 @@ enum DebugLaunch {
     static let setTask: String? = value(after: "-setTask")
     static let setHistory: String? = value(after: "-setHistory")
     static let extraTasks: Int? = value(after: "-extraTasks").flatMap { Int($0) }
+    static let addTasks: String? = value(after: "-addTasks")
     static let logTasks: String? = value(after: "-logTasks")
     static let startFilter: String? = value(after: "-startFilter")
     static let inMemoryStore = arguments.contains("-inMemoryStore")
@@ -145,6 +150,7 @@ enum DebugLaunch {
     static let setTask: String? = nil
     static let setHistory: String? = nil
     static let extraTasks: Int? = nil
+    static let addTasks: String? = nil
     static let logTasks: String? = nil
     static let startFilter: String? = nil
     static let inMemoryStore = false
@@ -190,6 +196,10 @@ enum DebugLaunch {
                 filter.state = state
             } else if word == "priority" {
                 filter.highPriorityOnly = true
+            } else if word == "expiring" {
+                filter.expiringOnly = true
+            } else if word == "neglected" {
+                filter.neglectedOnly = true
             } else if let category = categories.first(where: { $0.name == word }) {
                 filter.categoryID = category.id
             }
@@ -197,10 +207,22 @@ enum DebugLaunch {
         return filter
     }
 
-    /// Changes the tasks named in `-setTask`, replaces the history of those
-    /// in `-setHistory`, adds `-extraTasks` and logs `-logTasks`. Debug
-    /// builds only; does nothing without the arguments.
+    /// Adds `-addTasks`, changes the tasks named in `-setTask`, replaces the
+    /// history of those in `-setHistory`, adds `-extraTasks` and logs
+    /// `-logTasks`. Debug builds only; does nothing without the arguments.
     static func applyTaskChanges(context: ModelContext, clock: any AppClock) {
+        if let addTasks {
+            let existing = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+            let first = (existing.map(\.sortOrder).max() ?? -1) + 1
+            for (index, name) in addTasks.split(separator: ",").enumerated() {
+                context.insert(TaskItem(
+                    name: String(name),
+                    symbol: "circle",
+                    sortOrder: first + index,
+                    createdAt: clock.appDay.start(of: clock.today.adding(-30))
+                ))
+            }
+        }
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         let store = EntryStore(context: context, clock: clock)
         for spec in (setTask ?? "").split(separator: ";") {
@@ -212,6 +234,7 @@ enum DebugLaunch {
                 guard parts.count == 2 else { continue }
                 switch parts[0] {
                 case "kind": task.kind = TaskKind(rawValue: parts[1]) ?? task.kind
+                case "period": task.period = TaskPeriod(rawValue: parts[1]) ?? task.period
                 case "goal": task.goalMode = GoalMode(rawValue: parts[1]) ?? task.goalMode
                 case "target": task.target = Int(parts[1]) ?? task.target
                 case "value": task.tracksValue = parts[1] == "1"
