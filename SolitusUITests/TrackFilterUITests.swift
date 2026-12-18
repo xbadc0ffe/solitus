@@ -180,11 +180,20 @@ final class TrackFilterUITests: SolitusUITestCase {
 
         waitForFilter("Complete · High priority")
         expectCards([])
-        XCTAssertTrue(app.staticTexts["No tasks match"].waitForExistence(timeout: 3))
-        app.buttons.matching(NSPredicate(format: "label == 'Show all' AND identifier != 'track-filter-clear'")).firstMatch.tap()
+        // Its own state, not the empty Track's: it names the filter that
+        // is on (DESIGN.md 7.11).
+        let empty = emptyState("filtered")
+        XCTAssertTrue(empty.waitForExistence(timeout: 3))
+        XCTAssertTrue(empty.label.contains("No tasks match"), empty.label)
+        XCTAssertTrue(empty.label.contains("Filter: Complete · High priority."), empty.label)
+        XCTAssertFalse(emptyState("welcome").exists)
+        XCTAssertFalse(emptyState("noTasks").exists)
+        let showAll = emptyStateAction("filtered")
+        XCTAssertEqual(showAll.label, "Show all")
+        showAll.tap()
         waitForFilter("All")
         expectCards(Self.allTasks)
-        XCTAssertFalse(app.staticTexts["No tasks match"].exists)
+        XCTAssertFalse(empty.exists)
     }
 
     /// Under Incomplete, Walk held until done finishes where it is and then
@@ -244,7 +253,9 @@ final class TrackFilterUITests: SolitusUITestCase {
         waitForFilter("Expiring")
         filterButton.doubleTap()
         waitForFilter("High priority")
-        XCTAssertTrue(app.staticTexts["No high-priority tasks"].waitForExistence(timeout: 3))
+        let empty = emptyState("filtered")
+        XCTAssertTrue(empty.waitForExistence(timeout: 3))
+        XCTAssertTrue(empty.label.contains("No high-priority tasks"), empty.label)
     }
 
     /// On the filter page the two switches combine with each other and
@@ -296,7 +307,11 @@ final class TrackFilterUITests: SolitusUITestCase {
         let plants = card("Plants")
         plants.press(forDuration: 1.0)
         XCTAssertTrue(plants.waitForNonExistence(timeout: 5), "Plants stayed under Expiring once met")
-        XCTAssertTrue(app.staticTexts["Nothing is expiring"].waitForExistence(timeout: 5))
+        // The empty Track names the filter (DESIGN.md 7.11).
+        let empty = emptyState("filtered")
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        XCTAssertTrue(empty.label.contains("Nothing is expiring"), empty.label)
+        XCTAssertTrue(empty.label.contains("Filter: Expiring."), empty.label)
         XCTAssertTrue(waitForLabel(strip, containing: "0 of 6"), strip.label)
 
         filterButton.tap()

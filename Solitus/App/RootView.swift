@@ -67,6 +67,11 @@ struct RootView: View {
             ShakeCatcher(onShake: handleShake)
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
+
+            // Keeps the first-run flags (DESIGN.md 7.11).
+            FirstRunWatcher()
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         }
         .slSheet(item: $router.sheet, isCompact: \.isCompact) { route in
             switch route {
@@ -142,9 +147,11 @@ struct RootView: View {
             // The settings just read, not the query, which may not have
             // caught up yet: sample data fills in the app's today.
             SampleData.installIfRequested(context: context, clock: RootView.clock(for: settings))
-            if DebugLaunch.addTasks != nil || DebugLaunch.setTask != nil || DebugLaunch.setHistory != nil
-                || DebugLaunch.extraTasks != nil || DebugLaunch.logTasks != nil {
+            if DebugLaunch.changesTasks {
                 DebugLaunch.applyTaskChanges(context: context, clock: RootView.clock(for: settings))
+            }
+            if DebugLaunch.welcomeSeen {
+                AppPreferences.store.set(true, forKey: AppPreferences.hasHadTasks)
             }
             if DebugLaunch.setIcon != nil || DebugLaunch.setNotes != nil {
                 let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []

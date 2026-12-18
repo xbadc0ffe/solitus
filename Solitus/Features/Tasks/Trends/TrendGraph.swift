@@ -62,6 +62,10 @@ struct TrendGraph: View {
     /// A bar covers its days less a gap either side of this share of
     /// them, so a day's bar and a week's are spaced alike.
     private static let barGap: Double = 0.08
+    /// The dot that stands for a line of a single day, and the room kept
+    /// for it at the right edge.
+    private static let singleDaySymbolSize: CGFloat = 36
+    private static let singleDayEdgeRoom: CGFloat = 6
 
     private struct Sample: Identifiable {
         let id: Int
@@ -81,6 +85,9 @@ struct TrendGraph: View {
         // The whole range the graph scrolls over, set rather than taken
         // from the data, so a task with little history still ends at today.
         let earliest = min((first.date(in: calendar, hour: 12) ?? start).addingTimeInterval(-pad), start)
+        // A line of a single day is a dot at today, at the right edge: room
+        // for the whole dot (DESIGN.md 7.11).
+        let dotRoom: CGFloat = lines.contains { samples($0).count == 1 } ? TrendGraph.singleDayEdgeRoom : 0
 
         Chart {
             ForEach(bars) { bar in
@@ -97,7 +104,8 @@ struct TrendGraph: View {
                 }
             }
             ForEach(lines) { line in
-                ForEach(samples(line)) { sample in
+                let lineSamples = samples(line)
+                ForEach(lineSamples) { sample in
                     LineMark(
                         x: .value("Day", sample.date),
                         y: .value("Average", sample.value),
@@ -107,10 +115,17 @@ struct TrendGraph: View {
                     .lineStyle(TrendGraph.stroke(line.kind))
                     .interpolationMethod(.monotone)
                 }
+                // A line of one day draws nothing; on a task's first day
+                // its one value is shown as a dot (DESIGN.md 7.11).
+                if lineSamples.count == 1, let only = lineSamples.first {
+                    PointMark(x: .value("Day", only.date), y: .value("Average", only.value))
+                        .foregroundStyle(TrendGraph.color(line.kind, palette))
+                        .symbolSize(TrendGraph.singleDaySymbolSize)
+                }
             }
         }
         .chartLegend(.hidden)
-        .chartXScale(domain: earliest...end)
+        .chartXScale(domain: earliest...end, range: .plotDimension(endPadding: dotRoom))
         .chartYScale(domain: 0...scale.top)
         .chartYAxis {
             AxisMarks(position: .leading, values: scale.ticks) { value in

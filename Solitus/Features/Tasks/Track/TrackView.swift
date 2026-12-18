@@ -13,12 +13,20 @@ struct TrackView: View {
 
     @Query(filter: #Predicate<TaskItem> { !$0.isArchived }, sort: \TaskItem.sortOrder)
     private var tasks: [TaskItem]
+    @Query(filter: #Predicate<TaskItem> { $0.isArchived }) private var archivedTasks: [TaskItem]
     @Query private var settingsQuery: [AppSettings]
     @Query(sort: \TaskCategory.sortOrder) private var categoryModels: [TaskCategory]
     /// The filter and the day it was set (DESIGN.md 7.2).
     @AppStorage(AppPreferences.trackFilter, store: AppPreferences.store) private var storedFilter = ""
+    /// The first-run flags (DESIGN.md 7.11), kept by `FirstRunWatcher`.
+    @AppStorage(AppPreferences.hasHadTasks, store: AppPreferences.store) private var hasHadTasks = false
+    @AppStorage(AppPreferences.gestureTipsDone, store: AppPreferences.store) private var gestureTipsDone = false
 
     @State private var path: [TaskItem] = []
+    /// The gesture tips above the cards. Decided when Track appears or its
+    /// tasks come and go, not on a log: the first log leaves them up, so
+    /// nothing above the cards moves under the finger (DESIGN.md 7.11).
+    @State private var showsTips = false
     /// Moves the cards to a new order (DESIGN.md 7.2).
     @State private var choreographer = TrackChoreographer()
     @State private var filterTaps = TrackFilterTaps()
@@ -52,11 +60,20 @@ struct TrackView: View {
         let slots = shownItems.map { TrackSlot(id: $0.id, group: $0.group) }
         let byID = Dictionary(shownItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let filterName = TrackFilterWording.name(filter, categories: categories)
+        let empty = EmptyStates.track(
+            activeTasks: items.count,
+            archivedTasks: archivedTasks.count,
+            shownCards: shownItems.count,
+            filter: filter,
+            categories: categories,
+            hasHadTasks: hasHadTasks
+        )
 
         NavigationStack(path: $path) {
             SLScreen(maxWidth: nil) {
                 header(filter: filter, name: filterName, cards: cards, categories: categories)
-                if !filter.isAll {
+                // With no cards at all the filter has nothing to narrow.
+                if !filter.isAll && !items.isEmpty {
                     TrackFilterStrip(
                         name: filterName,
                         count: TrackFilterWording.count(matching.count, of: items.count),
@@ -65,23 +82,24 @@ struct TrackView: View {
                     )
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-                if tasks.isEmpty {
-                    SLEmptyState(
-                        symbol: "checkmark.circle",
-                        title: "Nothing to track yet",
-                        message: "Add a task, then hold its card to mark it done.",
-                        actionTitle: "Add a task",
-                        action: { router.sheet = .addTask }
+                if showsTips {
+                    SLTipNote(
+                        title: FirstRun.tipsTitle,
+                        hints: GestureHint.cards.map(\.slHint),
+                        closeLabel: FirstRun.hideTips,
+                        onClose: closeTips
                     )
-                } else if shownItems.isEmpty {
-                    SLEmptyState(
-                        symbol: "line.3.horizontal.decrease",
-                        title: TrackFilterWording.emptyTitle(filter),
-                        message: TrackFilterWording.emptyMessage,
-                        actionTitle: TrackFilterWording.showAll,
-                        actionSymbol: nil,
-                        action: { setFilter(.all, cards: cards, categories: categories) }
-                    )
+                    .transition(.opacity)
+                }
+                if let empty {
+                    // The first run, no tasks, every task archived, or a
+                    // filter that shows nothing (DESIGN.md 7.11).
+                    SLEmptyState(empty) { action in
+                        switch action {
+                        case .addFirstTask, .addTask: router.sheet = .addTask
+                        case .showAll: setFilter(.all, cards: cards, categories: categories)
+                        }
+                    }
                     .transition(.opacity)
                 }
                 // OPEN: 12.12 the iPad layout is not designed. The grid simply
@@ -138,6 +156,12 @@ struct TrackView: View {
                 }
             }
             .onDisappear { choreographer.stop() }
+            // The gesture tips: when Track appears, when its tasks come or
+            // go, and on coming back from Task details.
+            .onChange(of: tasks.isEmpty, initial: true) { updateTips() }
+            .onChange(of: path.isEmpty) { _, isEmpty in
+                if isEmpty { updateTips() }
+            }
             .navigationTitle("Track")
             .toolbar(.hidden, for: .navigationBar)
             .task {
@@ -185,6 +209,27 @@ struct TrackView: View {
             .lineLimit(1)
             .frame(height: theme.metrics.headerHeight)
             .padding(.leading, 4)
+        }
+    }
+
+    /// Shows or hides the gesture tips above the cards (DESIGN.md 7.11).
+    private func updateTips() {
+        let shows = FirstRun.showsGestureTips(
+            activeTasks: tasks.count,
+            hasLogged: tasks.contains { !$0.entries.isEmpty },
+            tipsDone: gestureTipsDone
+        )
+        guard shows != showsTips else { return }
+        withAnimation(.easeInOut(duration: TrackMotion.filterChange)) {
+            showsTips = shows
+        }
+    }
+
+    /// The tips' ×: they are not shown again.
+    private func closeTips() {
+        gestureTipsDone = true
+        withAnimation(.easeInOut(duration: TrackMotion.filterChange)) {
+            showsTips = false
         }
     }
 

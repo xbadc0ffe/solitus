@@ -45,9 +45,10 @@ import SwiftData
 ///     -setTask "Drinks:target=2,count=1;Tobacco:goal=noLimit"
 ///                               change sample tasks after seeding: kind, period, goal, target,
 ///                               count (today's count), stat (the card's quick stat:
-///                               progress, value, avg30, avg90, total7, total30, streak), and
-///                               for a value task value=1, unit and places; tasks separated
-///                               by semicolons
+///                               progress, value, avg30, avg90, total7, total30, streak),
+///                               for a value task value=1, unit and places, and reading=184.6
+///                               (log one today with that value; may be given more than once);
+///                               tasks separated by semicolons
 ///     -setHistory "Tobacco:0011100;Drinks:2010003"
 ///                               replace a sample task's history after seeding with one digit
 ///                               per day, oldest first, the last digit today: that day's count.
@@ -56,6 +57,13 @@ import SwiftData
 ///                               separated by semicolons
 ///     -extraTasks 30            add that many plain daily tasks after seeding (Extra 1, ...),
 ///                               every third one done today, to see a long Track
+///     -freshTasks 3             add that many tasks begun today with nothing logged (New 1,
+///                               ...: a Do task once a day, a Do task three times a day, an
+///                               Avoid task with none allowed, in turn), with or without the
+///                               sample tasks, for the empty and first-run states
+///     -archiveTasks all         archive the named tasks after seeding (Walk,Read), or all
+///     -welcomeSeen              Track's welcome counts as seen, as after a first task
+///                               (DESIGN.md 7.11)
 ///     -storeFile values         keep the store in a named file in the temporary directory, so
 ///                               a later launch (a UI test on a later day) finds it again;
 ///                               with -resetStore it starts empty
@@ -110,6 +118,9 @@ enum DebugLaunch {
     static let setHistory: String? = value(after: "-setHistory")
     static let extraTasks: Int? = value(after: "-extraTasks").flatMap { Int($0) }
     static let addTasks: String? = value(after: "-addTasks")
+    static let freshTasks: Int? = value(after: "-freshTasks").flatMap { Int($0) }
+    static let archiveTasks: String? = value(after: "-archiveTasks")
+    static let welcomeSeen = arguments.contains("-welcomeSeen")
     static let logTasks: String? = value(after: "-logTasks")
     static let startFilter: String? = value(after: "-startFilter")
     static let inMemoryStore = arguments.contains("-inMemoryStore")
@@ -151,6 +162,9 @@ enum DebugLaunch {
     static let setHistory: String? = nil
     static let extraTasks: Int? = nil
     static let addTasks: String? = nil
+    static let freshTasks: Int? = nil
+    static let archiveTasks: String? = nil
+    static let welcomeSeen = false
     static let logTasks: String? = nil
     static let startFilter: String? = nil
     static let inMemoryStore = false
@@ -207,10 +221,12 @@ enum DebugLaunch {
         return filter
     }
 
-    /// Adds `-addTasks`, changes the tasks named in `-setTask`, replaces the
-    /// history of those in `-setHistory`, adds `-extraTasks` and logs
-    /// `-logTasks`. Debug builds only; does nothing without the arguments.
+    /// Adds `-freshTasks` and `-addTasks`, changes the tasks named in
+    /// `-setTask`, replaces the history of those in `-setHistory`, adds
+    /// `-extraTasks`, archives `-archiveTasks` and logs `-logTasks`. Debug
+    /// builds only; does nothing without the arguments.
     static func applyTaskChanges(context: ModelContext, clock: any AppClock) {
+        // First, so that the other arguments can name them.
         if let addTasks {
             let existing = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
             let first = (existing.map(\.sortOrder).max() ?? -1) + 1
@@ -222,6 +238,23 @@ enum DebugLaunch {
                     createdAt: clock.appDay.start(of: clock.today.adding(-30))
                 ))
             }
+            try? context.save()
+        }
+        if let freshTasks, freshTasks > 0 {
+            let existing = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+            let first = (existing.map(\.sortOrder).max() ?? -1) + 1
+            for index in 0..<freshTasks {
+                let task = TaskItem(
+                    name: "New \(index + 1)",
+                    kind: index % 3 == 2 ? .avoid : .do,
+                    goalMode: index % 3 == 2 ? .atMost : .exactly,
+                    target: [1, 3, 0][index % 3],
+                    sortOrder: first + index,
+                    createdAt: clock.appDay.start(of: clock.today)
+                )
+                context.insert(task)
+            }
+            try? context.save()
         }
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         let store = EntryStore(context: context, clock: clock)
@@ -241,6 +274,10 @@ enum DebugLaunch {
                 case "unit": task.unit = parts[1]
                 case "places": task.valueDecimals = Int(parts[1]) ?? task.valueDecimals
                 case "stat": task.quickStat = QuickStat(rawValue: parts[1]) ?? task.quickStat
+                case "reading":
+                    if let value = Double(parts[1]) {
+                        _ = try? store.logOne(for: task, value: value)
+                    }
                 case "count":
                     if let count = Int(parts[1]) {
                         try? store.add(count - store.count(for: task, on: clock.today), to: task, on: clock.today)
@@ -286,12 +323,24 @@ enum DebugLaunch {
                 }
             }
         }
+        if let archiveTasks {
+            let names = Set(archiveTasks.split(separator: ",").map(String.init))
+            for task in tasks where archiveTasks == "all" || names.contains(task.name) {
+                task.isArchived = true
+            }
+        }
         for name in (logTasks ?? "").split(separator: ",") {
             if let task = tasks.first(where: { $0.name == String(name) }) {
                 _ = try? store.logOne(for: task)
             }
         }
         try? context.save()
+    }
+
+    /// Whether any of the arguments `applyTaskChanges` handles was given.
+    static var changesTasks: Bool {
+        addTasks != nil || setTask != nil || setHistory != nil || extraTasks != nil || freshTasks != nil
+            || archiveTasks != nil || logTasks != nil
     }
 
     /// The draft with `-editSlot`'s repetition filled in for a screenshot:

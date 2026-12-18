@@ -218,8 +218,10 @@ nonisolated enum TrackFilterWording {
         return name(filter, categories: categories) + ", " + count(shown, of: total) + (total == 1 ? " task" : " tasks")
     }
 
-    /// The empty Track's title when the filter shows no card.
-    static func emptyTitle(_ filter: TrackFilter) -> String {
+    /// The empty Track's title when the filter shows no card: "No weekly
+    /// tasks", "No tasks in Health", "Nothing left to do", "Nothing is
+    /// expiring"; with more than one part, "No tasks match".
+    static func emptyTitle(_ filter: TrackFilter, categories: [TrackFilterCategory]) -> String {
         let parts = [
             filter.period != nil, filter.categoryID != nil, filter.state != nil,
             filter.highPriorityOnly, filter.expiringOnly, filter.neglectedOnly,
@@ -228,8 +230,8 @@ nonisolated enum TrackFilterWording {
         if let period = filter.period {
             return "No " + periodName(period).lowercased() + " tasks"
         }
-        if filter.categoryID != nil {
-            return "No tasks in this category"
+        if let id = filter.categoryID {
+            return categories.first { $0.id == id }.map { "No tasks in " + $0.name } ?? "No tasks in this category"
         }
         switch filter.state {
         case .incomplete: return "Nothing left to do"
@@ -245,7 +247,11 @@ nonisolated enum TrackFilterWording {
         return "No high-priority tasks"
     }
 
-    static let emptyMessage = "Every task is still there, under All."
+    /// Under the title, naming the filter that is on (DESIGN.md 7.11):
+    /// "Filter: Weekly · Health. Every task is still there, under All."
+    static func emptyMessage(_ name: String) -> String {
+        "Filter: \(name). Every task is still there, under All."
+    }
     static let showAll = "Show all"
     /// Under the State choice on the filter page.
     static let stateNote = "Avoid tasks have nothing to finish, so they are neither incomplete nor complete, except one with none allowed: once logged, it counts as complete."

@@ -39,7 +39,7 @@ struct CategoriesSheet: View {
                 VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
                     addGroup
                     if ordered.isEmpty {
-                        SLNote("No categories yet. A category groups related tasks, and its colour tints their cards unless a task has its own.")
+                        SLNote(EmptyStates.noCategories)
                             .padding(.horizontal, 4)
                     } else {
                         VStack(spacing: CategoriesSheet.rowSpacing) {

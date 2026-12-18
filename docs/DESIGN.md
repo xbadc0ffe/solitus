@@ -86,7 +86,8 @@ Solitus/
   Core/               DayKey.swift, PeriodCalculator.swift, AppSettings.swift,
                       AppDay.swift (DayStart and AppDay: the app's day, 6.1),
                       Clock.swift (AppClock, and AppNow: today, the time and the day start),
-                      AppPreferences (choices kept in UserDefaults: Shake to undo)
+                      AppPreferences (choices kept in UserDefaults: Shake to undo, Track's filter,
+                      the first-run flags of 7.11)
   DesignSystem/
     Theme/            SLTheme.swift, SLPalette.swift, SLTypography.swift, SLMetrics.swift,
                       SLPaletteLevels (the palette's colours and opacities as plain values),
@@ -96,7 +97,8 @@ Solitus/
     Fill/             SLFillEffect.swift, SweepFill.swift
     Motion/           SLMotionProvider.swift, StaticMotion.swift,
                       SLHoldTiming (every timing and strength of the hold on a card)
-    Components/       SLBackground, SLTabBar, SLScreen (page frame, pinned header, title, empty state),
+    Components/       SLBackground, SLTabBar, SLScreen (page frame, pinned header, title, empty state,
+                      SLHintList and SLTipNote, 7.11),
                       SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote),
                       SLSheet, SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile),
                       SLStatCard (and SLFillCard, SLButton, SLSwatch), SLChoiceRow (a row that opens
@@ -142,6 +144,8 @@ Solitus/
                       question as data: its kind of answer, when it is asked, what it writes into the
                       draft), GuidedFlow (the walk: answers, back, skip, progress, the TaskDraft it builds)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
+      Empty/          EmptyStates (which empty state a page shows and its words, 7.11; FirstRun,
+                      GestureHint), EmptyStateViews (them as SLEmptyState, and FirstRunWatcher)
       Values/         Value tasks (7.10): ValueFormat (how their numbers are written),
                       ValueInput and ValueEntryDraft (what the value sheet takes and says),
                       ValueEntrySheet, ValueStats (headline numbers), ValueGraphData and
@@ -590,7 +594,7 @@ Only Done cards and slips dim. Until 26.0.4 the whole Done card, text included, 
   - **Confirmation.** On every change the strip's name changes and it swells slightly (1.04, **v1 proposal**), a selection haptic plays, and VoiceOver announces "Weekly, 1 of 10 tasks". The hold plays a medium impact as the page opens.
   - **Transition.** Cards that leave fade and shrink to 0.94, those that stay close up, and those that join fade and grow in, over 0.35 s (`TrackMotion.filterChange` and `joinScale`), as when a task is added or removed. With Reduce Motion they only fade.
   - **With the choreography.** A card that stops matching because it changed (completed under Incomplete, logged under a no-limit task's Incomplete, undone under Complete, met under Expiring or Neglected) does not vanish under the finger: it finishes in place like any completed card, under the same rules (nothing moves while a finger is down; the beat after the landing; the beat after shake to undo), and then leaves while the others close up, rather than travelling to a place it no longer has. A card that starts matching (undone under Incomplete) joins at once. A change of filter, or a change made while Track is out of sight, applies at once.
-  - **Empty.** When a filter shows no card, Track says why ("No weekly tasks", "Nothing left to do", "Nothing complete yet", "No high-priority tasks", "Nothing is expiring", "Nothing is neglected", "No tasks in this category", "No tasks match"), "Every task is still there, under All.", and offers **Show all**, one tap back to All.
+  - **Empty.** When a filter shows no card, Track says why and names the filter ("No weekly tasks", "Filter: Weekly. Every task is still there, under All."), and offers **Show all**, one tap back to All (7.11).
   - **Kept for the day.** The filter is kept (in `UserDefaults`, with the app day it was set on) through leaving Track and closing the app, and Track starts each new app day (6.1) on All, also when the day changes with the app open: a new day begins with every task in view, so a filter set yesterday never hides today's work. A filter on a deleted category drops that part. The filter is kept as JSON with a key for each part; one kept before Expiring and Neglected existed reads as it was, and one with a key or value this version does not know (a later version's) starts on All rather than as part of itself.
   - **VoiceOver.** The button reads "Filter", its value the current filter ("Weekly"). Activating it steps the cycle; its actions are "Show high priority" (or "Show all" on High priority) and "Choose filters", which opens the page. The strip reads "Showing Weekly, 1 of 10" and opens the page; its × reads "Show all".
   - Timings **(v1 proposal)**, in `TrackFilterTiming`: double tap within 0.28 s; hold 0.45 s.
@@ -665,7 +669,9 @@ A scrolling page about all tasks together. Top to bottom:
    - Tapping the graph opens the trend sheet (7.6).
 4. **All tasks, last 30 days** and **last 90 days**: two fill cards as in 7.3.
 5. **Most completed** and **Most neglected**: up to K rows each. A row is a small fill card with the task name and its 30-day average. Tapping a row opens that task's details.
-6. **Top streaks**: three number cards.
+6. **Top streaks**: three number cards; with none running, a line says so (7.11).
+
+With no task to chart, the page shows only its empty state (7.11).
 
 Lines must be distinguishable without relying on colour alone: Total is white and thickest, Best is orange and solid, Worst is grey and dotted.
 
@@ -746,7 +752,7 @@ A value task's number is typed, not held. A count is never typed on a card (12.4
 **On Task details.** Straight under the tracker card and Undo last, before the average cards, because the numbers are what the task is for:
 
 - **Headline numbers**, two rows of three stat cards: **Latest** (with its date, "Latest, Nov 14"), **30-day change** and **90-day change**, then **Lowest** and **Highest** (each with its date) and how many **Readings** there are. A change is the latest value less the value as it stood that many days ago (the newest reading on or before then), signed ("−1.4 lb"; VoiceOver reads "down 1.4 lb"); a dash when there is no reading that old or none since (`ValueStats`, tested).
-- **The graph of readings** (`ValueGraph`, from `TaskGraphData`'s `.values` model, `ValueGraphModel`): each reading a white dot, joined by a white line; a dashed orange **trend**, the mean of the readings over the last 7 days (daily), 28 days (weekly) or 91 days (monthly) up to each one, drawn once there are four readings and switched off with the **Trend** chip. The y-axis is fitted to the readings in view with round ticks (steps of 1, 2, 2.5 or 5 times a power of ten, never finer than the task's places), not from zero, so a pound or two shows on 185; it refits a moment after scrolling stops, so it does not jump under a finger. A range control, **3M**, **1Y**, **5Y**, **All**, sets how much is in view; it opens at 3 months for a daily task, a year for a weekly one, everything for a monthly one (**v1 proposal**), and the graph scrolls back through the rest of the history, however long. A gap of more than three weeks (daily), six weeks (weekly) or a hundred days (monthly) breaks the line (**v1 proposal**). Past about 300 points in view, readings are drawn as means of a week, a month or a quarter; past about 130, without dots. The dates under it are months (January shown as its year) or years. The lines differ in more than colour: solid with dots, and dashed. VoiceOver reads the graph as one element, "Readings, 1 year in view", with what is in view in words: "50 readings from Nov 21 to Nov 20, from 189.2 lb to 184.6 lb, down 4.6 lb. Lowest 184.2 lb on Oct 3, highest 191.0 lb on Jan 9."
+- **The graph of readings** (`ValueGraph`, from `TaskGraphData`'s `.values` model, `ValueGraphModel`): each reading a white dot, joined by a white line; a dashed orange **trend**, the mean of the readings over the last 7 days (daily), 28 days (weekly) or 91 days (monthly) up to each one, drawn once there are four readings (until then a line under the graph says how many more, 7.11) and switched off with the **Trend** chip. The y-axis is fitted to the readings in view with round ticks (steps of 1, 2, 2.5 or 5 times a power of ten, never finer than the task's places), not from zero, so a pound or two shows on 185; it refits a moment after scrolling stops, so it does not jump under a finger. A range control, **3M**, **1Y**, **5Y**, **All**, sets how much is in view; it opens at 3 months for a daily task, a year for a weekly one, everything for a monthly one (**v1 proposal**), and the graph scrolls back through the rest of the history, however long. A gap of more than three weeks (daily), six weeks (weekly) or a hundred days (monthly) breaks the line (**v1 proposal**). Past about 300 points in view, readings are drawn as means of a week, a month or a quarter; past about 130, without dots. The dates under it are months (January shown as its year) or years. The lines differ in more than colour: solid with dots, and dashed. VoiceOver reads the graph as one element, "Readings, 1 year in view", with what is in view in words: "50 readings from Nov 21 to Nov 20, from 189.2 lb to 184.6 lb, down 4.6 lb. Lowest 184.2 lb on Oct 3, highest 191.0 lb on Jan 9."
 - The average cards, the streaks, the calendar and the log follow as for any task: completion is still worth seeing for a weekly weigh-in, and nothing about it changes.
 - **The log and the full history** show each day's value on the right, in place of its status ("184.6 lb"; a day with nothing still says "Missed"); a day with several readings lists each with its time ("7:02 AM 98, 12:15 PM 131").
 - **The day editor** has a **Value** field under the count, on the decimal pad, holding the day's value. Changing it changes the value of the day's newest reading, in the same save as any change to the count (5.5, rule 8); a raise carries it on the new reading; emptying it clears it. A far-off value is pointed out as in the value sheet, and a day with several readings says which one changes.
@@ -784,6 +790,43 @@ A value task's number is typed, not held. A count is never typed on a card (12.4
 - Times for ten years of weekly and of daily readings are in BUILD_NOTES; none is noticeable.
 
 **Trends** are unaffected: they are built from counts, and a value task counts like any other task. Nothing new is stored: `tracksValue`, `valueDecimals`, `unit`, `Entry.value` and `LogEvent.value` came with schema version 2.
+
+### 7.11 Empty and first-run states
+
+Decided for open question 12.11. A screen with nothing to show says, in a sentence or two, what will appear there, and offers at most one button, for the obvious next step. No illustrations, no pages of onboarding, no tutorial over the screen. Every empty screen is an `SLEmptyState` panel: a faint symbol, a title, a message, sometimes gesture hints, and the button. VoiceOver reads its words, without the symbol, as one element ("Welcome to Solitus, Add something you want to do…, Hold a card to log one.…") and reaches the button after it. The words and the choice of state are `EmptyStates` and `FirstRun` (`Features/Tasks/Empty/`), plain values with unit tests.
+
+**Track** shows one of four states, in this order of precedence (`EmptyStates.track`):
+
+| State | When | Title | Message | Button |
+|---|---|---|---|---|
+| Filtered | there are cards, but the filter (7.2) shows none | "No weekly tasks", "No tasks in Health", "Nothing left to do", "Nothing complete yet", "No high-priority tasks", "Nothing is expiring", "Nothing is neglected"; with more than one part, "No tasks match" | names the filter: "Filter: Complete · High priority. Every task is still there, under All." | **Show all** |
+| Every task archived | no active task, at least one archived | "All 3 tasks are archived" ("Your task is archived") | "Archived tasks keep their history but leave Track. Restore one under Archived on the Tasks page, or add a new task." ("Restore it" for one) | **Add a task** |
+| Welcome | no task at all, and none has ever existed | "Welcome to Solitus" | "Add something you want to do, or something you want to avoid. Each task gets a card here.", then the three gestures (below) | **Add your first task** |
+| No tasks | no task at all, after there have been some (deleted, or Erase everything) | "Nothing to track yet" | "Add a task, then hold its card to log it." | **Add a task** |
+
+A filter left on while there are no tasks does not matter: the screen is about having none, and the filter strip is hidden until there are cards.
+
+**The gestures**, in the words of 8.1, each with its gesture in bold (`GestureHint`): "**Hold** a card to log one.", "**Tap** a card to change what it shows.", "**Double tap** a card to open its details."
+
+**First run.** The welcome shows until a task first exists, and never again: once there has been a task, an empty Track is "Nothing to track yet". Then, above the first cards, a small note headed "How the cards work" repeats the three gestures, with × ("Hide these tips") to close it, until the first log is made. Both are remembered in `UserDefaults` through `AppPreferences` (`hasHadTasks`, `gestureTipsDone`), never in the store, so no schema change. `FirstRunWatcher`, in the root view, sets them whichever page a task is added or logged on, by reading one task and one entry; an install updated from an earlier version, which has tasks and entries, sees neither. The note (`SLTipNote`) is decided when Track appears, when its first task comes or its last goes, and on coming back from Task details, not on a log: the first log leaves it in place, so nothing above the cards moves under the finger, and it is gone the next time Track is shown. Closing it is for good.
+
+**Tasks** (`EmptyStates.taskList`): with no task, "No tasks yet", "Add something you want to do, or something you want to avoid."; with only archived ones, "No active tasks", "Your 3 archived tasks are under Archived below. Restore one to put it back on Track." Its button is the header's Add, right above it, so the panel has none.
+
+**Trends** (`EmptyStates.trends`):
+
+- No task at all: "No trends yet", "Trends show how your tasks with a goal are going, all together. They start as soon as you add one.", with **Add a task**.
+- Only archived tasks: "Nothing to chart", "Archived tasks are left out of Trends. Restore one on the Tasks page to see it here again."
+- Only tasks with no limit: "Nothing to chart yet", "Trends follow tasks with a goal. Tasks with no limit are left out; Task details shows what each has logged."
+- **Top streaks** with no streak running shows its heading and "No streak is running. A streak counts the days, weeks or months in a row that a task meets its goal."
+
+**Too little history.** Where a rule sets a minimum, the section says how much is still needed; where none does, it shows the real value, zero included. So:
+
+- A value task's graph says "No readings yet. Hold the card to record one; each one is drawn here." with none, and with one to three readings "The trend line appears once there are 4 readings (3 more)." under the range control (the trend's minimum, `ValueGraphModel.trendMinimum`, 7.10).
+- A task begun today with nothing logged shows what its rules give: 0% in the 30- and 90-day cards of a Do task (today counts, 6.4 and 6.5) and 100% for an Avoid task, streaks of 0 (1 for an Avoid task, whose day is met so far), the calendar with today outlined, the log's "Today, Nothing logged". Trends does the same for all tasks together.
+- A graph line of a single day, on a task's or the app's first day, is drawn as a dot at today, with room kept for it at the right edge; a line of one point would otherwise draw nothing and leave the graph blank (`TrendGraph`).
+- The Categories page with none: "No categories yet. A category groups related tasks, and its colour tints their cards unless a task has its own." under the New category field, which is its next step.
+
+**Nothing to export.** With nothing logged, **Export CSV** in Settings and in Erase data is off and says "Nothing has been logged yet, so there is nothing to export." A file of nothing but the header is no use (section 10).
 
 ## 8. Interaction
 
@@ -1008,7 +1051,7 @@ On task cards this is checked by calculation (`TintContrastTests`), from the lev
 - **Clearing delivered reminders** (26.0.13). A reminder that has come leaves the lock screen and Notification Centre once it is no longer needed. It goes when its repetition is done, by the rule that stops one being planned (the count of the period holding its day is above its slot's index): an 8:00 AM "Cat meds" reminder goes with the first log of the day, while the 2:00 PM one, if it has come, stays until the second. It also goes once its period is over (yesterday's reminders of a daily task, last week's of a weekly one), and when its task is deleted or archived. A reminder's identifier names its task, its app day (not the date it fired on) and its slot, `<task id>|yyyy-MM-dd|<slot>` (`ReminderIdentifier`); `ReminderPlanner.obsoleteDelivered` picks the ones to clear from the identifiers and the current counts, a pure function with unit tests. Identifiers it cannot read, and reminders of a day after today (the clock set back), are left alone. Taking a log back never brings a cleared reminder back, and a reminder whose time has passed is not planned again; one still ahead is, as before.
 - Reminders are rescheduled, and the delivered ones no longer needed cleared, whenever a task is saved, an entry changes (every log, undo, redo, correction and import made in the app), the day rolls over or the day start changes, or the app comes to the foreground.
 
-**CSV export.** One row per entry: `task_name, kind, period, goal_mode, target, date, count, category, value`. The category's name is empty for a task without one. `value` is a value task's value for the day (7.10), written plainly whatever the region (a point for the decimal mark, no grouping, as many places as it has, up to six), and empty for other tasks and for a logged day with no value. New columns are added at the end, so a sheet built on the earlier columns still finds them in the same places. Shared through the system share sheet. An export can be imported back into a value task (7.10, Import): the import sees the `task_name` column, reads only that task's rows and says so ("The file holds other tasks too; only the rows for Weight are read."), and takes `value` as the value column.
+**CSV export.** One row per entry: `task_name, kind, period, goal_mode, target, date, count, category, value`. The category's name is empty for a task without one. `value` is a value task's value for the day (7.10), written plainly whatever the region (a point for the decimal mark, no grouping, as many places as it has, up to six), and empty for other tasks and for a logged day with no value. New columns are added at the end, so a sheet built on the earlier columns still finds them in the same places. Shared through the system share sheet; with nothing logged the button is off and says so (7.11). An export can be imported back into a value task (7.10, Import): the import sees the `task_name` column, reads only that task's rows and says so ("The file holds other tasks too; only the rows for Weight are read."), and takes `value` as the value column.
 
 **Widgets.** There is no widget and no widget extension target yet (the ideas are in section 13). What exists is the data they will read, so that a widget never opens the store:
 
@@ -1048,7 +1091,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 8. **Reminder time for weekly and monthly tasks.** Decided in 26.0.4: one time per task, `reminderMinutes`, chosen in the form under Remind me; 9:00 AM until it is changed. See 5.1, 7.4 and 10.
 9. **Per-task colours.** Decided in 26.0.4 with the owner: a task's colour tints its card (surface, fill, faint icon); precedence is the task's own colour, then its category's, then the glass tint. Eight presets and None (9.1). See 7.2 and 7.4.
 10. **Tasks and Settings screens.** Specified in text only; mock them before or after building.
-11. **Empty and first-run states.** Not designed.
+11. **Empty and first-run states.** Decided after 26.0.16 (7.11): each empty screen says what will appear there and offers at most one button; a welcome with the card gestures until the first task, then a closable note of the gestures above the cards until the first log; a filter that hides every card names the filter.
 12. **iPad layout.** Not designed. Default: the phone layout, with more grid columns on wide screens.
 13. **Daily value for weekly and monthly tasks** (6.4), **heat weights** (6.8), **Track ordering** (6.9), with what it learns from history, and **expiring and neglected** (6.11) are proposals to tune on a device.
 
@@ -1200,9 +1243,8 @@ Phases 2 to 7 were built in one pass on 2026-11-20. Where the text above left so
 - Increase Contrast: borders at white 30%, secondary text becomes primary.
 - Only the tab bar, the sheet, and a card while it travels over others (7.2) blur what is behind them. The other surfaces do not, pending a look on a device. A surface's blur is a parameter of `SLSurface` (`lift`), drawn by the style.
 
-**Empty and first-run states (12.11) and iPad (12.12)**
+**iPad (12.12)**
 
-- Not designed, so the plainest form was built: an icon, a line and a sentence in a panel, with an "Add a task" button on Track. Marked `// OPEN: 12.11`.
 - iPad uses the phone layout with more grid columns; other pages are at most 720 points wide and centred, and the tab bar at most 480.
 
 **Opening the store**

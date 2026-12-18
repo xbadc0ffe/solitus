@@ -35,9 +35,13 @@ private enum SettingsGroup: String {
 /// The export, handed to the system share sheet as a `.csv` file.
 nonisolated struct CSVFile: Transferable, Sendable {
     let text: String
+    /// Rows under the header: the days something was logged, across tasks.
+    /// With none there is nothing to export (DESIGN.md 7.11).
+    let rows: Int
 
-    init(text: String) {
+    init(text: String, rows: Int) {
         self.text = text
+        self.rows = rows
     }
 
     /// The export of these tasks, each with its category.
@@ -47,7 +51,9 @@ nonisolated struct CSVFile: Transferable, Sendable {
             tasks.compactMap { task in task.category.map { (task.id, $0.name) } },
             uniquingKeysWith: { first, _ in first }
         )
-        self.text = CSVExporter.csv(for: tasks.map { $0.history(in: appDay) }, categories: categories)
+        let rows = tasks.flatMap { CSVExporter.rows(for: $0.history(in: appDay), category: categories[$0.id] ?? "") }
+        self.text = CSVExporter.csv(rows)
+        self.rows = rows.count
     }
 
     static var transferRepresentation: some TransferRepresentation {
@@ -209,15 +215,15 @@ private struct SettingsContent: View {
     }
 
     private var data: some View {
-        SLGroup("Data") {
-            ShareLink(
-                item: CSVFile(tasks: tasks, appDay: clock.appDay),
-                preview: SharePreview("Solitus export")
-            ) {
+        let file = CSVFile(tasks: tasks, appDay: clock.appDay)
+        return SLGroup("Data") {
+            ShareLink(item: file, preview: SharePreview("Solitus export")) {
                 SLButtonLabel(title: "Export CSV", symbol: "square.and.arrow.up", fillsWidth: true)
             }
             .buttonStyle(.plain)
-            SLNote("One row for each day something was logged, for every task.")
+            // A file of nothing but the header is no use (DESIGN.md 7.11).
+            .disabled(file.rows == 0)
+            SLNote(EmptyStates.exportNote(rows: file.rows))
             SLButton(title: "Erase data…", symbol: "trash", tone: .destructive, fillsWidth: true) {
                 router.sheet = .eraseData
             }
