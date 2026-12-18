@@ -12,11 +12,11 @@ import Foundation
 /// active tasks in Track order with their cards' status, a few weeks of
 /// heat, and a summary.
 ///
-/// Fields are added, never renamed or retyped, without raising
-/// `formatVersion`; a reader refuses a file of a later version.
+/// A field added later is optional, so a file written before it still
+/// reads; renaming, retyping or removing a field raises `formatVersion`.
+/// A reader refuses a file of a later version.
 nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
-    /// The format this build writes and reads. Raise it when a field is
-    /// renamed, retyped or removed.
+    /// The format this build writes and reads.
     static let currentFormatVersion = 1
 
     /// Heat levels and trend points cover this many days, ending on `day`:

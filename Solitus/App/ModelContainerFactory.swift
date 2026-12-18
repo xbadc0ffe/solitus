@@ -4,8 +4,9 @@ import SwiftData
 
 /// Builds the SwiftData container.
 ///
-/// The store lives in the App Group container so widgets can share it later
-/// (DESIGN.md section 3). The app is local only: CloudKit is switched off.
+/// The store lives in the App Group container (DESIGN.md section 3), where
+/// the widget snapshot is written too (section 10). The app is local only:
+/// CloudKit is switched off.
 enum ModelContainerFactory {
     static let appGroupID = AppGroup.identifier
 
