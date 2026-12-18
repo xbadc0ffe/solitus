@@ -219,7 +219,6 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 | Question | Where |
 |---|---|
 | 12.2 Groups with few tasks | `TrendAggregator.groups` |
-| 12.4 Direct entry (undo is decided, DESIGN.md 8.3; the day editor, 6.10) | `EntryStore.undoOne`, `EntryStore.setCount` |
 | 12.5 Light theme | `AppSettings`, `SLTheme`, `RootView`, `SettingsView` |
 | 12.7 Tap versus double tap | `TaskCard` |
 | 12.11 Empty and first-run states | `SLEmptyState` |

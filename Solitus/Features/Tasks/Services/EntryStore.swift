@@ -136,8 +136,6 @@ struct EntryStore {
     /// would go at once); on a day with no records left but a count from
     /// before records were kept, one of that count. Returns false if today
     /// has nothing logged.
-    // OPEN: 12.4 direct entry of a number larger than one is not designed;
-    // undo is decided (DESIGN.md 8.3).
     @discardableResult
     func undoOne(for task: TaskItem) throws -> Bool {
         let today = clock.today
@@ -220,10 +218,8 @@ struct EntryStore {
     /// - A future day is refused, and so is raising an "exactly N" task's
     ///   day past what its period leaves room for, or a yes/no Avoid
     ///   task's past 1 for its period (6.10).
-    // OPEN: 12.4 entering a number when logging from a card is not
-    // designed; this is Task details' correction of a day, which the owner
-    // asked for (DESIGN.md 6.10). A value task's number is entered when
-    // logging (7.10).
+    // Task details' correction of a day (DESIGN.md 6.10). A value task's
+    // number is entered when logging (7.10).
     @discardableResult
     func setCount(_ requested: Int, value: DayValueEdit = .keep, for task: TaskItem, on day: DayKey) throws -> DayEditOutcome {
         guard day <= clock.today else { return .refused(.future) }
