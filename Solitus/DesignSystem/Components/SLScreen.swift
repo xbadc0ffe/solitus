@@ -124,13 +124,42 @@ struct SLScreenTitle: View {
     }
 }
 
-/// What a screen shows when it has nothing to show yet.
-// OPEN: 12.11 empty and first-run states are not designed; this is a plain
-// icon, a line and a sentence, with an optional button.
+/// A line teaching something: a lead in bold, then the rest ("Hold" "a card
+/// to log one.").
+struct SLHint: Hashable {
+    let lead: String
+    let rest: String
+}
+
+/// Hints one under another, each with its lead in bold.
+struct SLHintList: View {
+    let hints: [SLHint]
+
+    @Environment(\.slTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(hints, id: \.self) { hint in
+                Text("\(Text(hint.lead).fontWeight(.semibold).foregroundStyle(theme.palette.textPrimary)) \(hint.rest)")
+                    .font(theme.font(.body))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// What a screen shows when it has nothing to show (DESIGN.md 7.11): an
+/// icon, a title and a sentence, perhaps hints, and at most one button for
+/// the obvious next step. VoiceOver reads the words as one element and
+/// reaches the button after it.
 struct SLEmptyState: View {
     let symbol: String
     let title: String
     let message: String
+    var hints: [SLHint] = []
+    /// The words' accessibility identifier; the button's adds "-action".
+    var identifier = "empty-state"
     var actionTitle: String?
     /// The symbol on the action's button.
     var actionSymbol: String? = "plus"
@@ -140,26 +169,76 @@ struct SLEmptyState: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 30, weight: .regular))
-                .foregroundStyle(theme.palette.textFaint)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(theme.font(.header))
-                .foregroundStyle(theme.palette.textPrimary)
-            Text(message)
-                .font(theme.font(.body))
-                .foregroundStyle(theme.palette.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 30, weight: .regular))
+                    .foregroundStyle(theme.palette.textFaint)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(theme.font(.header))
+                    .foregroundStyle(theme.palette.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(message)
+                    .font(theme.font(.body))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !hints.isEmpty {
+                    SLHintList(hints: hints)
+                        .padding(.top, 4)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(identifier)
             if let actionTitle {
                 SLButton(title: actionTitle, symbol: actionSymbol, action: action)
+                    .accessibilityIdentifier(identifier + "-action")
                     .padding(.top, 6)
             }
         }
         .padding(.vertical, 28)
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
+        .background(SLSurface(role: .panel))
+    }
+}
+
+/// A small note of hints above a page's content, closed with its ×
+/// (DESIGN.md 7.11, the gesture tips on Track).
+struct SLTipNote: View {
+    let title: String
+    let hints: [SLHint]
+    /// What VoiceOver calls the ×.
+    let closeLabel: String
+    let onClose: () -> Void
+
+    @Environment(\.slTheme) private var theme
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(theme.font(.secondary).weight(.semibold))
+                    .foregroundStyle(theme.palette.textSecondary)
+                SLHintList(hints: hints)
+            }
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("tip-note")
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(closeLabel)
+        }
+        .padding(.leading, theme.metrics.innerPadding)
+        .padding(.trailing, 2)
         .background(SLSurface(role: .panel))
     }
 }

@@ -44,12 +44,9 @@ struct TaskListView: View {
                 .accessibilityLabel("Add a task")
             }
         } content: {
-            if active.isEmpty {
-                SLEmptyState(
-                    symbol: "square.grid.2x2",
-                    title: "No tasks yet",
-                    message: "Add something you want to do, or something you want to avoid."
-                )
+            // Its button is Add in the header, right above it (DESIGN.md 7.11).
+            if let empty = EmptyStates.taskList(activeTasks: active.count, archivedTasks: archived.count) {
+                SLEmptyState(empty)
             }
 
             VStack(spacing: TaskListView.rowSpacing) {

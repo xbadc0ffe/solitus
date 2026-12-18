@@ -155,11 +155,20 @@ final class TrackFilterUITests: SolitusUITestCase {
 
         waitForFilter("Complete · High priority")
         expectCards([])
-        XCTAssertTrue(app.staticTexts["No tasks match"].waitForExistence(timeout: 3))
-        app.buttons.matching(NSPredicate(format: "label == 'Show all' AND identifier != 'track-filter-clear'")).firstMatch.tap()
+        // Its own state, not the empty Track's: it names the filter that
+        // is on (DESIGN.md 7.11).
+        let empty = emptyState("filtered")
+        XCTAssertTrue(empty.waitForExistence(timeout: 3))
+        XCTAssertTrue(empty.label.contains("No tasks match"), empty.label)
+        XCTAssertTrue(empty.label.contains("Filter: Complete · High priority."), empty.label)
+        XCTAssertFalse(emptyState("welcome").exists)
+        XCTAssertFalse(emptyState("noTasks").exists)
+        let showAll = emptyStateAction("filtered")
+        XCTAssertEqual(showAll.label, "Show all")
+        showAll.tap()
         waitForFilter("All")
         expectCards(Self.allTasks)
-        XCTAssertFalse(app.staticTexts["No tasks match"].exists)
+        XCTAssertFalse(empty.exists)
     }
 
     /// Under Incomplete, Walk held until done finishes where it is and then
