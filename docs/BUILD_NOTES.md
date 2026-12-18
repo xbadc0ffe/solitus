@@ -89,6 +89,8 @@ Notes and reminders (26.0.13). By unit tests (`TaskNotesTests`, `TaskDraftNotesT
 
 Settings › About (the maker's block). By unit tests (`AboutInfoTests`): the website, mail and repository links parse, Contact's has the `mailto` scheme and the address shown, and the logo loads from the asset catalogue. By screenshot (`-settingsScroll about`) on the iPhone 17 and the iPhone 13 mini (375 points): the logo, a black disc with a green ring and green digits, stands out on the dark panel without a backing; every row fits on one line, github.com/xbadc0ffe/solitus included.
 
+The guided new-task engine (DESIGN.md 13), by unit tests only (`GuidedFlowTests`, `GuidedFlowDraftTests`), with a question set invented for the tests: going forward and back with every answer kept; steps that come and go with the answers (Avoid, No limit, a target above 4, a weekly task's days); the answers of hidden steps dropped, and asked afresh when the steps come back; a step's words made from the steps above it, which it alone sees; Skip giving the default, and refused without one; each kind of answer refused with its reason (empty, too long, an unknown option, out of range, too few or too many, not a time, not a weekday, the wrong kind, a finished walk), the walk left as it was; the count of steps growing when a chosen time brings in the reminder step; a faulty question set reported. Three walks, a daily Do task with a target, an Avoid task with an allowance and a weekly value task, build drafts equal to the form's for the same choices, save through the form's Save and load back into the form unchanged. No screen uses the engine.
+
 Verified on a device: 26.0.2 launches (26.0.1 crashed; see section 3).
 
 ## 2. Commands
