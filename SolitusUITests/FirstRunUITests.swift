@@ -88,7 +88,9 @@ final class FirstRunUITests: SolitusUITestCase {
         XCTAssertEqual(emptyStateAction("noTasks").label, "Add a task")
     }
 
-    /// The tips' × closes them for good, before anything is logged.
+    /// The tips' × closes them for good, before anything is logged. With
+    /// a task and nothing logged, Trends says no streak is running and
+    /// Settings has nothing to export.
     func testTheTipsCanBeClosed() {
         emptyStateAction("welcome").tap()
         addTask("Floss")
@@ -99,6 +101,17 @@ final class FirstRunUITests: SolitusUITestCase {
         openTab("Track")
         XCTAssertTrue(card("Floss").waitForExistence(timeout: 5))
         XCTAssertFalse(tips.exists, "closed tips came back")
+
+        openTab("Trends")
+        let noStreaks = app.staticTexts["no-streaks"]
+        scrollIntoView(noStreaks)
+        XCTAssertTrue(noStreaks.label.hasPrefix("No streak is running."), noStreaks.label)
+
+        openTab("Settings")
+        let export = app.buttons["Export CSV"].firstMatch
+        scrollIntoView(export)
+        XCTAssertFalse(export.isEnabled, "Export CSV is on with nothing logged")
+        XCTAssertTrue(app.staticTexts["Nothing has been logged yet, so there is nothing to export."].exists)
     }
 
     /// Every task archived: Track, Tasks and Trends each say so, rather than
