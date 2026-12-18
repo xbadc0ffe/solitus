@@ -7,7 +7,7 @@ import SwiftData
 /// The store lives in the App Group container so widgets can share it later
 /// (DESIGN.md section 3). The app is local only: CloudKit is switched off.
 enum ModelContainerFactory {
-    static let appGroupID = "group.com.badc0ffe.solitus"
+    static let appGroupID = AppGroup.identifier
 
     private static let log = Logger(subsystem: "com.badc0ffe.solitus", category: "store")
 
@@ -40,7 +40,7 @@ enum ModelContainerFactory {
         // Ask the file manager first. On a device, building a
         // ModelConfiguration for a group the app is not entitled to does not
         // throw; it stops the process.
-        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) != nil {
+        if AppGroup.containerURL != nil {
             let grouped = ModelConfiguration(
                 schema: schema,
                 isStoredInMemoryOnly: false,

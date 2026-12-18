@@ -41,6 +41,25 @@ nonisolated struct RankInput: Sendable {
     }
 }
 
+nonisolated extension RankInput {
+    /// A task as the ranker reads it, from its history and its card's
+    /// numbers (`TaskCalc.snapshot`). Track and the widget snapshot both
+    /// build their inputs this way, so they rank alike.
+    init(history: TaskHistory, slots: [SlotRule], pinWhenLogged: Bool, sortOrder: Int, snapshot: TaskSnapshot, habits: LearnedHabits) {
+        self.init(
+            id: history.id,
+            rules: history.rules,
+            slots: slots,
+            pinWhenLogged: pinWhenLogged,
+            sortOrder: sortOrder,
+            periodCount: snapshot.periodCount,
+            todayCount: snapshot.todayCount,
+            currentStreak: snapshot.streak.current,
+            habits: habits
+        )
+    }
+}
+
 /// The groups of the Track screen, top to bottom (DESIGN.md 6.9). There
 /// are no headings on screen; the groups are the order.
 nonisolated enum TrackGroup: Int, Comparable, Sendable {
