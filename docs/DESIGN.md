@@ -82,6 +82,8 @@ Solitus/
                       StoreFailureView (shown instead of the app when the store cannot be opened), AppVersion,
                       AppNow (the clock and "now" in the environment), AppRouter (the open sheet),
                       DebugLaunch (launch arguments for checking screens; debug builds only),
+                      DebugAccessibility and AccessibilityDump (accessibility settings forced on,
+                      and a dump of what VoiceOver reaches; debug builds only),
                       ShakeCatcher (hears a shake on every screen, 8.3)
   Core/               DayKey.swift, PeriodCalculator.swift, AppSettings.swift,
                       AppDay.swift (DayStart and AppDay: the app's day, 6.1),
@@ -89,7 +91,8 @@ Solitus/
                       AppPreferences (choices kept in UserDefaults: Shake to undo, Track's filter,
                       the first-run flags of 7.11)
   DesignSystem/
-    Theme/            SLTheme.swift, SLPalette.swift, SLTypography.swift, SLMetrics.swift,
+    Theme/            SLTheme.swift, SLPalette.swift, SLMetrics.swift,
+                      SLTypography.swift (sizes, how far text grows and shrinks, 9.5),
                       SLPaletteLevels (the palette's colours and opacities as plain values),
                       SLColorMath (SLRGB: blending, luminance and contrast), SLTintPreset (named colours:
                       task colours and glass tints), SLCardEmphasis and SLCardLevels (waiting, at rest, done, slip)
@@ -100,10 +103,13 @@ Solitus/
                       SLKeyframes (the pop, and a settle that ends exactly at rest)
     Components/       SLBackground, SLTabBar, SLScreen (page frame, pinned header, title, empty state,
                       SLHintList and SLTipNote, 7.11),
-                      SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote),
-                      SLSheet, SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile),
-                      SLStatCard (and SLFillCard, SLButton, SLSwatch), SLChoiceRow (a row that opens
-                      its picker beneath it), SLOptionRow (one choice in such a list),
+                      SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote,
+                      SLEqualRow: equal shares while the text fits at 80%),
+                      SLSheet (and SLSheetBarLayout: the title below the buttons when it would
+                      reach them), SLSelectedTrait (`slSelected`, 9.5), SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile),
+                      SLStatCard (and SLStatGrid: as many to a row as fit, SLFillCard, SLButton,
+                      SLSwatch), SLChoiceRow (a row that opens its picker beneath it, and its label,
+                      SLChoiceRowLabel), SLOptionRow (one choice in such a list),
                       SLTintPicker (and SLColorDot), SLIcon (a stored icon: symbol or emoji),
                       SLIconView (draws either, including the faint icon on cards), SLEmojiField,
                       SLBanner (a brief message at the top, over everything, with an optional action),
@@ -540,7 +546,7 @@ The main screen. It answers one question: what is done, and what is left?
 - **Card contents**:
   - Title, top left, one line. 17 semibold, shrinking to a minimum of 12 to fit. Never wraps. A priority task has a small flag after its name, in the secondary text colour (`SLPriorityMark`); VoiceOver reads the card as "Medication, priority, Daily, 2 left today, 1 of 3 done". The flag is a shape, so it does not rest on colour. An Avoid task has a small "no" sign after its name (`SLAvoidMark`, the symbol `nosign`), also in the secondary text colour, never red (since 26.0.13).
   - Period under the title: "Daily", "Weekly" or "Monthly"; for an Avoid task "Avoid · Daily" (since 26.0.13), read by VoiceOver as "Tobacco, Avoid, Daily, None today". With the outline, the sign and the word, an Avoid card does not rest on colour. A first attempt, for the owner to judge on the phone.
-  - Status, bottom left: 22 semibold, with a small caption beside it ("Partial", "1 more allowed"), or none ("None", "Logged"), on one line. A caption shrinks to 80% before it is cut short; one that has a shorter form (a no-limit task's totals, 8.1) uses it where the whole does not fit.
+  - Status, bottom left: 22 semibold, with a small caption beside it ("Partial", "1 more allowed"), or none ("None", "Logged"), on one line. A caption shrinks to 80% before it is cut short; one that has a shorter form (a no-limit task's totals, 8.1) uses it where the whole does not fit. At the accessibility text sizes (9.5) a caption that still does not fit goes under the status and wraps; the card grows taller.
   - The task's icon, large and faint, behind the text at bottom right. An emoji is drawn in grey, multiplied by the card's colour, at the same faintness as a symbol, so it reads as a shape in the card's colour and never as a bright picture behind the text (9.5).
 - **Colour.** The card's surface, its progress fill, an Avoid card's outline and the faint icon are drawn in the task's colour in place of the glass tint: the task's own colour if it has one, otherwise its category's colour, otherwise the glass tint (`TaskTint`). Meaning-bearing colours do not change: an Avoid task over its limit has a red fill and edge on any colour. The tracker card on Task details is the same card and takes the same colour.
 - **Progress is the whole card.** The fill grows from the left edge to `count / N` of the card's width.
@@ -553,7 +559,7 @@ The main screen. It answers one question: what is done, and what is left?
 |---|---|
 | Not started | Empty surface, waiting: a brighter surface and edge than a card at rest, full-strength text. Status "0/3", caption "Incomplete" |
 | In progress | Waiting, with a partial fill in the card's colour; status "1/3", caption "Partial" |
-| Done | Full fill, status "3/3", caption "Complete". The landing plays in the card's colour; as the card settles in its place it turns neutral grey and quiet, with a check mark before the status: the surface, fill and icon in grey at 35%, the text at 75%. Where the caption does not fit beside the check mark, it goes |
+| Done | Full fill, status "3/3", caption "Complete". The landing plays in the card's colour; as the card settles in its place it turns neutral grey and quiet, with a check mark before the status: the surface, fill and icon in grey at 35%, the text at 75%. Where the caption does not fit beside the check mark, it is left out (at the accessibility text sizes it goes under the status) |
 | No limit (Do or Avoid) | At rest, logged or not: no fill, status is the count, caption "logged". A no-limit Do task has nothing to finish, so it is never done and never grey |
 | Avoid, nothing logged | Empty surface with a thin outline in the card's colour, status "None", no caption. Full brightness: it is still something to keep up, not something done |
 | Avoid, within an allowance (at most N, N above 0) | The outline stays; the allowance used fills the card in N sections like a Do card's progress; status "1/2", caption "1 more allowed", or "at the limit" once it is used up |
@@ -609,7 +615,7 @@ Pushed from a card. Top to bottom:
 3. **Notes** (26.0.13): the task's notes (5.1). Asked for by the owner: "When you double tap or edit a task, we should have the ability to add or read a notes section for each task, right under the title of the task." With notes, a panel headed "Notes" (with a pencil at its right) shows them in full, line breaks kept, in body text. Without, a quiet row, "Add notes", in a recessed well. Either opens the **notes sheet**: a compact `SLSheet` (7.6) titled "Notes", Cancel on the left and Save on the right, with the notes in a field focused as it opens, which grows with them to 10 lines (5 at the accessibility text sizes) and then scrolls. Return starts a new line. Typed text is never dropped silently: only Cancel drops it, and puts back the notes as they were when the sheet opened; Save, the grabber and the strip above all keep it, and the app going to the background writes it while the sheet stays open. A line under the field says so: "Closing keeps what you typed. Cancel leaves the notes as they were." Notes of nothing but spaces and line breaks are saved as none, and the row is "Add notes" again. The rules are `TaskNotes` and `NotesDraft`, plain values with unit tests. VoiceOver reads the panel as one button, "Notes", with the notes as its value, or "Add notes". A sheet rather than editing in place: the page behind ignores the keyboard (7.6), so a field on the page could end up under it, while a compact sheet sits above it, as the value sheet does; and the page cannot be left with the notes half typed.
 4. **Undo control** **(not mocked)**: a small "Undo last" button under the notes that takes back this task's newest log of today: its newest record (5.5), or on a day from before records were kept, one of the day's count. Hidden when today's count is 0. See 8.3.
 5. **Last 30 days** and **Last 90 days**: two separate cards (58 high), stacked. Each shows its label on the left and the percentage on the right. The card's own background is the fill: a gradient that brightens toward the level and then fades out over a short distance. There is no hard line and no inner bar. Colour follows 6.5.
-6. **Streak**: three cards in a row, number over label: **Current**, **Average**, **Best**. Numbers only. If `streakEmphasis` is off, this row moves to the bottom of the screen.
+6. **Streak**: three cards in a row (fewer at large text sizes, 9.5), number over label: **Current**, **Average**, **Best**. Numbers only. If `streakEmphasis` is off, this row moves to the bottom of the screen.
 7. **Heat calendar**:
    - A title bar with previous and next arrows. Tapping the title switches between the two views.
    - **Month view**: weekday initials (starting on `weekStart`), then a grid of square, numbered day cells. Each cell's colour is its heat step, and hotter cells glow. Today has a white outline. Future days are empty outlines. There is no legend. An Avoid task's days with something logged have a small dot under the number (since 26.0.13, 6.8). Tapping a day up to today opens the **day editor** (below); days to come are not buttons. (Trends' calendar, of all tasks, has no editor.)
@@ -752,7 +758,7 @@ A value task's number is typed, not held. A count is never typed on a card (12.4
 
 **On Task details.** Straight under the tracker card and Undo last, before the average cards, because the numbers are what the task is for:
 
-- **Headline numbers**, two rows of three stat cards: **Latest** (with its date, "Latest, Nov 14"), **30-day change** and **90-day change**, then **Lowest** and **Highest** (each with its date) and how many **Readings** there are. A change is the latest value less the value as it stood that many days ago (the newest reading on or before then), signed ("−1.4 lb"; VoiceOver reads "down 1.4 lb"); a dash when there is no reading that old or none since (`ValueStats`, tested).
+- **Headline numbers**, six stat cards, three to a row where their words fit at 80% or more and otherwise two or one (9.5; on a phone, two, since "Highest, Nov 2024" does not fit a third): **Latest** (with its date, "Latest, Nov 14"), **30-day change** and **90-day change**, then **Lowest** and **Highest** (each with its date) and how many **Readings** there are. A change is the latest value less the value as it stood that many days ago (the newest reading on or before then), signed ("−1.4 lb"; VoiceOver reads "down 1.4 lb"); a dash when there is no reading that old or none since (`ValueStats`, tested).
 - **The graph of readings** (`ValueGraph`, from `TaskGraphData`'s `.values` model, `ValueGraphModel`): each reading a white dot, joined by a white line; a dashed orange **trend**, the mean of the readings over the last 7 days (daily), 28 days (weekly) or 91 days (monthly) up to each one, drawn once there are four readings (until then a line under the graph says how many more, 7.11) and switched off with the **Trend** chip. The y-axis is fitted to the readings in view with round ticks (steps of 1, 2, 2.5 or 5 times a power of ten, never finer than the task's places), not from zero, so a pound or two shows on 185; it refits a moment after scrolling stops, so it does not jump under a finger. A range control, **3M**, **1Y**, **5Y**, **All**, sets how much is in view; it opens at 3 months for a daily task, a year for a weekly one, everything for a monthly one (**v1 proposal**), and the graph scrolls back through the rest of the history, however long. A gap of more than three weeks (daily), six weeks (weekly) or a hundred days (monthly) breaks the line (**v1 proposal**). Past about 300 points in view, readings are drawn as means of a week, a month or a quarter; past about 130, without dots. The dates under it are months (January shown as its year) or years. The lines differ in more than colour: solid with dots, and dashed. VoiceOver reads the graph as one element, "Readings, 1 year in view", with what is in view in words: "50 readings from Nov 21 to Nov 20, from 189.2 lb to 184.6 lb, down 4.6 lb. Lowest 184.2 lb on Oct 3, highest 191.0 lb on Jan 9."
 - The average cards, the streaks, the calendar and the log follow as for any task: completion is still worth seeing for a weekly weigh-in, and nothing about it changes.
 - **The log and the full history** show each day's value on the right, in place of its status ("184.6 lb"; a day with nothing still says "Missed"); a day with several readings lists each with its time ("7:02 AM 98, 12:15 PM 131").
@@ -958,6 +964,7 @@ The design language: dark, neutral, quiet. Colour appears only where it carries 
 | Faint icon behind a card's text | tint at 8% (white at 9% until 26.0.4). An emoji: its grey, multiplied by the tint, at 8% |
 | Alert fill (Avoid over its limit) | `rgb(226, 92, 72)` at 34% to 16% |
 | Alert edge | `rgb(240, 128, 108)` at 65% |
+| Alert text (a destructive action, an over-the-limit count) | `rgb(252, 164, 146)`: 5.1:1 on a raised button on the Erase data sheet, the brightest place it stands (9.5) |
 | Partial-fill edge | white at 16%, 1 point |
 | Sheet scrim | black at 50% |
 
@@ -1008,7 +1015,7 @@ Chosen to tell apart on a card, where they show at 3% to 24% over the dark groun
 | Secondary text | 12 to 13 medium |
 | Tab labels, weekday initials, axis labels | 11 medium |
 
-Sizes follow Dynamic Type. Card titles are the exception: they shrink to stay on one line.
+Sizes follow Dynamic Type, up to twice the size (9.5). Card titles grow too, and shrink to stay on one line, to 12 points at least.
 
 **Spacing.** Screen margin 16. Panel spacing 15. Inner padding 14 to 16. Every tappable control is at least 44 by 44.
 
@@ -1051,9 +1058,10 @@ This is the target look shown in the mockups with effects on. Do not build it in
 | Reduce Motion | No tilt, no moving reflections, no fill travel: a hold's sections cross-fade in as they land, in the same rhythm (8.2). Track's cards fade to new places instead of travelling (7.2). Effects that depend on motion fall back to their still form. The flat style is used if the chosen style cannot be still. |
 | Reduce Transparency | Surfaces and sheets become opaque dark panels; no background blur. |
 | Increase Contrast | Stronger borders (white at 30%, a waiting card's at 45%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
-| Dynamic Type | Text scales, except one-line card titles. Cards grow taller rather than truncate status text. |
+| Dynamic Type | Text grows with the setting up to 200%, at Accessibility Medium, and stops there (`SLTypography.maxScale`). Text in fixed room stops at 150% (`compactMaxScale`): the tab bar's labels, where holding a tab shows it in the Large Content Viewer, and the graphs' axis labels. Card titles grow with the rest and shrink to stay on one line, to 12 points at least. Text that shrinks to fit shrinks to 80% at most (`SLTypography.minimumTextScale`); past that, it wraps or its row gives way: stat cards go fewer to a row (`SLStatGrid`), a segmented control's options and the form's Task details switches go one above another, a card's caption takes its shorter form, is left out beside a check mark, or at the accessibility sizes goes under the status, and a sheet's title goes below its buttons. At the accessibility sizes (Accessibility Medium and up) the name goes above the value in a stepper, a choice row, a fill card and the form's Unit and Message fields; Track's date and time stack; list rows, the banner and graph legends wrap. Option rows wrap at every size. Cards, rows and headers grow taller rather than cut text short. The time wheel is the system's (`UIDatePicker`) and keeps its own size. |
+| Bold Text | The system font follows it everywhere; nothing of the app's own. |
 | Low Power Mode | Motion updates pause. Track's cards change places on one plain spring, with no lift, stagger or blur (7.2). |
-| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". The status is read with the numbers its words stand for: "2 left today, 1 of 3 done", "To do today, 0 of 3 done", "3 today, 1 over the limit" (6.2). On a value task "Log one" opens the value sheet, whose field is focused and labelled with the task and unit ("Weight, in lb"). Track's filter button reads its filter and offers "Show high priority" and "Choose filters" (7.2). Heat cells read their date and level. Each graph is one element with a text summary: its lines' values (Trends), or on Task details where each line is and how it moved over the days in view, or the counts (7.3). The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. |
+| VoiceOver | Every card is one element: name, period, status, and the actions "Log one" and "Open details". The status is read with the numbers its words stand for: "2 left today, 1 of 3 done", "To do today, 0 of 3 done", "3 today, 1 over the limit" (6.2). On a value task "Log one" opens the value sheet, whose field is focused and labelled with the task and unit ("Weight, in lb"). Track's filter button reads its filter and offers "Show high priority" and "Choose filters" (7.2). Heat cells read their date and level. Each graph is one element with a text summary: its lines' values (Trends), or on Task details where each line is and how it moved over the days in view, or the counts (7.3). The undo banner (8.3) is announced, and stays 10 s rather than 4 s so its Redo can be reached. A card offers "Log one" first, then on Track "Open details", and "Mark as not done" or "Set to None" when there is something to clear. Steppers are adjustable (swipe up or down). Only the shown tab reads as selected, and only the chosen segment, chip, swatch, icon, slot or choice. Track's page is read before the tab bar. Where a page stands in two columns (7.12), the left column is read before the right (`SLColumnPlacement.readingPriority`), not across them by height. While a sheet is up the page behind it is hidden, and the escape gesture (a two-finger Z) closes the sheet. Every text field has a name ("Notes", "Unit", "Reminder message"), and section titles are headings. |
 | Shake to Undo | When off (Accessibility › Touch), shaking undoes nothing, whatever the app's own switch says; Settings › Tracking says so under the switch (8.3). |
 
 The app's own **Motion and effects** switch turns the same things off regardless of system settings.
