@@ -123,7 +123,8 @@ struct SLStatGridLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard !subviews.isEmpty else { return .zero }
         guard let width = proposal.width, width.isFinite else {
-            // Ideally, every card in one row at its full size.
+            // Ideally, every card in one row, each as wide as its text
+            // needs at its smallest.
             let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
             let width = sizes.reduce(0) { $0 + $1.width } + fit.spacing * CGFloat(sizes.count - 1)
             return CGSize(width: width, height: sizes.map(\.height).max() ?? 0)
