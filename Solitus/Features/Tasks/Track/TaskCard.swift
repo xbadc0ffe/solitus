@@ -53,8 +53,6 @@ struct TaskCard: View {
     @State private var hold: HoldSequence?
     /// Counts down the current fill or pause; cancelled when the finger lifts.
     @State private var holdTimer: Task<Void, Never>?
-    /// True from the moment a hold lands until just after the finger lifts.
-    @State private var justHeld = false
     /// Whether a finger is on the card: a value task's hold outlives the
     /// lift while its number is asked for (DESIGN.md 7.10).
     @State private var fingerDown = false
@@ -96,7 +94,8 @@ struct TaskCard: View {
         return .easeInOut(duration: TrackMotion.dimDuration).delay(beat)
     }
 
-    /// An Avoid card within its limit is outlined in its colour.
+    /// An Avoid card is outlined in its colour until something is logged,
+    /// then has the red edge (`hasAlertEdge`, DESIGN.md 7.2).
     private var border: SLSurfaceBorder {
         CardStatusFormatter.border(rules: rules, snapshot: snapshot)
     }
@@ -180,11 +179,12 @@ struct TaskCard: View {
         }
         // OPEN: 12.7 recognising the double tap delays the single tap
         // slightly. Judge it on a device.
-        .onTapGesture(count: 2) {
-            if style == .track && !justHeld { onOpen() }
+        // A press that began a hold is neither tap (`slTap`, DESIGN.md 8.1).
+        .slTap(count: 2) {
+            if style == .track { onOpen() }
         }
-        .onTapGesture {
-            if style == .track && !justHeld { cycleStat() }
+        .slTap {
+            if style == .track { cycleStat() }
         }
         .gesture(SLHoldGesture(onBegan: beginHold, onEnded: endHold))
         .sensoryFeedback(trigger: landing) { _, new in
@@ -234,7 +234,6 @@ struct TaskCard: View {
             case .failed:
                 break
             }
-            justHeld = false
         }
     }
 
@@ -249,6 +248,10 @@ struct TaskCard: View {
                 // fill cross-fades in, a step at a time (DESIGN.md 8.2).
                 .id(animatesHold ? 0 : count)
                 .transition(.opacity)
+            // Over the fill, so the card's colour does not tint it.
+            if CardStatusFormatter.hasAlertEdge(rules: rules, snapshot: snapshot) {
+                SLAlertEdge()
+            }
             SLIconView(stored: task.symbol, size: 52, tone: .ghost)
                 .padding(.trailing, 10)
                 .padding(.bottom, 8)
@@ -344,7 +347,6 @@ struct TaskCard: View {
         // A sheet still waiting for its answer belongs to the hold before.
         guard hold?.isWaiting != true, !clearingWithoutHold else { return }
         holdTimer?.cancel()
-        justHeld = false
         fingerDown = true
         var sequence = HoldSequence(rules: rules, count: count)
         let effects = sequence.begin()
@@ -369,13 +371,6 @@ struct TaskCard: View {
             hold = nil
             perform(effects)
             onHoldChange(false)
-        }
-        if justHeld {
-            // Lifting the finger after a hold is not a tap.
-            Task {
-                try? await Task.sleep(for: .seconds(SLHoldTiming.tapGuard))
-                justHeld = false
-            }
         }
     }
 
@@ -472,7 +467,6 @@ struct TaskCard: View {
     /// Opens the value sheet (DESIGN.md 7.10). The sheet logs the reading
     /// and answers here.
     private func askForValue() {
-        justHeld = true
         router.sheet = .enterValue(ValueEntryRequest(task: task, weekStart: settings.weekStart) { result in
             answered(result)
         })
@@ -505,7 +499,6 @@ struct TaskCard: View {
                 try? await Task.sleep(for: .seconds(SLSheetTiming.duration))
                 onLanded()
             }
-            justHeld = false
             if !fingerDown, hold != nil {
                 hold = nil
                 onHoldChange(false)
@@ -519,7 +512,6 @@ struct TaskCard: View {
     /// card in or from VoiceOver's action. The sheet changes the store and
     /// answers here.
     private func offerClear(fromHold: Bool) {
-        justHeld = true
         if !fromHold {
             // No finger holds Track still: the card does, until the answer.
             clearingWithoutHold = true
@@ -543,7 +535,6 @@ struct TaskCard: View {
             if result.changed {
                 onCleared()
             }
-            justHeld = false
             if clearingWithoutHold {
                 clearingWithoutHold = false
                 onHoldChange(false)
@@ -557,7 +548,6 @@ struct TaskCard: View {
 
     /// Saves one for today.
     private func logOne() -> HoldOutcome {
-        justHeld = true
         let store = EntryStore(context: context, clock: clock, weekStart: settings.weekStart)
         switch try? store.logOne(for: task) {
         case .logged(let periodCount):

@@ -28,7 +28,7 @@ nonisolated enum SLCardShape: String, CaseIterable, Sendable {
 nonisolated enum SLSurfaceBorder: String, CaseIterable, Sendable {
     /// The usual faint white line.
     case standard
-    /// A thin line in the tint: an Avoid card that is within its limit,
-    /// shown as alive rather than receded (DESIGN.md 7.2).
+    /// A thin line in the tint: an Avoid card with nothing logged in its
+    /// period, shown as alive rather than receded (DESIGN.md 7.2).
     case tint
 }

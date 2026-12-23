@@ -60,13 +60,8 @@ struct SLFill: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay {
-            if tone == .alert && fraction >= 1 {
-                // An Avoid task over its limit has a red edge (DESIGN.md 7.2).
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(theme.palette.alertEdge, lineWidth: 1)
-            }
-        }
+        // The red edge is not the fill's: the card draws it over every
+        // layer (`SLAlertEdge`, DESIGN.md 7.2).
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

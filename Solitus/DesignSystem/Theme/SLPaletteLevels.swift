@@ -46,7 +46,7 @@ nonisolated enum SLPaletteLevels {
     /// Progress, from the top of the fill to its bottom.
     static let fillTop = 0.24
     static let fillBottom = 0.11
-    /// The tint border of an Avoid card within its limit
+    /// The tint border of an Avoid card with nothing logged
     /// (`SLSurfaceBorder.tint`), and with Increase Contrast on.
     static let tintBorder = 0.55
     static let tintBorderIncreased = 0.85
@@ -56,6 +56,7 @@ nonisolated enum SLPaletteLevels {
     /// The alert colour's fill on a logged Avoid task, top to bottom.
     static let alertFillTop = 0.34
     static let alertFillBottom = 0.16
+    /// The red edge of an Avoid card with anything logged (`SLAlertEdge`).
     static let alertEdge = 0.65
     /// The large, faint task icon behind a card's text: the tint at this
     /// opacity.

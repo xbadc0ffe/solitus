@@ -7,7 +7,9 @@ import Foundation
 /// One hold, finger kept down on a task done 3 times a day, from 0:
 ///
 ///     0.00  finger down
-///     0.12  rest over: the first section starts to fill        (`rest`)
+///     0.20  rest over: the first section starts to fill        (`rest`)
+///           a press that lifts before this is a tap; after it,
+///           lifting before the landing does nothing at all
 ///     0.60  it lands: saved, pop, haptic                       (`firstHold`)
 ///     1.10  pause over: the second section starts to fill      (+ `repeatPause`)
 ///     1.58  it lands                                           (+ `repeatTravel`)
@@ -24,9 +26,12 @@ import Foundation
 /// 3.56 and so on, and nothing new moves on the card until 1.60. A second
 /// occurrence takes the finger down 1.48 s after the first pop.
 nonisolated enum SLHoldTiming {
-    /// How long the finger rests before the hold begins. Shorter presses are
-    /// taps.
-    static let rest: TimeInterval = 0.12
+    /// How long the finger rests before the hold begins and its fill starts
+    /// to show. This is also where a tap ends: a shorter press is a tap, a
+    /// longer one never is, even let go before it lands (DESIGN.md 8.1). So
+    /// it is long enough that an unhurried tap is not taken for a hold.
+    /// A v1 proposal, like every timing here.
+    static let rest: TimeInterval = 0.2
     /// From finger down to the first landing: the rest, then the travel.
     static let firstHold: TimeInterval = 0.6
     /// How long the first section takes to fill once the rest is over.
@@ -39,14 +44,12 @@ nonisolated enum SLHoldTiming {
     /// records another occurrence of something being cut back, so a thumb
     /// left resting a moment after the pop must not add one.
     static let avoidRepeatPause: TimeInterval = 1.0
-    /// How long each further section takes to fill: the same as the first,
-    /// so every repetition is as deliberate.
+    /// How long each further section takes to fill: a little longer than
+    /// the first's travel, which follows the rest, so every repetition is
+    /// as deliberate.
     static let repeatTravel: TimeInterval = 0.48
     /// A lift in mid-fill: how long the section in progress drains back.
     static let drain: TimeInterval = 0.25
-    /// After the finger lifts from a hold that logged, how long a tap is
-    /// ignored, so the lift is not also a tap.
-    static let tapGuard: TimeInterval = 0.35
 
     // MARK: The landing
 
@@ -70,7 +73,7 @@ nonisolated enum SLHoldTiming {
 
     /// A fresh hold on a card with nothing to add (an "exactly" task at its
     /// target, a logged yes/no Avoid task) presses the card in to this
-    /// scale over the same time a section takes to fill, then offers to
+    /// scale over the time the first section takes to fill, then offers to
     /// clear (DESIGN.md 8.2). No fill moves, so nothing looks logged.
     static let offerPressScale = 0.965
     /// With Reduce Motion, or Motion and effects off, the card does not

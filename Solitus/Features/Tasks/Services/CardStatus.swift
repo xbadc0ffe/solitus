@@ -366,13 +366,18 @@ nonisolated enum CardStatusFormatter {
         return rules.kind == .do && rules.isScored ? .waiting : .normal
     }
 
-    /// The card's border (DESIGN.md 7.2): an Avoid card that is not over
-    /// its limit (no-limit ones included) has a thin outline in its colour,
-    /// so it reads as alive, not as done. Over the limit the red edge
-    /// takes its place. Do cards keep the ordinary border.
+    /// The card's border (DESIGN.md 7.2): an Avoid card with nothing
+    /// logged in its period has a thin outline in its colour, so it reads
+    /// as alive, not as done. Every other card keeps the ordinary border.
     static func border(rules: TaskRules, snapshot: TaskSnapshot) -> SLSurfaceBorder {
-        guard rules.kind == .avoid else { return .standard }
-        return isOverLimit(rules: rules, count: snapshot.periodCount) ? .standard : .tint
+        rules.kind == .avoid && snapshot.periodCount == 0 ? .tint : .standard
+    }
+
+    /// Whether the card has the red edge (DESIGN.md 7.2): an Avoid card
+    /// with anything logged in its period, whatever its goal, in place of
+    /// the outline. It is drawn over the fill (`SLAlertEdge`).
+    static func hasAlertEdge(rules: TaskRules, snapshot: TaskSnapshot) -> Bool {
+        rules.kind == .avoid && snapshot.periodCount > 0
     }
 
     /// The fill layers of a card, bottom first (DESIGN.md 7.2 and 8.2).
