@@ -105,14 +105,22 @@ import Testing
     /// The lengths the UI tests hold for (`HoldLength` in `SolitusUITests`,
     /// which cannot import these constants), each with 0.3 s to spare
     /// either way: 1.0 s logs one on an Avoid task, 2.82 s two, and 2.07 s
-    /// on Water at 7 of "at least 8" two. A change of timing that breaks
-    /// them fails here first.
+    /// on Water at 7 of "at least 8" two. A hold let go early, 0.4 s, has
+    /// 0.1 s either way: past the rest, so the fill has started and the
+    /// press is no tap (DESIGN.md 8.1), and short of the landing. A change
+    /// of timing that breaks them fails here first.
     @Test func theUITestsHoldLengths() {
         for slack in [-0.3, 0, 0.3] {
             #expect(press(rules(.avoid, .noLimit), from: 2, for: 1.0 + slack).count == 3)
             #expect(press(rules(.avoid, .noLimit), from: 2, for: 2.82 + slack).count == 4)
             #expect(press(rules(.avoid, .atMost, 1), from: 0, for: 2.82 + slack).count == 2)
             #expect(press(rules(.do, .atLeast, 8), from: 7, for: 2.07 + slack).count == 9)
+        }
+        for slack in [-0.1, 0, 0.1] {
+            let length = 0.4 + slack
+            #expect(SLHoldTiming.rest < length && length < SLHoldTiming.firstHold, "\(length) s")
+            let early = press(rules(.do, .exactly, 1), from: 0, for: length)
+            #expect(early.count == 0 && early.drained && early.feels.isEmpty, "\(length) s")
         }
     }
 

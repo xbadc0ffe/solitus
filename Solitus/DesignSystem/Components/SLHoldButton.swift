@@ -4,8 +4,8 @@ import SwiftUI
 /// actions that a stray tap must never trigger, such as erasing data.
 ///
 /// While the finger is down a fill sweeps across the button; it acts when
-/// the fill arrives. Lifting early drains the fill and does nothing. A tap
-/// does nothing but show how to use it. With Reduce Motion the fill does
+/// the fill arrives. Lifting early drains the fill and, as a tap does, only
+/// shows how to use it; it is not also a tap (`slTap`). With Reduce Motion the fill does
 /// not travel; the label says "Keep holding" instead. VoiceOver activates
 /// it directly, since that is already a deliberate double tap.
 struct SLHoldButton: View {
@@ -56,9 +56,8 @@ struct SLHoldButton: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture {
-                if !isHolding { showHint() }
-            }
+            // A press long enough to start the fill is not also a tap.
+            .slTap(perform: showHint)
             .gesture(SLHoldGesture(onBegan: begin, onEnded: end))
             .sensoryFeedback(.success, trigger: doneCount)
             .accessibilityElement(children: .ignore)

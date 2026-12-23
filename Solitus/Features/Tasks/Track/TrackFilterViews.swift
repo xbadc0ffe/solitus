@@ -4,7 +4,8 @@ import SwiftUI
 /// The filter button at the top right of Track (DESIGN.md 7.2). A tap
 /// steps through the filters, a double tap goes to High priority (or back
 /// to All), and a hold opens the filter page. The hold is `SLHoldGesture`,
-/// since the button sits in Track's scroll view.
+/// since the button sits in Track's scroll view; a press that opened the
+/// page is not also a tap (`slTap`).
 struct TrackFilterButton: View {
     let filter: TrackFilter
     /// "All", "Weekly", "Weekly · Health".
@@ -14,7 +15,6 @@ struct TrackFilterButton: View {
     let onHold: () -> Void
 
     @Environment(\.slTheme) private var theme
-    @State private var justHeld = false
     @State private var held = 0
 
     var body: some View {
@@ -27,12 +27,8 @@ struct TrackFilterButton: View {
             .background(SLSurface(role: isOn ? .raised : .well, cornerRadius: 19))
             .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
             .contentShape(Rectangle())
-            .onTapGesture {
-                // Lifting the finger after a hold is not a tap.
-                guard !justHeld else { return }
-                onTap()
-            }
-            .gesture(SLHoldGesture(minimumDuration: TrackFilterTiming.holdDuration, onBegan: beginHold, onEnded: endHold))
+            .slTap(perform: onTap)
+            .gesture(SLHoldGesture(minimumDuration: TrackFilterTiming.holdDuration, onBegan: beginHold, onEnded: {}))
             .sensoryFeedback(.impact(weight: .medium), trigger: held)
             // Every change of filter is felt (DESIGN.md 7.2).
             .sensoryFeedback(.selection, trigger: filter)
@@ -48,16 +44,8 @@ struct TrackFilterButton: View {
     }
 
     private func beginHold() {
-        justHeld = true
         held += 1
         onHold()
-    }
-
-    private func endHold() {
-        Task {
-            try? await Task.sleep(for: .seconds(SLHoldTiming.tapGuard))
-            justHeld = false
-        }
     }
 }
 

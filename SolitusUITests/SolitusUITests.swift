@@ -30,6 +30,25 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertFalse(app.buttons["Undo last"].exists)
     }
 
+    /// The owner's report: a hold let go before it landed cycled the card's
+    /// lower line, as a tap does. Once the fill has started to show, lifting
+    /// cancels the hold and nothing else happens: nothing is logged and the
+    /// line stays. A quick tap still cycles it.
+    func testAHoldLetGoEarlyIsNotATap() {
+        let read = card("Read")
+        XCTAssertTrue(read.waitForExistence(timeout: 10))
+        let before = read.label
+        XCTAssertTrue(before.contains("To do today"), before)
+        read.press(forDuration: HoldLength.letGoEarly)
+        // Longer than a double tap's wait, so a single tap would have come.
+        XCTAssertFalse(waitForLabel(read, containing: "average", timeout: 2), "the early lift was a tap: " + read.label)
+        XCTAssertEqual(read.label, before, "the early lift changed the card")
+
+        read.tap()
+        XCTAssertTrue(waitForLabel(read, containing: "30-day average"), "a quick tap no longer cycles: " + read.label)
+        XCTAssertFalse(read.label.contains("Done"), read.label)
+    }
+
     /// The regression that matters most for the continued hold: a hold of
     /// ordinary length on a task with more to do still logs exactly one.
     func testHoldingAMultiCountCardAddsOneStep() {
@@ -1337,9 +1356,13 @@ final class SolitusUITests: SolitusUITestCase {
 /// task, `avoidRepeatPause` (1.0 s) on an Avoid task, then `repeatTravel`
 /// (0.48 s). A hold for some landings lifts midway between the last of
 /// them and the next. `HoldSequenceTests.theUITestsHoldLengths` checks
-/// these lengths against the app's constants, with 0.3 s to spare.
+/// these lengths against the app's constants, with 0.3 s to spare (0.1 s
+/// for `letGoEarly`).
 private enum HoldLength {
     static let firstLanding = 0.6
+    /// A hold let go early: after the rest (0.2 s), when the fill has
+    /// started to show, and before the first landing.
+    static let letGoEarly = 0.4
     static let doStep = 0.5 + 0.48       // 0.98 s
     static let avoidStep = 1.0 + 0.48    // 1.48 s
     /// An ordinary deliberate hold, 1.0 s: one landing on any task. The
