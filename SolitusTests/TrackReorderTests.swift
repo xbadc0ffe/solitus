@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 @testable import Solitus
 
@@ -248,5 +249,140 @@ import Testing
         #expect(!choreographer.offsets.isEmpty, "the move did not start")
         choreographer.gridSizeChanged(CGSize(width: 370, height: phone.height(for: 8) + 40))
         #expect(!choreographer.offsets.isEmpty)
+    }
+
+    // MARK: A change that arrives mid-move and must wait
+
+    /// Whether cards are on their way: travelling (an offset), or faded out
+    /// for a move without travel.
+    private func isMoving(_ choreographer: TrackChoreographer) -> Bool {
+        !choreographer.offsets.isEmpty || !choreographer.hidden.isEmpty
+    }
+
+    private func waitUntil(_ condition: () -> Bool, timeout: Duration = .seconds(5)) async throws -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !condition() && clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        return condition()
+    }
+
+    /// Two cards completed one after the other (DESIGN.md 7.2): card 0 is
+    /// still travelling when a finger lands card 1. Card 1 must not move
+    /// while the finger is down, so the first move ends in its own order;
+    /// card 1 then travels after the lift, like any completion. Laying out
+    /// the newest order when the first move ended put card 1 in its new
+    /// place at once, under the finger, and every card it passed jumped
+    /// with it: no travel, no closing up.
+    @Test(arguments: [TrackMoveStyle.choreographed, .plain, .fade])
+    func aChangeHeldBackMidMoveTravelsAfterIt(style: TrackMoveStyle) async throws {
+        let choreographer = TrackChoreographer()
+        choreographer.gridSizeChanged(CGSize(width: 370, height: phone.height(for: 8)))
+        let start = slots([0, 1, 2, 3, 4, 5, 6, 7], groups: [7: .met])
+        choreographer.update(target: start, visible: true, style: style)
+
+        // Card 0 completed: it leaves for the done cards.
+        let first = slots([1, 2, 3, 4, 5, 6, 0, 7], groups: [0: .met, 7: .met])
+        choreographer.update(target: first, visible: true, style: style)
+        #expect(try await waitUntil { isMoving(choreographer) }, "the first move did not start")
+
+        // While it moves, a hold lands on card 1 and completes it.
+        choreographer.holdChanged(ids[1], holding: true)
+        let second = slots([2, 3, 4, 5, 6, 0, 1, 7], groups: [0: .met, 1: .met, 7: .met])
+        choreographer.update(target: second, visible: true, style: style)
+        choreographer.landed()
+        #expect(isMoving(choreographer), "the first move ended before the second landing")
+
+        // The first move ends where it was going; card 1 stays under the
+        // finger, at full strength.
+        #expect(try await waitUntil { !isMoving(choreographer) }, "the first move did not end")
+        #expect(choreographer.shown == first.map(\.id), "the first move ended in another order than its own")
+        #expect(choreographer.holdsDim(ids[1], group: .met))
+        try await Task.sleep(for: .seconds(TrackMotion.completionBeat + 0.2))
+        #expect(!isMoving(choreographer), "a card moved while the finger was down")
+        #expect(choreographer.shown == first.map(\.id))
+
+        // The finger lifts: card 1 leaves for the done cards.
+        choreographer.holdChanged(ids[1], holding: false)
+        #expect(try await waitUntil { isMoving(choreographer) }, "card 1 did not move after the lift")
+        if style == .fade {
+            #expect(choreographer.hidden.contains(ids[1]))
+        } else {
+            #expect(choreographer.offsets[ids[1]] != nil)
+        }
+        if style == .choreographed {
+            #expect(choreographer.travellers == [ids[1]])
+        }
+        #expect(try await waitUntil { !isMoving(choreographer) }, "the second move did not end")
+        #expect(choreographer.shown == second.map(\.id))
+    }
+
+    /// The same with no finger: card 1 changes while card 0 travels, and a
+    /// beat holds its move back past the end of the first (a landing made
+    /// without a touch, VoiceOver's "Log one", near the end of a move; an
+    /// undo by shaking; the clear sheet going). When the first move ends,
+    /// card 1 still travels once its beat is over.
+    @Test func aChangeWaitingForItsBeatMidMoveTravelsAfterIt() async throws {
+        let choreographer = TrackChoreographer()
+        choreographer.gridSizeChanged(CGSize(width: 370, height: phone.height(for: 8)))
+        let start = slots([0, 1, 2, 3, 4, 5, 6, 7], groups: [7: .met])
+        choreographer.update(target: start, visible: true, style: .choreographed)
+        let first = slots([1, 2, 3, 4, 5, 6, 0, 7], groups: [0: .met, 7: .met])
+        choreographer.update(target: first, visible: true, style: .choreographed)
+        #expect(try await waitUntil { isMoving(choreographer) }, "the first move did not start")
+
+        // The first move ends when its last card has settled; the beat
+        // lasts past that.
+        let plan = TrackReorder.plan(from: start.map(\.id), to: first, previousGroups: groups(start), geometry: phone, style: .choreographed)
+        let settle = max(
+            Spring(response: TrackMotion.travelResponse, dampingRatio: TrackMotion.travelDamping).settlingDuration,
+            Spring(response: TrackMotion.shiftResponse, dampingRatio: TrackMotion.shiftDamping).settlingDuration
+        )
+        let second = slots([2, 3, 4, 5, 6, 0, 1, 7], groups: [0: .met, 1: .met, 7: .met])
+        choreographer.update(target: second, visible: true, style: .choreographed)
+        choreographer.beat(plan.latestStart + settle + 0.5)
+
+        #expect(try await waitUntil { !isMoving(choreographer) }, "the first move did not end")
+        #expect(choreographer.shown == first.map(\.id), "the first move ended in another order than its own")
+        #expect(try await waitUntil({ isMoving(choreographer) }, timeout: .seconds(8)), "card 1 did not move after its beat")
+        #expect(choreographer.offsets[ids[1]] != nil)
+        #expect(try await waitUntil { !isMoving(choreographer) }, "the second move did not end")
+        #expect(choreographer.shown == second.map(\.id))
+    }
+
+    /// With a filter on (DESIGN.md 7.2), card 1 stops matching while card 0
+    /// travels. Leaving lays out the new order at once (the grid animates
+    /// the change of cards), so it waits for the move in flight to end:
+    /// leaving mid-move put card 0 in its new place with no travel.
+    @Test func aCardLeavingAFilterWaitsForTheMoveInFlight() async throws {
+        let choreographer = TrackChoreographer()
+        choreographer.gridSizeChanged(CGSize(width: 370, height: phone.height(for: 8)))
+        let scope = AnyHashable("Incomplete")
+        let all = Set(ids)
+        // Track's body: the cards to show, then the order they go in.
+        func show(_ order: [TrackSlot], matching: Set<UUID>) {
+            let members = choreographer.members(matching: matching, all: all, scope: scope, visible: true)
+            choreographer.update(target: order.filter { members.contains($0.id) }, visible: true, style: .choreographed)
+        }
+        show(slots([0, 1, 2, 3, 4, 5, 6, 7]), matching: all)
+
+        // Card 0 comes due later: it moves down among the cards to do.
+        show(slots([1, 2, 3, 4, 5, 6, 0, 7], groups: [0: .later]), matching: all)
+        #expect(try await waitUntil { isMoving(choreographer) }, "the move did not start")
+
+        // Card 1 is completed with no finger (VoiceOver), and no longer
+        // matches; it stays until it may leave.
+        let leaving = all.subtracting([ids[1]])
+        let version = choreographer.membershipVersion
+        show(slots([2, 3, 4, 5, 6, 0, 1, 7], groups: [0: .later, 1: .met]), matching: leaving)
+        #expect(choreographer.shown.contains(ids[1]))
+        #expect(try await waitUntil { choreographer.membershipVersion != version }, "card 1 did not leave")
+        #expect(!isMoving(choreographer), "card 1 left while card 0 was still on its way")
+        #expect(choreographer.shown == slots([1, 2, 3, 4, 5, 6, 0, 7]).map(\.id))
+
+        // Track lays out the cards without it.
+        show(slots([2, 3, 4, 5, 6, 0, 1, 7], groups: [0: .later, 1: .met]), matching: leaving)
+        #expect(choreographer.shown == slots([2, 3, 4, 5, 6, 0, 7]).map(\.id))
     }
 }
