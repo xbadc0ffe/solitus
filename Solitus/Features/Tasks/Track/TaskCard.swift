@@ -94,7 +94,8 @@ struct TaskCard: View {
         return .easeInOut(duration: TrackMotion.dimDuration).delay(beat)
     }
 
-    /// An Avoid card within its limit is outlined in its colour.
+    /// An Avoid card is outlined in its colour until something is logged,
+    /// then has the red edge (`hasAlertEdge`, DESIGN.md 7.2).
     private var border: SLSurfaceBorder {
         CardStatusFormatter.border(rules: rules, snapshot: snapshot)
     }
@@ -247,6 +248,10 @@ struct TaskCard: View {
                 // fill cross-fades in, a step at a time (DESIGN.md 8.2).
                 .id(animatesHold ? 0 : count)
                 .transition(.opacity)
+            // Over the fill, so the card's colour does not tint it.
+            if CardStatusFormatter.hasAlertEdge(rules: rules, snapshot: snapshot) {
+                SLAlertEdge()
+            }
             SLIconView(stored: task.symbol, size: 52, tone: .ghost)
                 .padding(.trailing, 10)
                 .padding(.bottom, 8)

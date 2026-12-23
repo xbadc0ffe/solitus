@@ -307,21 +307,47 @@ import Testing
         #expect(!SLCardEmphasis.waiting.isNeutral && !SLCardEmphasis.normal.isNeutral)
     }
 
-    /// An Avoid card within its limit is outlined in its colour; over the
-    /// limit it has the red edge instead. Do cards keep the plain border.
-    @Test func avoidCardsWithinTheirLimitAreOutlined() {
+    /// An Avoid card with nothing logged is outlined in its colour; once
+    /// anything is logged the red edge takes the outline's place, within an
+    /// allowance and with no limit as over the limit. Do cards keep the
+    /// plain border and never have the red edge.
+    @Test func avoidCardsAreOutlinedUntilSomethingIsLogged() {
         func border(_ r: TaskRules, _ count: Int) -> SLSurfaceBorder {
             CardStatusFormatter.border(rules: r, snapshot: snapshot(count: count))
         }
-        #expect(border(rules(.avoid, .atMost, 0), 0) == .tint)
-        #expect(border(rules(.avoid, .atMost, 0), 1) == .standard)
-        #expect(border(rules(.avoid, .atMost, 2), 0) == .tint)
-        #expect(border(rules(.avoid, .atMost, 2), 2) == .tint)
-        #expect(border(rules(.avoid, .atMost, 2), 3) == .standard)
-        #expect(border(rules(.avoid, .noLimit), 0) == .tint)
-        #expect(border(rules(.avoid, .noLimit), 9) == .tint)
-        #expect(border(rules(.do, .exactly, 1), 0) == .standard)
-        #expect(border(rules(.do, .noLimit), 0) == .standard)
+        func red(_ r: TaskRules, _ count: Int) -> Bool {
+            CardStatusFormatter.hasAlertEdge(rules: r, snapshot: snapshot(count: count))
+        }
+        #expect(border(rules(.avoid, .atMost, 0), 0) == .tint && !red(rules(.avoid, .atMost, 0), 0))
+        #expect(border(rules(.avoid, .atMost, 0), 1) == .standard && red(rules(.avoid, .atMost, 0), 1))
+        #expect(border(rules(.avoid, .atMost, 2), 0) == .tint && !red(rules(.avoid, .atMost, 2), 0))
+        #expect(border(rules(.avoid, .atMost, 2), 1) == .standard && red(rules(.avoid, .atMost, 2), 1))
+        #expect(border(rules(.avoid, .atMost, 2), 2) == .standard && red(rules(.avoid, .atMost, 2), 2))
+        #expect(border(rules(.avoid, .atMost, 2), 3) == .standard && red(rules(.avoid, .atMost, 2), 3))
+        #expect(border(rules(.avoid, .noLimit), 0) == .tint && !red(rules(.avoid, .noLimit), 0))
+        #expect(border(rules(.avoid, .noLimit), 1) == .standard && red(rules(.avoid, .noLimit), 1))
+        #expect(border(rules(.avoid, .noLimit), 9) == .standard && red(rules(.avoid, .noLimit), 9))
+        #expect(border(rules(.do, .exactly, 1), 0) == .standard && !red(rules(.do, .exactly, 1), 0))
+        #expect(border(rules(.do, .exactly, 1), 1) == .standard && !red(rules(.do, .exactly, 1), 1))
+        #expect(border(rules(.do, .noLimit), 4) == .standard && !red(rules(.do, .noLimit), 4))
+    }
+
+    /// The rule as the owner put it: an Avoid card with anything logged in
+    /// its period has the red edge and not the outline in its colour; with
+    /// nothing logged, the outline and no red edge. Every goal, every count
+    /// up to past the limit.
+    @Test func everyLoggedAvoidCardHasTheRedEdge() {
+        let goals = [rules(.avoid, .noLimit)] + (0...4).map { rules(.avoid, .atMost, $0) }
+        for goal in goals {
+            for count in 0...6 {
+                let state = snapshot(count: count)
+                let red = CardStatusFormatter.hasAlertEdge(rules: goal, snapshot: state)
+                let outlined = CardStatusFormatter.border(rules: goal, snapshot: state) == .tint
+                let label = "\(goal.goalMode) \(goal.avoidLimit), \(count) logged"
+                #expect(red == (count > 0), "\(label)")
+                #expect(outlined == (count == 0), "\(label)")
+            }
+        }
     }
 
     /// The fill layers of every kind of card, and which one a hold
