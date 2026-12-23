@@ -278,7 +278,7 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 
 Next: Phase 8 (DESIGN.md section 11), the functional work still open. The 3D glass style waits for a later major version.
 
-26.0.22 was uploaded to TestFlight on 2026-12-18 (build 202612182104), one build holding everything since 26.0.15 (26.0.16 to 26.0.21 were never uploaded): the About block, the kept-down hold on every countable task, the widget snapshot, empty and first-run states, the Expiring and Neglected filters, the layout for wide screens, and the accessibility pass. It keeps schema version 3, so it migrates nothing.
+26.0.22 was uploaded to TestFlight on 2026-12-18 (build 202612182104), one build holding everything since 26.0.15 (26.0.16 to 26.0.21 were never uploaded): the About block, the kept-down hold on every countable task, the widget snapshot, empty and first-run states, the Expiring and Neglected filters, the layout for wide screens, and the accessibility pass. It keeps schema version 3, so it migrates nothing. 26.0.23 and 26.0.24 are built and on GitHub but not uploaded: a card completed while another travels moves after the lift, a hold let go early is not a tap, and a logged Avoid card has a red edge.
 
 Functional work still open, each waiting on the owner:
 
