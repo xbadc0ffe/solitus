@@ -320,6 +320,38 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertEqual(card("Medication").frame.minY, stays, accuracy: 1, "a card above it moved")
     }
 
+    /// Two tasks done one after the other: Read is completed and travels;
+    /// Walk, above it, is held at once and lands while Read is still on its
+    /// way. Walk must stay under the finger and travel after the lift. When
+    /// Read's move ended it used to lay out the newest order: Walk was in
+    /// its done place before the finger lifted, and every card it passed
+    /// had jumped. A card on its way has frames between its places (and is
+    /// lifted), so the frames sampled after the lift show the travel.
+    func testACardCompletedWhileAnotherTravelsTravelsAfterTheLift() {
+        app.terminate()
+        app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-fixedNow", "2026-11-20T11:17"]
+        app.launch()
+        let walk = card("Walk"), read = card("Read")
+        XCTAssertTrue(walk.waitForExistence(timeout: 10))
+        XCTAssertTrue(isBefore(walk, read), "Walk starts above Read")
+
+        read.press(forDuration: HoldLength.ordinary)
+        // At once: Walk lands about 0.6 s into this hold, while Read
+        // travels, and is still held well after Read has arrived.
+        walk.press(forDuration: 3.0)
+        var seen: [CGRect] = []
+        let lifted = Date()
+        while Date().timeIntervalSince(lifted) < 1.5 {
+            seen.append(walk.frame)
+        }
+        XCTAssertTrue(waitForLabel(walk, containing: "Done"), walk.label)
+        let settled = expectation(for: NSPredicate { _, _ in self.isBefore(self.card("Tobacco"), walk) }, evaluatedWith: nil)
+        wait(for: [settled], timeout: 6)
+        sleep(1)
+        let place = walk.frame
+        XCTAssertTrue(seen.contains { $0 != place }, "Walk was already in its done place when the finger lifted: \(seen)")
+    }
+
     // MARK: Shake to undo
 
     /// Shaking undoes today's logs newest first, across tasks, each with a

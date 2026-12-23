@@ -8,10 +8,13 @@ import SwiftUI
 /// How: the grid keeps laying the cards out in the order on screen
 /// (`shown`) while each moving card animates an offset from its place to
 /// its new one, on an interruptible spring with its own delay. When they
-/// have all settled, the new order is laid out and the offsets cleared in
-/// one transaction without animation, which changes nothing on screen. A
-/// change that comes in mid-move turns the cards toward the newest order
-/// from wherever they are.
+/// have all settled, the order they were going to is laid out and the
+/// offsets cleared in one transaction without animation, which changes
+/// nothing on screen. A change that comes in mid-move and may play turns
+/// the cards toward the newest order from wherever they are. One that must
+/// wait (a finger down, a beat) waits for the move to end too: laying the
+/// newest order out at the end would put its cards in their new places at
+/// once, with no move.
 ///
 /// When: never while a finger holds a card (a card must not move out from
 /// under it), not until `completionBeat` after a landing, and not until
@@ -227,6 +230,11 @@ final class TrackChoreographer {
     private func play() {
         guard touching.isEmpty else { return }
         if !leaving.isEmpty {
+            // A move still playing ends first, in its own order, and then
+            // this plays (`playWhatWaited`): the grid takes the new order
+            // at once, which would put the cards in flight in their new
+            // places with no move.
+            guard inFlight == nil else { return }
             // The cards that stopped matching leave, and the others close
             // up and take their new order (the grid animates the change of
             // cards). Nothing travels.
@@ -249,15 +257,16 @@ final class TrackChoreographer {
         let moveGeneration = generation
         timers.forEach { $0.cancel() }
         timers = []
-        inFlight = target
+        let destination = target
+        inFlight = destination
         if move.style == .fade {
-            fade(move, generation: moveGeneration)
+            fade(move, to: destination, generation: moveGeneration)
         } else {
-            travel(move, generation: moveGeneration)
+            travel(move, to: destination, generation: moveGeneration)
         }
     }
 
-    private func travel(_ move: TrackMove, generation moveGeneration: Int) {
+    private func travel(_ move: TrackMove, to destination: [TrackSlot], generation moveGeneration: Int) {
         style = move.style
         delays = move.delays
         travellers = move.travellers
@@ -279,26 +288,44 @@ final class TrackChoreographer {
             Spring(response: TrackMotion.shiftResponse, dampingRatio: TrackMotion.shiftDamping).settlingDuration
         )
         after(move.latestStart + settle) { choreographer in
-            if choreographer.generation == moveGeneration { choreographer.commit() }
+            guard choreographer.generation == moveGeneration else { return }
+            choreographer.commit(to: destination)
+            choreographer.playWhatWaited()
         }
     }
 
-    private func fade(_ move: TrackMove, generation moveGeneration: Int) {
+    private func fade(_ move: TrackMove, to destination: [TrackSlot], generation moveGeneration: Int) {
         style = .fade
         hidden = Set(move.offsets.keys)
         after(TrackMotion.fadeOut) { choreographer in
             guard choreographer.generation == moveGeneration else { return }
             let faded = choreographer.hidden
-            choreographer.commit()
+            choreographer.commit(to: destination)
             // Still hidden in the new places; they fade in from there.
             choreographer.hidden = faded
-            choreographer.after(TrackMotion.frameGap) { $0.hidden = [] }
+            choreographer.after(TrackMotion.frameGap) { choreographer in
+                choreographer.hidden = []
+                choreographer.playWhatWaited()
+            }
         }
     }
 
-    /// Lays the cards out in the new order and clears the offsets in one
-    /// transaction without animation: where they are on screen stays.
+    /// A move has ended in its own order. A newer order that came in while
+    /// it played and had to wait (a finger down, a beat) is the next move.
+    private func playWhatWaited() {
+        if needsMove { schedule() }
+    }
+
+    /// Lays the cards out in the newest order at once: cards added or
+    /// removed, Track out of sight, the places moved under the cards.
     private func commit() {
+        commit(to: target)
+    }
+
+    /// Lays the cards out in `slots` and clears the offsets in one
+    /// transaction without animation: where they are on screen stays when
+    /// `slots` is the order they were moving to.
+    private func commit(to slots: [TrackSlot]) {
         generation += 1
         pending?.cancel()
         timers.forEach { $0.cancel() }
@@ -307,8 +334,8 @@ final class TrackChoreographer {
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
-            shown = target.map(\.id)
-            shownGroups = Dictionary(target.map { ($0.id, $0.group) }, uniquingKeysWith: { first, _ in first })
+            shown = slots.map(\.id)
+            shownGroups = Dictionary(slots.map { ($0.id, $0.group) }, uniquingKeysWith: { first, _ in first })
             offsets = [:]
             delays = [:]
             travellers = []
