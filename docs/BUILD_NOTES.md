@@ -11,8 +11,8 @@ Phases 0 to 7 of DESIGN.md section 11 are built. Everything was built and tested
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) and iPad mini (A17 Pro) for the wide-screen layout, in both orientations, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 870 tests in 87 suites, all pass (2026-12-18, version 26.0.22, schema version 3) |
-| UI tests | 112 tests (49 in `SolitusUITests`, 12 in `AccessibilityUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 8 in `TrackFilterUITests`, 6 in `ClearSheetUITests`, 5 in `TaskNotesUITests`, 5 in `SolitusSmokeTests`, 4 in `WideLayoutUITests`, 3 in `FirstRunUITests`), 2026-12-18, `scripts/smoke --full-ui`: all pass |
+| Unit tests | 873 tests in 87 suites, all pass (2026-12-22, schema version 3) |
+| UI tests | 113 tests (50 in `SolitusUITests`, 12 in `AccessibilityUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 8 in `TrackFilterUITests`, 6 in `ClearSheetUITests`, 5 in `TaskNotesUITests`, 5 in `SolitusSmokeTests`, 4 in `WideLayoutUITests`, 3 in `FirstRunUITests`), 2026-12-22, `scripts/smoke --full-ui`: all pass |
 
 Verified by the UI tests, which drive the app in the simulator:
 
