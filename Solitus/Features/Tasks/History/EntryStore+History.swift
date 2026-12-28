@@ -14,6 +14,9 @@ nonisolated struct HistoryReceipt: Codable, Hashable, Sendable {
     /// A day whose logs in Solitus made way for the file's.
     struct ClearedDay: Codable, Hashable, Sendable {
         let day: String
+        /// The entry's own id, given back to it, so a day that has already
+        /// returned is known and never returns twice.
+        let entry: UUID
         let count: Int
         let value: Double?
         let records: [Record]
@@ -32,7 +35,18 @@ nonisolated struct HistoryReceipt: Codable, Hashable, Sendable {
 extension EntryStore {
     /// Writes one task's imported history in one save (DESIGN.md 5.5, rule
     /// 10). If the save fails, nothing is written.
-    func importHistory(_ writes: HistoryWrites, into task: TaskItem, createdTask: Bool = false) throws -> HistoryReceipt {
+    ///
+    /// `keep` is given the receipt just before the save, to put it away: an
+    /// import with no receipt could not be undone, while undoing one that
+    /// never reached the store does nothing. If it throws, nothing is
+    /// imported.
+    @discardableResult
+    func importHistory(
+        _ writes: HistoryWrites,
+        into task: TaskItem,
+        createdTask: Bool = false,
+        keep: (HistoryReceipt) throws -> Void = { _ in }
+    ) throws -> HistoryReceipt {
         let appDay = clock.appDay
         var entries: [String: Entry] = [:]
         for entry in task.entries { entries[entry.dayKey] = entry }
@@ -48,6 +62,7 @@ extension EntryStore {
             let events = records[key] ?? []
             cleared.append(HistoryReceipt.ClearedDay(
                 day: key,
+                entry: entry.id,
                 count: entry.count,
                 value: entry.value,
                 records: events.map { .init(id: $0.id, timestamp: $0.timestamp, amount: $0.amount, value: $0.value) }
@@ -97,8 +112,7 @@ extension EntryStore {
             task.createdAt = appDay.start(of: first)
         }
         let importedCreatedAt = previousCreatedAt == nil ? nil : task.createdAt
-        try save()
-        return HistoryReceipt(
+        let receipt = HistoryReceipt(
             taskID: task.id,
             createdTask: createdTask,
             logs: total,
@@ -107,12 +121,20 @@ extension EntryStore {
             previousCreatedAt: previousCreatedAt,
             importedCreatedAt: importedCreatedAt
         )
+        do {
+            try keep(receipt)
+        } catch {
+            context.rollback()
+            throw error
+        }
+        try save()
+        return receipt
     }
 
     /// Takes one task's import back in one save: its logs go, the days that
     /// made way return, and what was logged since stays. A task the import
     /// made goes too, unless something was logged on it since. False when
-    /// the task is already gone.
+    /// the task is already gone. Doing it again changes nothing.
     @discardableResult
     func undoHistory(_ receipt: HistoryReceipt) throws -> Bool {
         let id = receipt.taskID
@@ -137,7 +159,11 @@ extension EntryStore {
                 newest[event.dayKey] = event
             }
         }
-        let returning = Set(receipt.cleared.map(\.day))
+        let present = Set(task.entries.map(\.id))
+        let returningDays = receipt.cleared.filter { !present.contains($0.entry) }
+        let returning = Set(returningDays.map(\.day))
+        // Read before anything is deleted, since it can fail.
+        var taken = try takenMoments(on: returning)
         for key in touched {
             guard let entry = entries[key] else { continue }
             entry.updatedAt = clock.now
@@ -150,9 +176,8 @@ extension EntryStore {
         delete(goneEntries, goneEvents, from: task)
 
         // A log made since may stand at the moment of one coming back.
-        var taken = try takenMoments(on: returning)
         for event in goneEvents { taken[event.dayKey]?.remove(event.timestamp) }
-        for day in receipt.cleared {
+        for day in returningDays {
             guard let key = DayKey(string: day.day) else { continue }
             let entry: Entry
             if let existing = entries[day.day] {
@@ -164,6 +189,7 @@ extension EntryStore {
                 entry.task = task
                 entries[day.day] = entry
             }
+            entry.id = day.entry
             entry.value = newest[day.day]?.value ?? day.value
             for record in day.records.sorted(by: { $0.timestamp < $1.timestamp }) {
                 let event = LogEvent(dayKey: day.day, timestamp: unique(record.timestamp, on: key, appDay: appDay, taken: &taken), amount: record.amount, value: record.value)

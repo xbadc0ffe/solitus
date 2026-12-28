@@ -29,6 +29,15 @@ nonisolated struct HistoryConflict: Hashable, Sendable, Identifiable {
     let imported: Side
 
     var id: DayKey { span.start }
+    /// The period and what both sides held: a decision is about exactly
+    /// that, so it lapses when a log is corrected or the task's period
+    /// changes between deciding and importing.
+    var key: String {
+        func text(_ side: Side) -> String {
+            "\(side.count)/\(side.value.map { String($0) } ?? "")/" + side.days.map(\.string).joined(separator: ",")
+        }
+        return "\(span.start.string)~\(span.end.string)|\(text(solitus))|\(text(imported))"
+    }
     /// Keeping both makes sense only where the days differ.
     var allowsBoth: Bool { !Set(imported.days).isSubset(of: solitus.days) && !solitus.days.isEmpty }
 }
@@ -37,14 +46,14 @@ nonisolated struct HistoryConflict: Hashable, Sendable, Identifiable {
 nonisolated enum HistoryResolution: Codable, Hashable, Sendable {
     case undecided
     case all(HistoryPick)
-    /// One by one, by the first day of each period.
+    /// One by one, by each conflict's `key`.
     case each([String: HistoryPick])
 
     func pick(for conflict: HistoryConflict) -> HistoryPick? {
         switch self {
         case .undecided: return nil
         case .all(let pick): return pick
-        case .each(let picks): return picks[conflict.id.string]
+        case .each(let picks): return picks[conflict.key]
         }
     }
 }
@@ -97,7 +106,7 @@ nonisolated struct HistoryComparison: Hashable, Sendable {
                 continue
             }
             if own.count == 0 {
-                if rules.kind == .avoid, span.start >= rules.createdDay {
+                if rules.kind == .avoid, theirs.days.contains(where: { $0 >= rules.createdDay }) {
                     result.conflicts.append(HistoryConflict(span: span, solitus: own, imported: theirs))
                 } else {
                     result.newDays += theirs.days

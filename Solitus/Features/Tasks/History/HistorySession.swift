@@ -15,22 +15,69 @@ nonisolated struct HistoryChoice: Codable, Hashable, Sendable {
     var resolution: HistoryResolution = .undecided
     /// Set once the task is imported.
     var receipt: HistoryReceipt?
+    /// Decisions made one by one, kept while one side wins them all.
+    var picks: [String: HistoryPick]?
+    /// The new task's form as last left.
+    var newTask: HistoryNewTask?
 
     /// Another task means other conflicts.
     mutating func choose(_ target: HistoryTarget?) {
         guard target != self.target else { return }
         self.target = target
         resolution = .undecided
+        picks = nil
+    }
+
+    mutating func settleAll(_ pick: HistoryPick) {
+        if case .each(let current) = resolution { picks = current }
+        resolution = .all(pick)
+    }
+
+    mutating func decideEach() {
+        if case .each = resolution { return }
+        resolution = .each(picks ?? [:])
+    }
+
+    /// The import is undone, or the undo is dropped. A task the import made
+    /// that is still there is then matched, not made a second time.
+    mutating func forgetReceipt(taskRemains: Bool = true) {
+        if let receipt, receipt.createdTask, taskRemains { choose(.existing(receipt.taskID)) }
+        receipt = nil
     }
 
     mutating func resolve(_ conflict: HistoryConflict, with pick: HistoryPick) {
         var picks: [String: HistoryPick] = [:]
         if case .each(let current) = resolution { picks = current }
-        picks[conflict.id.string] = pick
+        picks[conflict.key] = pick
         resolution = .each(picks)
     }
 
     var isSettled: Bool { receipt != nil || target == .skip }
+}
+
+/// What a new task's form holds.
+nonisolated struct HistoryNewTask: Codable, Hashable, Sendable {
+    var name: String
+    var period: String
+    var goalMode: String
+    var target: Int
+    var unit: String
+
+    init(_ draft: TaskDraft) {
+        name = draft.name
+        period = draft.period.rawValue
+        goalMode = draft.goalMode.rawValue
+        target = draft.target
+        unit = draft.unit
+    }
+
+    func apply(to draft: inout TaskDraft) {
+        draft.name = name
+        if let period = TaskPeriod(rawValue: period) { draft.setPeriod(period) }
+        if let mode = GoalMode(rawValue: goalMode) { draft.setGoalMode(mode) }
+        draft.setTarget(target)
+        draft.unit = unit
+    }
 }
 
 /// Where the review is kept between launches.
@@ -65,8 +112,13 @@ nonisolated struct HistorySessionStore: Sendable {
     /// and what was imported can be imported again.
     func forgetReceipts() {
         guard var choices = load()?.choices else { return }
-        for key in choices.keys { choices[key]?.receipt = nil }
-        try? save(choices)
+        for key in choices.keys { choices[key]?.forgetReceipt() }
+        do {
+            try save(choices)
+        } catch {
+            // Better no review than an undo that brings erased days back.
+            clear()
+        }
     }
 
     func clear() {

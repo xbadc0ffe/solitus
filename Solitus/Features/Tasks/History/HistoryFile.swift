@@ -31,7 +31,8 @@ nonisolated struct HistoryLog: Hashable, Sendable {
 nonisolated struct HistoryDay: Hashable, Sendable {
     var logs: [HistoryLog] = []
     var source: HistorySource = .iPhone
-    /// An Avoid day the file only calls missed: it happened, with no amount.
+    /// An Avoid day the file only calls missed: it happened, and no row of
+    /// the day gives an amount.
     var isYesNo = false
     /// A person marked the day as not done or as clear, rather than the app
     /// filling it in by itself.
@@ -149,9 +150,10 @@ nonisolated struct HistoryFile: Hashable, Sendable {
                 case .avoid:
                     if let quantity = row.quantity, quantity >= 1 {
                         day.logs.append(HistoryLog(amount: Int(min(quantity, 1000)), value: nil, moment: row.moment))
+                        day.isYesNo = false
                     } else if row.type.hasPrefix("missed") {
+                        day.isYesNo = day.isYesNo || day.logs.isEmpty
                         day.logs.append(HistoryLog(amount: 1, value: nil, moment: row.moment))
-                        day.isYesNo = true
                     } else if row.type == "completed_manually" {
                         day.isManualNo = true
                     }

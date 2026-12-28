@@ -54,6 +54,17 @@ private func avoid(_ created: DayKey = nov(1)) -> TaskRules {
         #expect(task.firstDay == nov(1))
     }
 
+    @Test func anAmountOnAnyRowOfTheDayIsAnAmount() throws {
+        let file = try read(
+            row("Snacks", "completed_auto", "20261101"),
+            row("Snacks", "missed_manually", "20261102", quantity: "2.0"), row("Snacks", "missed_manually", "20261102"),
+            row("Snacks", "missed_manually", "20261103"), row("Snacks", "missed_manually", "20261103", quantity: "2.0"),
+            row("Snacks", "missed_manually", "20261104"), row("Snacks", "missed_manually", "20261104")
+        )
+        let task = try #require(file.tasks.first)
+        #expect((2...4).map { task.days[nov($0)]?.isYesNo } == [false, false, true])
+    }
+
     @Test func valuesAndRowsPassedOver() throws {
         let file = try read(
             row("Scale", "completed_manually", "20261108", quantity: "150.4", notes: "Personal Health"),
@@ -157,6 +168,31 @@ private func avoid(_ created: DayKey = nov(1)) -> TaskRules {
         #expect(found.conflicts.first?.allowsBoth == true)
     }
 
+    /// A weekly Avoid task begun midweek: a log in the file after that day
+    /// disputes the clear week, as it would in any later one.
+    @Test func anAvoidTasksFirstWeekIsComparedToo() throws {
+        let file = try read(row("Snacks", "missed_manually", "20261106"), row("Snacks", "completed_auto", "20261107"))
+        let rules = TaskRules(kind: .avoid, period: .weekly, goalMode: .noLimit, target: 0, createdDay: nov(4))
+        #expect(try compare(file, rules, [:]).conflicts.map(\.id) == [nov(1)])
+    }
+
+    /// A decision is about what was shown: it lapses when the log is
+    /// corrected or the task turns weekly.
+    @Test func aDecisionLapsesWhenWhatItWasAboutChanges() throws {
+        let file = try read(row("Gym", "completed_manually", "20261101"), row("Gym", "completed_manually", "20261101"))
+        let daily = TaskRules(goalMode: .atLeast, target: 1, createdDay: nov(1))
+        let weekly = TaskRules(period: .weekly, goalMode: .atLeast, target: 1, createdDay: nov(1))
+        var choice = HistoryChoice(target: .new)
+        choice.resolve(try #require(try compare(file, daily, [nov(1): 1]).conflicts.first), with: .imported)
+        #expect(try compare(file, daily, [nov(1): 1]).unresolved(choice.resolution) == 0)
+        #expect(try compare(file, daily, [nov(1): 5]).unresolved(choice.resolution) == 1)
+        #expect(try compare(file, weekly, [nov(1): 1, nov(3): 2]).unresolved(choice.resolution) == 1)
+        // One side winning them all does not lose what was decided.
+        choice.settleAll(.solitus)
+        choice.decideEach()
+        #expect(try compare(file, daily, [nov(1): 1]).unresolved(choice.resolution) == 0)
+    }
+
     @Test func valuesAreCompared() throws {
         let file = try read(
             row("Scale", "completed_manually", "20261102", quantity: "150.4"),
@@ -179,19 +215,22 @@ private func avoid(_ created: DayKey = nov(1)) -> TaskRules {
         let rules = TaskRules(period: .weekly, goalMode: .atLeast, target: 2, createdDay: nov(1))
         let found = try compare(file, rules, [nov(2): 2, nov(4): 1, nov(9): 2])
         #expect(found.conflicts.count == 2)
+        func each(_ picks: [Int: HistoryPick]) -> HistoryResolution {
+            .each(Dictionary(uniqueKeysWithValues: picks.map { (found.conflicts[$0.key].key, $0.value) }))
+        }
         func plan(_ resolution: HistoryResolution) -> HistoryWrites? {
             HistoryWrites.make(task, comparison: found, resolution: resolution)
         }
         #expect(plan(.undecided) == nil)
-        #expect(plan(.each([nov(1).string: .both])) == nil)
-        #expect(found.unresolved(.each([nov(1).string: .both])) == 1)
+        #expect(plan(each([0: .both])) == nil)
+        #expect(found.unresolved(each([0: .both])) == 1)
 
         let own = try #require(plan(.all(.solitus)))
         #expect(own.cleared.isEmpty && Set(own.added.keys) == [day(2026, 10, 25)])
         let theirs = try #require(plan(.all(.imported)))
         #expect(theirs.cleared == [nov(2), nov(4), nov(9)])
         #expect(theirs.added.count == 4 && theirs.firstDay == day(2026, 10, 25))
-        let mixed = try #require(plan(.each([nov(1).string: .both, nov(8).string: .solitus])))
+        let mixed = try #require(plan(each([0: .both, 1: .solitus])))
         #expect(mixed.cleared.isEmpty && Set(mixed.added.keys) == [day(2026, 10, 25), nov(1)])
     }
 }

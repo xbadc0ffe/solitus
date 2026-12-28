@@ -57,6 +57,11 @@ private func moment(_ text: String) -> Date? { ISO8601DateFormatter().date(from:
         #expect(snapshot(task) == before)
         #expect(task.createdAt == created)
         checkRules(task)
+
+        // The app closing between the undo and its note leaves the receipt:
+        // undoing again must not bring the days back twice.
+        #expect(try store.undoHistory(receipt))
+        #expect(snapshot(task) == before)
     }
 
     @Test func whatWasLoggedSinceIsKept() throws {
@@ -74,6 +79,30 @@ private func moment(_ text: String) -> Date? { ISO8601DateFormatter().date(from:
         #expect(task.dayCounts == [nov(4): 1, nov(6): 2])
         #expect(clock.appDay.day(containing: task.createdAt) == nov(4))
         checkRules(task)
+    }
+
+    /// The receipt is put away first. If it cannot be, nothing is imported;
+    /// if the app closes before the import is saved, undoing it does nothing.
+    @Test func anImportNeverOutrunsItsReceipt() throws {
+        struct Full: Error {}
+        let fixture = try StoreFixture()
+        let task = try fixture.makeTask(goalMode: .atLeast, created: nov(5))
+        let store = EntryStore(context: fixture.context, clock: clock)
+        try store.setCount(2, for: task, on: nov(6))
+        try store.add(1, to: task, on: nov(7))
+        let before = snapshot(task)
+        var kept: HistoryReceipt?
+        #expect(throws: Full.self) {
+            try store.importHistory(
+                HistoryWrites(cleared: [nov(6), nov(7)], added: [nov(2): [HistoryLog(amount: 1)]], firstDay: nov(2)),
+                into: task,
+                keep: { kept = $0; throw Full() }
+            )
+        }
+        #expect(snapshot(task) == before)
+        #expect(try store.undoHistory(try #require(kept)))
+        #expect(snapshot(task) == before)
+        #expect(clock.appDay.day(containing: task.createdAt) == nov(5))
     }
 
     @Test func valuesGoOnlyToATaskThatRecordsThem() throws {
@@ -104,6 +133,9 @@ private func moment(_ text: String) -> Date? { ISO8601DateFormatter().date(from:
             #expect(try store.undoHistory(receipt))
             let left = try fixture.context.fetch(FetchDescriptor<TaskItem>())
             #expect(left.count == (usedSince ? 1 : 0))
+            var choice = HistoryChoice(target: .new, receipt: receipt)
+            choice.forgetReceipt(taskRemains: usedSince)
+            #expect(choice.target == (usedSince ? .existing(receipt.taskID) : .new))
             if !usedSince { #expect(try store.undoHistory(receipt) == false) }
         }
     }
@@ -124,6 +156,17 @@ private func moment(_ text: String) -> Date? { ISO8601DateFormatter().date(from:
         #expect(store.load()?.choices["x"]?.target == choice.target)
         store.clear()
         #expect(store.load() == nil)
+    }
+
+    @Test func aNewTasksFormIsKept() {
+        var draft = TaskDraft()
+        draft.name = "Kayak"
+        draft.setPeriod(.weekly)
+        draft.setGoalMode(.atLeast)
+        draft.setTarget(3)
+        var again = TaskDraft()
+        HistoryNewTask(draft).apply(to: &again)
+        #expect(again == draft)
     }
 
     @Test func choosingAnotherTaskDropsTheDecisions() {

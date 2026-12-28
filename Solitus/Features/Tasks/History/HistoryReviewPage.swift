@@ -7,6 +7,8 @@ import SwiftUI
 struct HistoryReviewPage: View {
     let task: HistoryTask
     @Binding var choice: HistoryChoice
+    /// Puts an import's receipt away before the store is saved.
+    let keepReceipt: (HistoryReceipt) throws -> Void
     let suggestion: UUID?
     let takenElsewhere: Set<UUID>
     let tasks: [TaskItem]
@@ -17,6 +19,7 @@ struct HistoryReviewPage: View {
     @Environment(\.slTheme) private var theme
     @Environment(\.modelContext) private var context
     @Environment(AppRouter.self) private var router
+    @Environment(LogUndo.self) private var logUndo
 
     @State private var comparison = HistoryComparison()
     @State private var draft = TaskDraft()
@@ -60,6 +63,12 @@ struct HistoryReviewPage: View {
             draft = newDraft()
             refresh()
         }
+        .onChange(of: draft) {
+            if choice.target == .new && choice.receipt == nil { choice.newTask = HistoryNewTask(draft) }
+        }
+        // A shake, or its Redo, can change a log while the page is open.
+        .onChange(of: router.changeCount) { refresh() }
+        .onChange(of: logUndo.changeCount) { refresh() }
         .onChange(of: choice.target) { refresh() }
     }
 
@@ -95,19 +104,20 @@ struct HistoryReviewPage: View {
     /// Compares again: the target changed, or the page opened on a store
     /// that may have changed.
     private func refresh() {
-        if let match {
-            comparison = HistoryComparison.make(
-                task,
-                rules: match.rules(in: clock.appDay),
-                counts: match.dayCounts,
-                values: match.dayValues,
-                weekStart: weekStart,
-                places: match.valueDecimals
-            )
-        } else {
-            comparison = HistoryComparison(newDays: task.loggedDays)
-        }
+        comparison = compare()
         selected = nextOpen(after: nil)
+    }
+
+    private func compare() -> HistoryComparison {
+        guard let match else { return HistoryComparison(newDays: task.loggedDays) }
+        return HistoryComparison.make(
+            task,
+            rules: match.rules(in: clock.appDay),
+            counts: match.dayCounts,
+            values: match.dayValues,
+            weekStart: weekStart,
+            places: match.valueDecimals
+        )
     }
 
     private func nextOpen(after day: DayKey?) -> DayKey? {
@@ -125,6 +135,7 @@ struct HistoryReviewPage: View {
         draft.setGoalMode(start.goalMode)
         draft.setTarget(start.target)
         draft.setTracksValue(start.tracksValue)
+        choice.newTask?.apply(to: &draft)
         return draft
     }
 
@@ -259,16 +270,16 @@ struct HistoryReviewPage: View {
     private func conflicts(_ match: TaskItem) -> some View {
         SLGroup("Where the two differ") {
             SLOptionRow(title: "Solitus wins: keep what is there", isSelected: choice.resolution == .all(.solitus)) {
-                choice.resolution = .all(.solitus)
+                choice.settleAll(.solitus)
             }
             .accessibilityIdentifier("history-all-solitus")
             SLOptionRow(title: "Import wins: use \(sources)", isSelected: choice.resolution == .all(.imported)) {
-                choice.resolution = .all(.imported)
+                choice.settleAll(.imported)
             }
             .accessibilityIdentifier("history-all-import")
             SLOptionRow(title: "Decide one by one", isSelected: isManual) {
                 guard !isManual else { return }
-                choice.resolution = .each([:])
+                choice.decideEach()
                 selected = nextOpen(after: nil)
             }
             .accessibilityIdentifier("history-each")
@@ -357,15 +368,21 @@ struct HistoryReviewPage: View {
     }
 
     private func save() {
+        // What is written is what was shown: a log may have changed since.
+        guard compare() == comparison else {
+            refresh()
+            failure = "Something was logged or changed while this was open. Look again, then tap Import."
+            return
+        }
         guard let writes, canImport else { return }
         let entries = EntryStore(context: context, clock: clock, weekStart: weekStart)
         do {
             let receipt: HistoryReceipt
             if let match {
-                receipt = try entries.importHistory(writes, into: match)
+                receipt = try entries.importHistory(writes, into: match, keep: keepReceipt)
             } else {
                 let created = draft.insert(into: context, now: clock.now)
-                receipt = try entries.importHistory(writes, into: created, createdTask: true)
+                receipt = try entries.importHistory(writes, into: created, createdTask: true, keep: keepReceipt)
             }
             failure = nil
             choice.receipt = receipt
@@ -373,6 +390,8 @@ struct HistoryReviewPage: View {
             onClose()
         } catch {
             context.rollback()
+            // Written again without the receipt that was put away.
+            choice.receipt = nil
             failure = "This could not be saved, so nothing was imported. Try again."
         }
     }
@@ -381,10 +400,13 @@ struct HistoryReviewPage: View {
         do {
             try EntryStore(context: context, clock: clock, weekStart: weekStart).undoHistory(receipt)
             failure = nil
-            choice.receipt = nil
+            let id = receipt.taskID
+            let left = try context.fetchCount(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == id }))
+            choice.forgetReceipt(taskRemains: left > 0)
             router.dataChanged()
             refresh()
         } catch {
+            context.rollback()
             failure = "The import could not be undone. Nothing was changed."
         }
     }

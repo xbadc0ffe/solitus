@@ -32,6 +32,11 @@ struct HistoryImportSheet: View {
                 HistoryReviewPage(
                     task: task,
                     choice: Binding(get: { choices[id] ?? HistoryChoice() }, set: { choices[id] = $0; keep() }),
+                    keepReceipt: { receipt in
+                        var next = choices
+                        next[id, default: HistoryChoice()].receipt = receipt
+                        try store.save(next)
+                    },
                     suggestion: suggestions[id],
                     takenElsewhere: taken(except: id),
                     tasks: tasks,
