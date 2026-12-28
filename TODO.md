@@ -5,11 +5,10 @@ The one list of pending work. An item is added as soon as it is agreed or report
 ## Being built
 
 - **Completion of a hold** (owner, 2026-12-27). The fill stays full when the hold lands instead of filling a second time; a short shine crosses the card, with a subtle haptic to match.
-- **A glow before a task is missed** (owner, 2026-12-27). First version: a daily task on an active streak and not yet done, from 8 PM; a weekly or monthly one on an active streak while it is expiring (DESIGN.md 6.11). A light amber or white glow, noticeable but not begging for attention.
 
 ## To refine with the owner
 
-- **When the glow shows.** The owner wants to go on working on its rule. Known so far: the dailies must not all light up at once at 8 PM; a streak's allowed gap counts; it is meant to suggest what is normally completed, not to show off streaks.
+- **When the glow shows** (DESIGN.md 6.12, first version in 26.0.26). The owner wants to go on working on its rule. Known so far: the dailies must not all light up at once at 8 PM, which can still happen when many are on a streak of 3 or more; a streak's allowed gap counts; it is meant to suggest what is normally completed, not to show off streaks.
 - **The weekly bars and the 12 months.** The owner gives feedback after seeing the first version (26.0.25). To judge: on the first day of a week with nothing logged, the new week's whole bar drops to a cool step even after a perfect week.
 
 ## Functional work
