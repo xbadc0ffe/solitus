@@ -243,7 +243,7 @@ xcodebuild test -scheme SolitusUITests -destination 'platform=iOS Simulator,name
 
 ## 5. Temporary things to remove before the public release
 
-- The "Testing" group in Settings with "Load sample tasks", and with it the reason `SampleData` is compiled into release builds.
+Listed in `TODO.md`, under Before the public release.
 
 ## 6. Interpretations made while building
 
@@ -276,27 +276,6 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 
 ## 8. What comes next
 
-Next: Phase 8 (DESIGN.md section 11), the functional work still open. The 3D glass style waits for a later major version.
+Pending work is in `TODO.md` at the repository root.
 
-26.0.22 was uploaded to TestFlight on 2026-12-18 (build 202612182104), one build holding everything since 26.0.15 (26.0.16 to 26.0.21 were never uploaded): the About block, the kept-down hold on every countable task, the widget snapshot, empty and first-run states, the Expiring and Neglected filters, the layout for wide screens, and the accessibility pass. It keeps schema version 3, so it migrates nothing. 26.0.24 followed on 2026-12-22 (build 202612222042; 26.0.23 was never uploaded): a card completed while another travels moves after the lift, a hold let go early is not a tap, and a logged Avoid card has a red edge.
-
-Functional work still open, each waiting on the owner:
-
-- The guided new-task walk: the engine exists; the questions, screens and way in are to be designed with the owner (DESIGN.md section 13 lists what to settle).
-- Saved filters and custom sorts on Track (DESIGN.md section 13): how they fit the filter button's gestures is the owner's call.
-
-From the owner's notes of 2026-12-27, after testing 26.0.24 (nothing built; the first two need their look and rule settled with the owner first):
-
-- **A weekly task's calendar shows weeks as full bars.** A weekly task's heat calendar on Task details (DESIGN.md 7.3) should look different from a daily task's: each week one bar across the row, in place of seven day cells. To settle: whether the days something was logged on are still marked inside the bar and still open the day editor (6.10); what a monthly task's calendar becomes; the year view; whether the bar's colour is the week's heat (6.8) or its status (6.2).
-- **A card's outline changes before the task is missed.** A different outline on a card that is usually completed and is about to run out, possibly only while the task is on a streak; the owner: "This isn't to emphasize streaks but to suggest what you normally complete, before you miss it." To settle: what "about to be missed" means, most of all for a daily task, which is never expiring under 6.11 (a time of day, or after its usual time); whether "usually completed" is a current streak (6.7) or something else; the look, which must read apart from the red edge of a logged Avoid card (7.2) and not rest on colour alone; and how it sits beside the Expiring filter (6.11) and the streak-at-risk order (6.9).
-- **Logging late and in batches.** Not a change: a rule to keep in mind for the Track order, filed in DESIGN.md 6.9 (Learning from history).
-
-Found while fixing 26.0.23 and not looked into: a press that begins while cards are moving may go to the card arriving at that spot, not the one that was there (seen once in a probe, unverified).
-
-After the functional work is finished: build the App Store page (screenshots, description, keywords, privacy details and the other listing material).
-
-Still to come from the last round of owner feedback: importing every task's history, including the owner's previous app's export, which waits for that file.
-
-Widgets (DESIGN.md section 10 and 13): the snapshot they read is written; no widget exists. Still to do: a widget extension target, with a bundle ID of its own and the App Group entitlement, which changes signing and the upload (the App ID and its link to the App Group are made by hand in the developer portal, section 3); adding the three files in `Solitus/Shared` to it; and the widgets themselves, their views and timelines (a new day at the snapshot's `dayEndsAt`).
-
-26.0.13 was uploaded to TestFlight on 2026-12-15 (build 202612151413), one build holding everything since 26.0.7 (26.0.8 to 26.0.12 were never made): card words and tap views, the clear sheet, yes/no Avoid tasks, heat for Avoid tasks, card looks, the predicted Track order, a task's notes, and reminders that say their time (or the task's own text) and clear themselves once done. It brings schema version 3, so it migrates every device's store again, from version 2 (or from 1 through 2). 26.0.14 followed on the same day with the card status changed back to counts, and 26.0.15 with a shake asking before it undoes (section 1).
+The last TestFlight upload is 26.0.24, on 2026-12-22 (build 202612222042). The one before it was 26.0.22, on 2026-12-18 (build 202612182104). The store has been at schema version 3 since 26.0.13.

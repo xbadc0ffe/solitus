@@ -1134,6 +1134,8 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 
 ## 13. Later ideas
 
+Design notes for ideas not built. Which of them are pending work is in `TODO.md`.
+
 - Fill effects: water pouring in, fire, cracking and crumbling, all responding to device orientation.
 - A warm or fire effect on tasks in a streak, and a cold or ice effect on neglected ones (as 6.11 decides them; optional).
 - Surface styles beyond glass: wood, leaves, others.

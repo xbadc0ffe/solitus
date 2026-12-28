@@ -3,7 +3,7 @@
 Read `docs/DESIGN.md` before changing anything. It is the specification.
 
 - Gate: `scripts/smoke` (needs the Mac; the PC cannot build Swift). On the Mac it also runs as the pre-push hook; see `docs/BUILD_NOTES.md` section 2.
-- TODO: there is no single TODO file yet. Next work is in `docs/BUILD_NOTES.md` section 8; the build order, open questions and later ideas are in `docs/DESIGN.md` sections 11 to 13.
+- TODO: `TODO.md` is the one list of pending work. Add an item when it is agreed or reported, and remove it in the change that builds it. The build order, open questions and design notes for later ideas are in `docs/DESIGN.md` sections 11 to 13.
 - Docs: `docs/DESIGN.md` (the spec) and `docs/BUILD_NOTES.md` (verified state, commands, what is still unverified).
 - Version: `MARKETING_VERSION` in `Solitus.xcodeproj/project.pbxproj`, the same in every target.
 
