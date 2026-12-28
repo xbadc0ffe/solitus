@@ -296,4 +296,4 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 
 Pending work is in `TODO.md` at the repository root.
 
-The last TestFlight upload is 26.0.28, on 2026-12-28 (build 202612280928). The one before it was 26.0.24, on 2026-12-22 (build 202612222042). The store has been at schema version 3 since 26.0.13.
+The last TestFlight upload is 26.0.30, on 2026-12-28 (build 202612281230), which also carries the fixes of 26.0.29. The one before it was 26.0.28, the same day (build 202612280928). The store has been at schema version 3 since 26.0.13.
