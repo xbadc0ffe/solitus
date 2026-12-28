@@ -74,12 +74,30 @@ nonisolated enum CardStatusFormatter {
     ///
     /// The period line's dots are read as pauses: "Tobacco, Avoid, Daily,
     /// None today".
-    static func accessibilityLabel(name: String, isPriority: Bool, periodLine: String, status: CardStatus, progress: CardStatus? = nil) -> String {
+    ///
+    /// A card with the warning edge ends with its words (`warning`).
+    static func accessibilityLabel(name: String, isPriority: Bool, periodLine: String, status: CardStatus, progress: CardStatus? = nil, warning: String? = nil) -> String {
         let marker = isPriority ? ", priority" : ""
         let period = periodLine.replacingOccurrences(of: periodSeparator, with: ", ")
-        let base = "\(name)\(marker), \(period), \(status.spoken)"
-        guard let progress, progress != status else { return base }
-        return base + ", \(progress.spoken)"
+        var label = "\(name)\(marker), \(period), \(status.spoken)"
+        if let progress, progress != status { label += ", \(progress.spoken)" }
+        if let warning { label += ", \(warning)" }
+        return label
+    }
+
+    /// What VoiceOver hears for the warning edge (DESIGN.md 6.12): "not
+    /// done yet, ends today", or for a week or month "not done yet, the
+    /// week ends tomorrow", "the month ends in 4 days". Nil without one.
+    static func warning(_ period: TaskPeriod, daysLeft: Int?) -> String? {
+        guard let daysLeft else { return nil }
+        let when: String
+        switch daysLeft {
+        case ...0: when = "ends today"
+        case 1: when = "ends tomorrow"
+        default: when = "ends in \(daysLeft) days"
+        }
+        let subject = period == .daily ? "" : "the \(periodUnit(period, count: 1)) "
+        return "not done yet, \(subject)\(when)"
     }
 
     /// The line under a card's name: "Daily", or on the tracker card of

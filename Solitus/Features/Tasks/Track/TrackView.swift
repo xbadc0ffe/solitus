@@ -307,7 +307,7 @@ struct TrackView: View {
         var inputs: [RankInput] = []
         for task in tasks {
             let history = task.history(in: appDay)
-            let snapshot = calc.snapshot(history, today: now.today)
+            let snapshot = calc.snapshot(history, now: now)
             byID[task.id] = Item(task: task, rules: history.rules, snapshot: snapshot, group: .met)
             inputs.append(RankInput(
                 task: task,

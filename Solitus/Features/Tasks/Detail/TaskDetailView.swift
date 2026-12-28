@@ -53,7 +53,7 @@ struct TaskDetailView: View {
         let emphasis = settings?.streakEmphasis ?? true
         let calc = TaskCalc(weekStart: weekStart)
         let history = task.history(in: clock.appDay)
-        let snapshot = calc.snapshot(history, today: now.today)
+        let snapshot = calc.snapshot(history, now: now)
         let sections = task.detailSections
 
         return ScrollViewReader { proxy in

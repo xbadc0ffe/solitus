@@ -201,7 +201,8 @@ struct TaskCard: View {
             isPriority: rules.isPriority,
             periodLine: periodLine,
             status: status,
-            progress: shownStat == .value ? CardStatusFormatter.progress(rules: rules, snapshot: snapshot) : nil
+            progress: shownStat == .value ? CardStatusFormatter.progress(rules: rules, snapshot: snapshot) : nil,
+            warning: CardStatusFormatter.warning(rules.period, daysLeft: snapshot.warningDaysLeft)
         ))
         .accessibilityIdentifier("card-" + task.name)
         // Where a hold offers to clear, so does VoiceOver (DESIGN.md 8.2).
@@ -252,6 +253,8 @@ struct TaskCard: View {
             if CardStatusFormatter.hasAlertEdge(rules: rules, snapshot: snapshot) {
                 SLAlertEdge()
             }
+            // What is usually done and about to be missed (DESIGN.md 6.12).
+            SLWarningEdge(isShown: snapshot.warningDaysLeft != nil)
             SLIconView(stored: task.symbol, size: 52, tone: .ghost)
                 .padding(.trailing, 10)
                 .padding(.bottom, 8)

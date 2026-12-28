@@ -35,6 +35,12 @@ nonisolated struct AttentionCalculator: Sendable {
     static let neglectedWeeklyPeriods = 2
     /// A monthly task, when this many months in a row before this one were.
     static let neglectedMonthlyPeriods = 1
+    /// The warning edge of a daily task: from this time on the clock until
+    /// the app's day ends. 8 PM.
+    static let warningClockMinutes = 20 * 60
+    /// The warning edge is only for what is normally done: a current streak
+    /// of at least this many periods, the same as Track's "streak at risk".
+    static let warningStreakMinimum = PriorityRanker.streakBoostMinimum
 
     let scores: ScoreCalculator
 
@@ -77,6 +83,34 @@ nonisolated struct AttentionCalculator: Sendable {
         let span = scores.periods.span(containing: today, period: rules.period)
         guard today.days(until: span.end) + 1 <= days else { return false }
         return !isMet(rules, span, history.counts)
+    }
+
+    /// Whether the card warns that a task usually done is about to be
+    /// missed (DESIGN.md 6.12): how many days after today its period ends,
+    /// 0 for today, or nil for no warning.
+    ///
+    /// Only for a Do task with a target, its period not yet met, on a
+    /// current streak of `warningStreakMinimum` or more (`currentStreak` is
+    /// `StreakCalculator`'s, so an allowed gap does not end it). A daily
+    /// task warns from `warningClockMinutes` to the end of the app's day, a
+    /// weekly or monthly one while it is expiring. The streak settings are
+    /// not asked: this is about the habit, not the number.
+    func warningDaysLeft(_ history: TaskHistory, currentStreak: Int, now: AppNow) -> Int? {
+        let rules = history.rules
+        guard hasGoal(rules), rules.createdDay <= now.today, currentStreak >= Self.warningStreakMinimum else { return nil }
+        let span = scores.periods.span(containing: now.today, period: rules.period)
+        switch rules.period {
+        case .daily:
+            // Both measured from the day start, so 1 AM with a 4 AM start
+            // is late in the day, not early. A day starts by 6 AM
+            // (`DayStart.latestMinutes`), so 8 PM is always inside it.
+            guard now.minutesIntoDay >= now.dayStart.minutesIntoDay(Self.warningClockMinutes),
+                  !isMet(rules, span, history.counts)
+            else { return nil }
+        case .weekly, .monthly:
+            guard isExpiring(history, today: now.today) else { return nil }
+        }
+        return now.today.days(until: span.end)
     }
 
     /// The current period is not yet met, and the `neglectedPeriods`

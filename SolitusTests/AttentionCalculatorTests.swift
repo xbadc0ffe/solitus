@@ -232,3 +232,144 @@ import Testing
         #expect(calc.snapshot(history(created: nov(1), counts: ones(20)), today: nov(20)).attention == .none)
     }
 }
+
+/// The warning edge (DESIGN.md 6.12): a task usually done, about to be
+/// missed.
+@Suite struct WarningEdgeTests {
+    /// The task's snapshot at a time on the clock: the path the cards use,
+    /// with the streak from its own calculator.
+    private func daysLeft(
+        _ kind: TaskKind = .do,
+        _ mode: GoalMode = .exactly,
+        target: Int = 1,
+        period: TaskPeriod = .daily,
+        gap: Int = 0,
+        counts: DayCounts,
+        on date: DayKey = nov(20),
+        at hour: Int,
+        _ minute: Int = 0,
+        dayStart: Int = 0
+    ) -> Int? {
+        let rules = TaskRules(kind: kind, period: period, goalMode: mode, target: target, createdDay: day(2026, 1, 1), streakGap: gap)
+        let clock = FixedClock(
+            year: date.year, month: date.month, day: date.day, hour: hour, minute: minute,
+            dayStart: DayStart(minutes: dayStart * 60)
+        )
+        return TaskCalc().snapshot(TaskHistory(rules: rules, counts: counts), now: AppNow(clock: clock)).warningDaysLeft
+    }
+
+    private let streak = ones(17, 18, 19)
+
+    @Test func theNumbersAreTheProposal() {
+        #expect(AttentionCalculator.warningClockMinutes == 20 * 60)
+        #expect(AttentionCalculator.warningStreakMinimum == 3)
+        #expect(AttentionCalculator.warningStreakMinimum == PriorityRanker.streakBoostMinimum)
+    }
+
+    @Test func aDailyTaskWarnsFromEight() {
+        #expect(daysLeft(counts: streak, at: 0) == nil)
+        #expect(daysLeft(counts: streak, at: 19, 59) == nil)
+        #expect(daysLeft(counts: streak, at: 20) == 0)
+        #expect(daysLeft(counts: streak, at: 23, 59) == 0)
+        // Midnight, a new day: yesterday was missed, the streak is over.
+        #expect(daysLeft(counts: streak, on: nov(21), at: 0) == nil)
+        #expect(daysLeft(counts: streak, on: nov(21), at: 21) == nil)
+    }
+
+    @Test func onlyAnActiveStreakWarns() {
+        #expect(daysLeft(counts: [:], at: 21) == nil)
+        #expect(daysLeft(counts: ones(18, 19), at: 21) == nil, "a streak of 2")
+        #expect(daysLeft(counts: ones(17, 18, 19), at: 21) == 0, "a streak of 3")
+        #expect(daysLeft(counts: ones(15, 16, 17, 18), at: 21) == nil, "ended by a miss yesterday")
+    }
+
+    @Test func aForgivenGapKeepsTheWarning() {
+        let missedYesterday = ones(16, 17, 18)
+        #expect(daysLeft(gap: 0, counts: missedYesterday, at: 21) == nil)
+        #expect(daysLeft(gap: 1, counts: missedYesterday, at: 21) == 0)
+        // Two misses in a row are more than a gap of one.
+        #expect(daysLeft(gap: 1, counts: ones(15, 16, 17), at: 21) == nil)
+        // The forgiven day adds nothing: two done and a gap is a streak of 2.
+        #expect(daysLeft(gap: 1, counts: ones(17, 19), at: 21) == nil)
+        #expect(daysLeft(gap: 1, counts: ones(16, 17, 19), at: 21) == 0)
+    }
+
+    @Test func itLastsPastMidnightUntilTheDayStart() {
+        // 1:30 AM on Saturday is still Friday with a 4 AM start.
+        #expect(daysLeft(counts: streak, on: nov(21), at: 1, 30, dayStart: 4) == 0)
+        #expect(daysLeft(counts: streak, on: nov(21), at: 3, 59, dayStart: 4) == 0)
+        #expect(daysLeft(counts: streak, on: nov(21), at: 4, dayStart: 4) == nil)
+        // Met on Friday.
+        #expect(daysLeft(counts: ones(17, 18, 19, 20), on: nov(21), at: 1, 30, dayStart: 4) == nil)
+    }
+
+    @Test func everyDayStartKeepsEightOClock() {
+        for start in stride(from: 0, through: DayStart.latestMinutes / 60, by: 1) {
+            #expect(daysLeft(counts: streak, at: start, dayStart: start) == nil, "the day's first minute, start \(start)")
+            #expect(daysLeft(counts: streak, at: 19, 59, dayStart: start) == nil, "start \(start)")
+            #expect(daysLeft(counts: streak, at: 20, dayStart: start) == 0, "start \(start)")
+            #expect(daysLeft(counts: streak, at: 23, 59, dayStart: start) == 0, "start \(start)")
+        }
+    }
+
+    @Test func aMetPeriodDoesNotWarn() {
+        #expect(daysLeft(counts: ones(17, 18, 19, 20), at: 21) == nil)
+        let twice: DayCounts = [nov(17): 2, nov(18): 2, nov(19): 2]
+        #expect(daysLeft(target: 2, counts: twice.merging([nov(20): 1]) { $1 }, at: 21) == 0, "partly done")
+        #expect(daysLeft(target: 2, counts: twice.merging([nov(20): 2]) { $1 }, at: 21) == nil)
+        #expect(daysLeft(.do, .atLeast, target: 2, counts: twice.merging([nov(20): 3]) { $1 }, at: 21) == nil)
+    }
+
+    @Test func aWeeklyTaskWarnsWhileExpiringAtAnyHour() {
+        // Done in the weeks of Nov 1 and 8 and of Oct 25; this one is Nov 15-21.
+        let weeks = ones(3, 10).merging([day(2026, 10, 27): 1]) { $1 }
+        #expect(daysLeft(period: .weekly, counts: weeks, on: nov(19), at: 23) == nil)
+        #expect(daysLeft(period: .weekly, counts: weeks, on: nov(20), at: 0) == 1)
+        #expect(daysLeft(period: .weekly, counts: weeks, on: nov(21), at: 9) == 0)
+        #expect(daysLeft(period: .weekly, counts: weeks, on: nov(22), at: 9) == nil, "a new week, the last one missed")
+        #expect(daysLeft(period: .weekly, counts: ones(3, 10), on: nov(20), at: 21) == nil, "a streak of 2")
+        #expect(daysLeft(period: .weekly, counts: weeks.merging(ones(16)) { $1 }, on: nov(20), at: 21) == nil, "met")
+        // 1 AM on Sunday with a 4 AM start is still the week's last day.
+        #expect(daysLeft(period: .weekly, counts: weeks, on: nov(22), at: 1, dayStart: 4) == 0)
+    }
+
+    @Test func aMonthlyTaskWarnsWhileExpiring() {
+        let months: DayCounts = [day(2026, 8, 4): 1, day(2026, 9, 4): 1, day(2026, 10, 4): 1]
+        #expect(daysLeft(period: .monthly, counts: months, on: nov(25), at: 21) == nil)
+        #expect(daysLeft(period: .monthly, counts: months, on: nov(26), at: 9) == 4)
+        #expect(daysLeft(period: .monthly, counts: months, on: nov(30), at: 9) == 0)
+        #expect(daysLeft(period: .monthly, counts: [day(2026, 9, 4): 1, day(2026, 10, 4): 1], on: nov(30), at: 21) == nil)
+    }
+
+    @Test func avoidAndNoLimitTasksNeverWarn() {
+        for hour in [9, 21] {
+            for period in TaskPeriod.allCases {
+                // An Avoid task's streak is long: nothing was ever logged.
+                #expect(daysLeft(.avoid, .atMost, target: 0, period: period, counts: [:], on: nov(30), at: hour) == nil)
+                #expect(daysLeft(.avoid, .noLimit, target: 0, period: period, counts: [:], on: nov(30), at: hour) == nil)
+            }
+        }
+        #expect(daysLeft(.do, .noLimit, counts: streak, at: 21) == nil)
+    }
+
+    /// Expiring, and so Track's filter, is as it was: never a daily task.
+    @Test func expiringIsNotTheWarning() {
+        let rules = TaskRules(kind: .do, period: .daily, createdDay: day(2026, 1, 1))
+        let now = AppNow(today: nov(20), minutes: 21 * 60, dayStart: .midnight)
+        let snapshot = TaskCalc().snapshot(TaskHistory(rules: rules, counts: streak), now: now)
+        #expect(snapshot.warningDaysLeft == 0)
+        #expect(snapshot.attention == .none)
+    }
+
+    @Test func voiceOverHearsWhenThePeriodEnds() {
+        #expect(CardStatusFormatter.warning(.daily, daysLeft: nil) == nil)
+        #expect(CardStatusFormatter.warning(.daily, daysLeft: 0) == "not done yet, ends today")
+        #expect(CardStatusFormatter.warning(.weekly, daysLeft: 0) == "not done yet, the week ends today")
+        #expect(CardStatusFormatter.warning(.weekly, daysLeft: 1) == "not done yet, the week ends tomorrow")
+        #expect(CardStatusFormatter.warning(.monthly, daysLeft: 4) == "not done yet, the month ends in 4 days")
+        let status = CardStatus(value: "0/1", caption: "Incomplete", spoken: "To do today")
+        #expect(CardStatusFormatter.accessibilityLabel(
+            name: "Read", isPriority: false, periodLine: "Daily", status: status, warning: "not done yet, ends today"
+        ) == "Read, Daily, To do today, not done yet, ends today")
+    }
+}
