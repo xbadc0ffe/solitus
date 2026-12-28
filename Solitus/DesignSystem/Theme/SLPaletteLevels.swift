@@ -97,6 +97,10 @@ nonisolated enum SLPaletteLevels {
     static let heatNumberLight = SLRGB(hex: 0xF2F3F5)
     /// A number on steps 4 and 5, which are too bright for light text.
     static let heatNumberDark = SLRGB(hex: 0x1A0E05)
+    /// The strength of a quiet number on each step: a day of a week's bar
+    /// that is of another month or still to come. As low as keeps 4.5:1,
+    /// and no lower than 60%.
+    static let heatNumberQuiet: [Double] = [0.60, 0.60, 0.62, 0.84, 0.80, 0.70]
 
     /// The ramp at a level from 0 to 1, between its stops: the continuous
     /// uses (a fill card, the year view's bloom). Interpolated in sRGB, so

@@ -129,4 +129,16 @@ struct FillCardContrastTests {
             #expect(ratio >= Self.minimum, "step \(step): \(ratio)")
         }
     }
+
+    /// The quiet numbers of a week's bar (days of another month or still to
+    /// come) keep it too, and are quieter than the others.
+    @Test func quietNumbersOnAWeeksBarKeepTheirContrast() {
+        #expect(Level.heatNumberQuiet.count == Level.heatRamp.count)
+        for (step, (color, strength)) in zip(Level.heatRamp, Level.heatNumberQuiet).enumerated() {
+            let number = step >= 4 ? Level.heatNumberDark : Level.heatNumberLight
+            let ratio = number.drawn(over: color, opacity: strength).contrastRatio(with: color)
+            #expect(ratio >= Self.minimum, "step \(step): \(ratio)")
+            #expect(strength < 0.9, "step \(step)")
+        }
+    }
 }

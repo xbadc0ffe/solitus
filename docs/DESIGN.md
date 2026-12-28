@@ -106,7 +106,7 @@ Solitus/
                       SLControls (SLSegmented, SLStepper, SLToggle, SLChip, SLTextField, SLGroup, SLNote,
                       SLEqualRow: equal shares while the text fits at 80%),
                       SLSheet (and SLSheetBarLayout: the title below the buttons when it would
-                      reach them), SLSelectedTrait (`slSelected`, 9.5), SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile),
+                      reach them), SLSelectedTrait (`slSelected`, 9.5), SLHoldGesture, SLHoldButton, SLTimeWheel, SLHeatCell (and SLYearTile), SLHeatBar (and SLHeatMonthTile),
                       SLStatCard (and SLStatGrid: as many to a row as fit, SLFillCard, SLButton,
                       SLSwatch), SLChoiceRow (a row that opens its picker beneath it, and its label,
                       SLChoiceRowLabel), SLOptionRow (one choice in such a list),
@@ -135,7 +135,7 @@ Solitus/
                       change places, and its timings, TrackMotion), TrackChoreographer (plays it),
                       TrackFilter (which cards a filter shows, the tap cycle, its words and
                       memory), TrackFilterViews (the button, the strip and the filter page)
-      Detail/         TaskDetailView, HeatCalendar, YearHeatView,
+      Detail/         TaskDetailView, HeatCalendar, YearHeatView, MonthHeatView,
                       NotesSheet (the notes on Task details, TaskNotesRow, and the notes sheet),
                       NotesDraft (the notes' rules, TaskNotes, and the sheet's working copy)
       Undo/           LogUndo (shake to undo and Redo, 8.3), UndoRules (its rules, wording and
@@ -448,13 +448,22 @@ m(d) = 0.7 * m(d-1) + 0.3 * a(d)
 k(d) = 0.2 * a(d) + 0.8 * m(d)
 ```
 
-- **Yes/no** (none allowed, 6.2): `a(d)` is 1 on a day with anything logged, else 0. One slip is only warm (step 2, then 1, 1, 0); a run of days climbs 2, 3, 4, 4, 4, 5 and cools over the clean days after (2, 2, 1, 1, 1, 0). Two weekends a week apart are two warm patches. A weekly or monthly task logged once lights the day it was logged on and the cooling after, never the rest of its period.
+- **Yes/no** (none allowed, 6.2): `a(d)` is 1 on a day with anything logged, else 0. One slip is only warm (step 2, then 1, 1, 0); a run of days climbs 2, 3, 4, 4, 4, 5 and cools over the clean days after (2, 2, 1, 1, 1, 0). Two weekends a week apart are two warm patches. A weekly or monthly task logged once lights the day it was logged on and the cooling after, never the rest of its period (in the heat per day; its week or month has its own, below).
 - **Counted** (an allowance, or no limit): `a(d) = min(log(1 + count) / log(1 + heatMax), 1)`, so a heavy day and a run of days both run hotter. With the usual top of 3, one drink is 0.5, two 0.79, three or more a full day: one or two drinks a day for a week reach step 2 or 4. The plain scale, count over the top, left one drink a day for a week at step 1 to 2, the first drink of a day looking like almost nothing.
 - **A robust top.** An Avoid task's automatic `heatMax` is the 90th percentile (nearest rank) of its logged days' counts in the last 90 days, floor 3 (`HeatCalculator.avoidHeatMaxPercentile`), not the largest. With the largest, one ten-drink night set the scale for 90 days and left a drink a day at step 0, so the owner's ordinary days disappeared behind it; now it takes heavy nights on more than a tenth of the drinking days to raise the top. With fewer than ten logged days the 90th percentile is the largest. A fixed `heatMax` still wins.
 - Since a warm day is not always a day it happened, an Avoid task's month view marks each day with something logged by a small dot under its number, and VoiceOver says "logged" or "nothing logged" with the level (7.3).
 - Do tasks, no-limit Do tasks and the all-tasks heat on Trends are unchanged.
 
-The **year view** uses the same `k(d)` per day, drawn as a soft glow per day position with no cell outlines (section 7.3).
+**Heat per period.** A weekly task's calendar on Task details has one heat per week, and a monthly task's twelve months one per month (7.3; the owner: "same heat map, but per week"). `HeatCalculator.periodHeat` works it out with the formulas and weights above over periods (6.1) in place of days: `a(p)` from the period's count, `m` carried from the period before. The numbers are a **v1 proposal**.
+
+- **Do with a target**: `a(p)` is the period's score (6.3), and for the current period the pace so far (6.4), so a week on course is hot before it is over. Until something is logged it has only the momentum of the week before, as today does on a daily task.
+- **No-limit Do**: `a(p) = min(count / heatMax, 1)`. The automatic top is the largest period count of the last 13 weeks (as good as the 90 days a day's top looks back) or 12 months, the current one included, with the same floor of 3. The current period counts what it holds so far: with no target there is no pace to be on.
+- **Avoid**: as for days, on the period's count: yes/no is 1 once anything is logged, counted uses the logarithmic scale, with the 90th percentile of the logged periods in that window as its top, floor 3. One slip is only warm (2, then 1, 1, 0); weeks in a row climb 2, 3, 4, 4, 4, 5. The current period shows what was logged at once, and until then the cooling of the ones before.
+- **The first period** is the one that holds the task's first day, however late in it that falls. A Do task is held to the whole target in it, as its status, score and averages are (6.2 to 6.5), so the calendar never disagrees with them; a week begun on a Friday can therefore start cool. Periods before it have no heat and are drawn as step 0, as days before the first day are.
+- A fixed `heatMax` is read as a count per period, as the target is. Nothing in the app sets one yet.
+- Daily tasks, the days under a monthly task's months, the all-tasks heat and the widget snapshot (section 10) keep the heat per day.
+
+The **year view** uses the same `k(d)` per day (a weekly task's days each have their week's heat), drawn as a soft glow per day position with no cell outlines (section 7.3).
 
 ### 6.9 Track order **(v1 proposal)**
 
@@ -620,9 +629,13 @@ Pushed from a card. Top to bottom:
 5. **Last 30 days** and **Last 90 days**: two separate cards (58 high), stacked. Each shows its label on the left and the percentage on the right. The card's own background is the fill: a gradient that brightens toward the level and then fades out over a short distance. There is no hard line and no inner bar. Colour follows 6.5.
 6. **Streak**: three cards in a row (fewer at large text sizes, 9.5), number over label: **Current**, **Average**, **Best**. Numbers only. If `streakEmphasis` is off, this row moves to the bottom of the screen.
 7. **Heat calendar**:
+   - It suits the task's period: a daily task has the month and year views below, a weekly task's month is made of week bars, and a monthly task's year of month tiles. The colour is always the heat ramp (9.3), one step per day, week or month (6.8).
    - A title bar with previous and next arrows. Tapping the title switches between the two views.
    - **Month view**: weekday initials (starting on `weekStart`), then a grid of square, numbered day cells. Each cell's colour is its heat step, and hotter cells glow. Today has a white outline. Future days are empty outlines. There is no legend. An Avoid task's days with something logged have a small dot under the number (since 26.0.13, 6.8). Tapping a day up to today opens the **day editor** (below); days to come are not buttons. (Trends' calendar, of all tasks, has no editor.)
    - **Year view**: twelve month tiles in a 4-by-3 grid. Each tile has the month's short name and, below it, a soft bloom of heat laid out where that month's days fall on a seven-column grid. There are no day cells and no numbers; the aim is a feel for each month's trend. The current month is outlined. Tapping a month opens it in month view.
+   - **A weekly task's month view** (the owner: "I want to see the weeks looking like full bars"): each week is one solid bar across the row (`SLHeatBar`), in the week's heat and with its glow, with nothing drawn between its days. In the bar, under the weekday initials, are the day numbers, a small dot under each day with something logged, and an outline around today, in the numbers' colour since white is lost on a hot bar. Weeks are whole: one that crosses into another month is a full bar in both, with the other month's days quieter (lighter in weight and strength). The current week is a full bar too, its days to come quiet; a week wholly to come is an empty outline. Any day up to today opens the day editor, the other month's too. Its year view is the one above, each day in its week's heat, up to today.
+   - **A monthly task** opens on its **twelve months**: a solid tile per month (`SLHeatMonthTile`, `MonthHeatView`), a quarter to a row, in the month's heat with its short name and a dot when something was logged. The current month has a white outline; months to come are empty outlines and cannot be chosen. Choosing a month opens its days in the month view above (heat per day, a dot on days with something logged, taps open the day editor); the title goes back to the twelve months, and the arrows step by month or by year.
+   - VoiceOver reads a week as a group, "Week of November 15 to 21, logged on 2 days, level 3 of 5", and each of its days, "November 17, logged"; a month, "October 2026, logged, level 4 of 5"; and "not yet" for what is to come.
 
 8. **Graph** (26.0.6): one panel under the calendar, the same graph as Trends' (`TrendGraph`), built by `TaskGraphData`. Today is at the right edge and the graph scrolls back to the task's first day (at most two years). The legend above it names each line with today's value.
    - **A scored task**: its **30-day** and **90-day** running averages (6.5), 0% to 100%, 90 days in view. They end on the numbers in the two cards above. The 30-day line is white and 3 points thick, the 90-day line orange, 2 points and dashed, so they differ in more than colour.
@@ -1003,6 +1016,7 @@ Chosen to tell apart on a card, where they show at 3% to 24% over the dark groun
 | Rows | 16 |
 | Segmented track, text field | 14 (selected piece 11) |
 | Heat cell | 7 |
+| Week bar, month tile | 12 |
 | Year tile | 12 |
 | Tab bar | fully rounded (height 62) |
 | Sheet | 28, top corners only |
@@ -1043,7 +1057,9 @@ Black to bright orange, six steps. There is no red or burgundy.
 | 4 | 232, 120, 16 | `#1A0E05` |
 | 5 | 255, 164, 44 | `#1A0E05` |
 
-Cells at step 2 and above glow in their own colour; the glow's radius and strength grow with the step. Continuous uses (fill colour, year-view bloom) interpolate between the stops in sRGB (`SLPaletteLevels.heatColor(level:)`), which is also how the contrast checks calculate them. Until 26.0.6 they were mixed by SwiftUI's perceptual blend, which the checks could not follow.
+Quiet numbers on a week's bar (7.3) are the number colour at 60% to 84%, by step, as low as keeps 4.5:1 (`SLPaletteLevels.heatNumberQuiet`); full strength with Increase Contrast.
+
+Cells, bars and tiles at step 2 and above glow in their own colour; the glow's radius and strength grow with the step. Continuous uses (fill colour, year-view bloom) interpolate between the stops in sRGB (`SLPaletteLevels.heatColor(level:)`), which is also how the contrast checks calculate them. Until 26.0.6 they were mixed by SwiftUI's perceptual blend, which the checks could not follow.
 
 ### 9.4 The 3D glass style (a later major version, not the first release line)
 

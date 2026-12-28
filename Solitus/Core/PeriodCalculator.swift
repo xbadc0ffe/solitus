@@ -47,6 +47,19 @@ nonisolated struct PeriodCalculator: Sendable {
         }
     }
 
+    /// The whole weeks that hold any day of a month, in order. The first
+    /// and the last may reach into the months beside it.
+    func weeks(year: Int, month: Int) -> [PeriodSpan] {
+        let days = span(containing: DayKey(year: year, month: month, day: 1), period: .monthly)
+        var weeks: [PeriodSpan] = []
+        var week = span(containing: days.start, period: .weekly)
+        while week.start <= days.end {
+            weeks.append(week)
+            week = next(after: week, period: .weekly)
+        }
+        return weeks
+    }
+
     func next(after span: PeriodSpan, period: TaskPeriod) -> PeriodSpan {
         self.span(containing: span.end.adding(1), period: period)
     }

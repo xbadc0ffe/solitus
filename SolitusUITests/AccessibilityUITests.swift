@@ -45,6 +45,18 @@ final class AccessibilityUITests: SolitusUITestCase {
     static let track = Screen(name: "Track", arguments: sample, anchor: identified("card-Walk"))
     static let details = Screen(name: "Task details", arguments: sample + ["-openTask", "Medication"], anchor: button("Edit"))
     static let valueDetails = Screen(name: "Task details, value task", arguments: sample + ["-openTask", "Weight"], anchor: button("Edit"))
+    static let weekDetails = Screen(
+        name: "Task details, weeks",
+        arguments: sample + ["-openTask", "Gym", "-detailScroll", "calendar"],
+        anchor: identified("detail-calendar"),
+        contrastByCalculation: "the bars' numbers (FillCardContrastTests), the rest as on Task details"
+    )
+    static let monthDetails = Screen(
+        name: "Task details, months",
+        arguments: sample + ["-openTask", "Budget review", "-detailScroll", "calendar"],
+        anchor: identified("detail-calendar"),
+        contrastByCalculation: "the tiles' names (FillCardContrastTests), the rest as on Task details"
+    )
     static let newTask = Screen(name: "Form, new", arguments: sample + ["-openSheet", "add"], anchor: identified("sheet-leading"), page: sample)
     static let settings = Screen(name: "Settings", arguments: sample + ["-startTab", "settings"], anchor: text("Settings"))
     static let filterPage = Screen(name: "Filter page", arguments: sample + ["-openSheet", "filter"], anchor: identified("sheet-leading"), page: sample)
@@ -69,6 +81,8 @@ final class AccessibilityUITests: SolitusUITestCase {
             // each other kind takes 2 s at most.
             contrastByCalculation: "the heat cells' numbers (FillCardContrastTests), the rest as on Task details"
         ),
+        weekDetails,
+        monthDetails,
         Screen(name: "Task details, log", arguments: sample + ["-openTask", "Medication", "-detailScroll", "log"], anchor: identified("detail-log")),
         valueDetails,
         Screen(name: "History", arguments: sample + ["-openTask", "Walk", "-openHistory"], anchor: identified("history-list")),
@@ -106,7 +120,7 @@ final class AccessibilityUITests: SolitusUITestCase {
     ]
 
     /// The main screens, audited again at the largest text size.
-    static let mainScreens = [track, details, valueDetails, newTask, settings, filterPage]
+    static let mainScreens = [track, details, weekDetails, monthDetails, valueDetails, newTask, settings, filterPage]
 
     private var environment: [String: String] { ProcessInfo.processInfo.environment }
 

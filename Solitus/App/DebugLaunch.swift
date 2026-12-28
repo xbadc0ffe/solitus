@@ -18,6 +18,7 @@ import SwiftData
 ///     -valueRange all           the values graph opens at that range (threeMonths, year,
 ///                               fiveYears, all)
 ///     -heatYearView             heat calendars start in the year view
+///     -heatMonthView            and a monthly task's in the month view, not on its 12 months
 ///     -openSheet add            present a sheet (add, edit, trend, erase, categories, filter, day,
 ///                               value: the value sheet for `-editTask`, else the first value task;
 ///                               import: the import sheet for the same; clear: the clear sheet,
@@ -114,6 +115,7 @@ enum DebugLaunch {
     static let valueRange: ValueRange? = value(after: "-valueRange").flatMap { ValueRange(rawValue: $0) }
     static let importText: String? = value(after: "-importText")?.replacingOccurrences(of: "\\n", with: "\n")
     static let heatYearView = arguments.contains("-heatYearView")
+    static let heatMonthView = arguments.contains("-heatMonthView")
     static let openSheet: String? = value(after: "-openSheet")
     static let editTask: String? = value(after: "-editTask")
     static let editDay: String? = value(after: "-editDay")
@@ -163,6 +165,7 @@ enum DebugLaunch {
     static let valueRange: ValueRange? = nil
     static let importText: String? = nil
     static let heatYearView = false
+    static let heatMonthView = false
     static let openSheet: String? = nil
     static let editTask: String? = nil
     static let editDay: String? = nil

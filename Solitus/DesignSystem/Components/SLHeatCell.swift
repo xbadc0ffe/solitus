@@ -1,5 +1,26 @@
 import SwiftUI
 
+/// A shape filled with a heat step's colour (DESIGN.md 9.3): a day cell, a
+/// week's bar or a month's tile. Hotter ones glow in their own colour.
+struct SLHeatFill<S: Shape>: View {
+    let shape: S
+    let step: Int
+
+    @Environment(\.slTheme) private var theme
+
+    var body: some View {
+        let color = theme.palette.heatColor(step: step)
+        ZStack {
+            if step >= 2 {
+                shape.fill(color)
+                    .blur(radius: CGFloat(step) * 1.6)
+                    .opacity(0.25 + Double(step) * 0.1)
+            }
+            shape.fill(color)
+        }
+    }
+}
+
 /// One square, numbered day of the month view of the heat calendar
 /// (DESIGN.md 7.3 and 9.3).
 struct SLHeatCell: View {
@@ -32,14 +53,7 @@ struct SLHeatCell: View {
         ZStack {
             switch state {
             case .heat(let step):
-                let color = palette.heatColor(step: step)
-                if step >= 2 {
-                    // Hotter cells glow in their own colour.
-                    shape.fill(color)
-                        .blur(radius: CGFloat(step) * 1.6)
-                        .opacity(0.25 + Double(step) * 0.1)
-                }
-                shape.fill(color)
+                SLHeatFill(shape: shape, step: step)
                 Text(String(day))
                     .foregroundStyle(palette.heatNumberColor(step: step))
                 if isMarked {

@@ -55,6 +55,9 @@ nonisolated struct HeatWeights: Hashable, Sendable {
 /// ```
 ///
 /// Avoid tasks have their own weights (`HeatWeights.avoid`) and amounts.
+///
+/// A weekly or monthly task's calendar shows one heat per week or month
+/// (`periodHeat`): the same formulas over periods in place of days.
 nonisolated struct HeatCalculator: Sendable {
     static let momentumCarry = HeatWeights.standard.carry
     static let momentumGain = HeatWeights.standard.gain
@@ -64,6 +67,10 @@ nonisolated struct HeatCalculator: Sendable {
     static let maxStep = 5
     /// Automatic `heatMax` looks at the daily counts in this many days.
     static let autoHeatMaxWindow = 90
+    /// The same for heat per period: 13 weeks (as good as 90 days), or 12
+    /// months, since 90 days hold only three.
+    static let autoHeatMaxWeeks = 13
+    static let autoHeatMaxMonths = 12
     /// Automatic `heatMax` is never below this.
     static let autoHeatMaxFloor = 3
     /// An Avoid task's automatic `heatMax` is this share of its logged days
@@ -92,19 +99,23 @@ nonisolated struct HeatCalculator: Sendable {
         amount: (DayKey) -> Double?
     ) -> [DayKey: HeatValue] {
         guard first <= last else { return [:] }
+        return heat(over: (first.ordinal...last.ordinal).map(DayKey.init(ordinal:)), weights: weights, amount: amount)
+    }
+
+    /// The recurrence over any run of days or periods, in order, each known
+    /// by a day (a period by its first).
+    private func heat(over keys: [DayKey], weights: HeatWeights, amount: (DayKey) -> Double?) -> [DayKey: HeatValue] {
         var result: [DayKey: HeatValue] = [:]
         var previousMomentum: Double?
-        var day = first
-        while day <= last {
-            if let raw = amount(day) {
+        for key in keys {
+            if let raw = amount(key) {
                 let a = min(max(raw, 0), 1)
                 let carried = previousMomentum ?? (weights.startsAtFirstAmount ? a : 0)
                 let m = weights.carry * carried + weights.gain * a
                 let k = weights.amountWeight * a + weights.momentumWeight * m
-                result[day] = HeatValue(amount: a, momentum: m, heat: k, step: HeatCalculator.step(for: k))
+                result[key] = HeatValue(amount: a, momentum: m, heat: k, step: HeatCalculator.step(for: k))
                 previousMomentum = m
             }
-            day = day.adding(1)
         }
         return result
     }
@@ -131,8 +142,13 @@ nonisolated struct HeatCalculator: Sendable {
                 counts.append(count)
             }
         }
+        return automaticTop(of: counts, kind: history.rules.kind)
+    }
+
+    /// The automatic top of the scale for these counts, each above 0.
+    private func automaticTop(of counts: [Int], kind: TaskKind) -> Int {
         let top: Int
-        if history.rules.kind == .avoid {
+        if kind == .avoid {
             top = HeatCalculator.percentile(HeatCalculator.avoidHeatMaxPercentile, of: counts)
         } else {
             top = counts.max() ?? 0
@@ -167,7 +183,13 @@ nonisolated struct HeatCalculator: Sendable {
         if rules.kind == .do && rules.isScored {
             return scores.dailyValue(rules, counts: history.counts, day: day, today: today)
         }
-        let count = max(history.counts[day] ?? 0, 0)
+        return countAmount(rules, count: history.counts[day] ?? 0, heatMax: heatMax)
+    }
+
+    /// The amount a count alone gives: every task but a Do task with a
+    /// target.
+    private func countAmount(_ rules: TaskRules, count: Int, heatMax: Int) -> Double {
+        let count = max(count, 0)
         guard rules.kind == .avoid else {
             return min(Double(count) / Double(max(heatMax, 1)), 1)
         }
@@ -194,6 +216,93 @@ nonisolated struct HeatCalculator: Sendable {
         return heat(from: history.rules.createdDay, to: today, weights: HeatCalculator.weights(for: history.rules)) { day in
             amount(for: history, day: day, today: today, heatMax: top)
         }
+    }
+
+    // MARK: Per period
+
+    /// One heat for each week or month of a task's life, by the period's
+    /// first day (DESIGN.md 6.8, Heat per period): from the period that
+    /// holds the task's first day to the one that holds today.
+    func periodHeat(for history: TaskHistory, today: DayKey) -> [DayKey: HeatValue] {
+        let rules = history.rules
+        guard rules.createdDay <= today else { return [:] }
+        var starts: [DayKey] = []
+        var span = scores.periods.span(containing: rules.createdDay, period: rules.period)
+        while span.start <= today {
+            starts.append(span.start)
+            span = scores.periods.next(after: span, period: rules.period)
+        }
+        let top = periodHeatMax(for: history, today: today)
+        return heat(over: starts, weights: HeatCalculator.weights(for: rules)) { start in
+            periodAmount(for: history, containing: start, today: today, heatMax: top)
+        }
+    }
+
+    /// `a(p)` for the period containing `day`, or nil for one that ended
+    /// before the task's first day or has not begun. The rules are those of
+    /// `amount`, on the period's count.
+    ///
+    /// - Do task with a target: the period's score; the pace so far in the
+    ///   current one (6.4). The first period is held to the whole target
+    ///   however late in it the task began, as its status and the averages
+    ///   are.
+    /// - Otherwise the period's count so far, against `heatMax`.
+    func periodAmount(for history: TaskHistory, containing day: DayKey, today: DayKey, heatMax: Int) -> Double? {
+        let rules = history.rules
+        let span = scores.periods.span(containing: day, period: rules.period)
+        guard span.end >= rules.createdDay, span.start <= today else { return nil }
+        if rules.kind == .do && rules.isScored {
+            return scores.dailyValue(rules, counts: history.counts, day: min(span.end, today), today: today)
+        }
+        return countAmount(rules, count: scores.periods.count(in: span, counts: history.counts), heatMax: heatMax)
+    }
+
+    /// The top of the scale for a period's count: the task's own `heatMax`
+    /// (read, like its target, as a count per period), or automatically as
+    /// `heatMax(for:today:)` works it out, from the counts of the last 13
+    /// weeks or 12 months, the current one included, with the same floor.
+    func periodHeatMax(for history: TaskHistory, today: DayKey) -> Int {
+        let rules = history.rules
+        if let fixed = rules.heatMax, fixed > 0 {
+            return fixed
+        }
+        let window: Int
+        switch rules.period {
+        case .daily: window = HeatCalculator.autoHeatMaxWindow
+        case .weekly: window = HeatCalculator.autoHeatMaxWeeks
+        case .monthly: window = HeatCalculator.autoHeatMaxMonths
+        }
+        var counts: [Int] = []
+        var span = scores.periods.span(containing: today, period: rules.period)
+        for _ in 0..<window {
+            let count = scores.periods.count(in: span, counts: history.counts)
+            if count > 0 {
+                counts.append(count)
+            }
+            span = scores.periods.previous(before: span, period: rules.period)
+        }
+        return automaticTop(of: counts, kind: rules.kind)
+    }
+
+    /// `periodHeat` laid over days: every day up to today has its period's
+    /// heat, the days of the first period before the task's first day
+    /// included, so a week is one heat wherever it is drawn.
+    func periodHeatByDay(for history: TaskHistory, today: DayKey) -> [DayKey: HeatValue] {
+        var result: [DayKey: HeatValue] = [:]
+        for (start, value) in periodHeat(for: history, today: today) {
+            for day in scores.periods.span(containing: start, period: history.rules.period).days where day <= today {
+                result[day] = value
+            }
+        }
+        return result
+    }
+
+    // MARK: Logged days
+
+    /// The days of a task's life up to today with anything logged, which
+    /// the calendar marks with a dot.
+    static func loggedDays(in history: TaskHistory, today: DayKey) -> Set<DayKey> {
+        Set(history.counts.filter { $0.value > 0 && $0.key >= history.rules.createdDay && $0.key <= today }.keys)
     }
 
     // MARK: All tasks
