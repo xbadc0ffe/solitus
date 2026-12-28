@@ -97,7 +97,7 @@ Solitus/
                       SLColorMath (SLRGB: blending, luminance and contrast), SLTintPreset (named colours:
                       task colours and glass tints), SLCardEmphasis and SLCardLevels (waiting, at rest, done, slip)
     Surface/          SLSurface.swift, SLSurfaceStyle.swift, FlatSurface.swift
-    Fill/             SLFillEffect.swift, SweepFill.swift
+    Fill/             SLFillEffect.swift, SweepFill.swift, SLAlertEdge.swift, SLWarningEdge.swift
     Motion/           SLMotionProvider.swift, StaticMotion.swift,
                       SLHoldTiming (every timing and strength of the hold on a card),
                       SLKeyframes (the pop, and a settle that ends exactly at rest)
@@ -122,7 +122,7 @@ Solitus/
                       TaskEnums.swift, TaskRules.swift (value snapshots for the services)
       Services/       EntryStore, ScoreCalculator, RunningAverage, StreakCalculator, HeatCalculator,
                       PriorityRanker, TrendAggregator, ReminderScheduler, ReminderCoordinator, CSVExporter,
-                      AttentionCalculator (expiring and neglected, 6.11),
+                      AttentionCalculator (expiring and neglected, 6.11; the warning edge, 6.12),
                       DataEraser (erasing history or everything, and the words for it),
                       TaskCalc (the calculators built together, and a task's snapshot),
                       CardStatus (the words and numbers on a card, and how far it dims),
@@ -188,7 +188,7 @@ These four seams exist from the first build, even though each has one implementa
 
 Rules:
 
-- Views ask `SLSurface(role:)` for their background. They never apply a material, shadow or border directly. The one line drawn over a card's fill, the red edge of an Avoid card with something logged, is `SLAlertEdge` (7.2).
+- Views ask `SLSurface(role:)` for their background. They never apply a material, shadow or border directly. The two lines drawn over a card's fill are `SLAlertEdge`, the red edge of an Avoid card with something logged, and `SLWarningEdge`, the amber edge and glow of a task about to be missed (7.2).
 - Views never read colours except from `SLTheme`.
 - A task's colour reaches its card through the theme, not through the view: `.slTint(hex)` puts a copy of the theme whose palette is rebuilt around that colour (`SLTheme.tinted(hex:)`) into the environment of everything below it. `SLSurface`, `SLFill` and the faint icon of `SLIconView` there draw in the colour; text, the alert red and the heat ramp are not made from the tint and do not change. Nil keeps the glass tint.
 - Prefer an enum of styles with one renderer file per case over protocol existentials. Adding a style should mean adding one enum case and one file.
@@ -528,6 +528,17 @@ Two yes-or-no marks on a task, for Track's filter (7.2): what is about to slip, 
 - **Trends' "Most neglected"** (6.6) is another thing: a ranking, the K tasks with the lowest running average, which lists some tasks however well things go and has no yes or no to reuse. So the filter's Neglected is this rule, and a task can be on one list and not the other.
 - The marks are worked out with a task's other numbers (`TaskSnapshot.attention`), so a log changes them at once, as it changes the card.
 
+### 6.12 The warning edge **(v1 proposal)**
+
+A Track card's outline changes before a task that is usually done is missed. The owner: "We should make the outlines of tasks look different before they expire. Maybe we only do it when it's on a streak. This isn't to emphasize streaks but to suggest what you normally complete, before you miss it", and "I do not want all dailies to light up suddenly at 8 pm". The rule is `AttentionCalculator.warningDaysLeft` (`WarningEdgeTests`), its numbers named constants there; the look is in 7.2.
+
+- **Which tasks**: Do tasks with a target, the current period not yet met (part done included), on a current streak of `warningStreakMinimum` (3) periods or more, the same constant as Track's "streak at risk" (6.9). The streak is 6.7's, so a miss forgiven by the task's allowed gap does not end it. Avoid and no-limit tasks never warn.
+- **Daily**: from `warningClockMinutes` (8 PM) until the app's day ends. Both are measured from the day start (6.1): with a 4 AM day start the edge is still there at 1:30 AM and goes at 4:00. The day start is 6 AM at the latest, so 8 PM is always inside the day.
+- **Weekly and monthly**: while the task is expiring (6.11), at any hour.
+- It does not depend on `streakEmphasis` or `streakPriorityBoost`, and no streak number is shown.
+- It changes neither Track's order (6.9) nor what Expiring means in the filter: a daily task can have the edge and is still never expiring.
+- It is worked out with the card's other numbers from the time on the clock (`TaskCalc.snapshot(_:now:)`), so it comes and goes with the minute timer, the rollover and the app coming to the foreground (8.4), and goes at once when the period is met.
+
 ## 7. Screens
 
 Mockups are in `design/mockups/` (reference only; see that folder's README). Sizes below are in points on a 390-point-wide phone.
@@ -575,6 +586,8 @@ Until 26.0.13 each status also had the period beside it ("1/3" "today"; "today, 
 Only Done cards and slips dim. Until 26.0.4 the whole Done card, text included, dimmed to 55%, which left its text under 4.5:1 on a full fill (9.5); and a clear Avoid card had a faint full fill, read "0 clear today" and was dimmed to 80%, so it blended into the done cards. The words, the dimming, the border and the fill layers of every state are `CardStatusFormatter`'s, with unit tests.
 
 **The red edge.** An Avoid card with anything logged in its current period has the red edge in place of its outline, whatever its goal, as the owner asked: "When we are tracking a negative task, like drinking, the outline should become red, like a completed negative task." Only the edge changes: an allowance keeps its sections in the card's colour, a no-limit card stays unfilled, and neither dims or moves differently; with nothing logged the outline is in the card's colour. The outline is the surface's own border (`SLSurfaceBorder.tint`), not a line drawn by the card. The red edge is drawn over the fill, so an allowance's fill in the card's colour does not tint it, and the same way over a full red fill (`SLAlertEdge`, the one view that draws it); under it the surface keeps its usual white line. `CardStatusTests` check every goal and count: the red edge exactly when something is logged, the outline in the card's colour exactly when nothing is.
+
+**The warning edge.** A card whose usual task is about to be missed (6.12) has a light amber edge, 2 points, with a soft glow around it (`SLWarningEdge`, its numbers in `SLWarningLevels`; **v1 proposal**). The owner asked for "a light amber or white glow, that lets it stand out and be noticeable but is not begging for attention or obnoxious". It is steady and never pulses. The glow and the thicker line tell it from the red edge, from an Avoid card's thin outline (on a yellow card too) and from a waiting card without resting on colour. Amber was chosen over a warm white, which looked like a brighter waiting card, whose own border is white. The glow is drawn only outside the card, about 10 points into the gap between cards, so nothing behind the text changes and nothing moves. It fades in over 1.2 s and out over 0.4 s, before a completed card leaves its place; a card brought back by an undo gets it as it turns from grey to its colour. With Increase Contrast the line is 3 points at full strength and the glow stronger. The tracker card on Task details has it too. VoiceOver hears it at the end of the card's label: "not done yet, ends today", or for a week or a month "the week ends tomorrow", "the month ends in 4 days".
 
 - **Changing places** (26.0.4). When the order changes (6.9), the cards move to their new places rather than jump.
   - A card completed by a hold finishes where it is: the fill lands and pops, the haptic plays, and it reads "Complete" at full strength, in its colour. It holds a beat, then rises a little and travels over the other cards to its place among the done ones, blurring the cards it passes over as glass would. The cards it leaves close up behind it, one after another, nearest first. Its dim begins as it nears its place and is complete as it settles: it turns grey and quiet, and the check mark appears (since 26.0.13).
@@ -969,6 +982,7 @@ The design language: dark, neutral, quiet. Colour appears only where it carries 
 | Faint icon behind a card's text | tint at 8% (white at 9% until 26.0.4). An emoji: its grey, multiplied by the tint, at 8% |
 | Alert fill (Avoid over its limit) | `rgb(226, 92, 72)` at 34% to 16% |
 | Alert edge (an Avoid card with anything logged) | `rgb(240, 128, 108)` at 65%, 1 point, over the fill |
+| Warning edge (6.12, 7.2) | `rgb(255, 218, 160)` at 66%, 2 points, over the fill; its glow the same colour at 40%, outside the card. With Increase Contrast 100%, 3 points, and 75% |
 | Alert text (a destructive action, an over-the-limit count) | `rgb(252, 164, 146)`: 5.1:1 on a raised button on the Erase data sheet, the brightest place it stands (9.5) |
 | Partial-fill edge | white at 16%, 1 point |
 | Sheet scrim | black at 50% |
@@ -1062,7 +1076,7 @@ This is the target look shown in the mockups with effects on. Do not build it in
 |---|---|
 | Reduce Motion | No tilt, no moving reflections, no fill travel: a hold's sections cross-fade in as they land, in the same rhythm (8.2). Track's cards fade to new places instead of travelling (7.2). Effects that depend on motion fall back to their still form. The flat style is used if the chosen style cannot be still. |
 | Reduce Transparency | Surfaces and sheets become opaque dark panels; no background blur. |
-| Increase Contrast | Stronger borders (white at 30%, a waiting card's at 45%, an Avoid card's outline the tint at 85%); secondary text becomes primary. |
+| Increase Contrast | Stronger borders (white at 30%, a waiting card's at 45%, an Avoid card's outline the tint at 85%, the warning edge 3 points at full strength); secondary text becomes primary. |
 | Dynamic Type | Text grows with the setting up to 200%, at Accessibility Medium, and stops there (`SLTypography.maxScale`). Text in fixed room stops at 150% (`compactMaxScale`): the tab bar's labels, where holding a tab shows it in the Large Content Viewer, and the graphs' axis labels. Card titles grow with the rest and shrink to stay on one line, to 12 points at least. Text that shrinks to fit shrinks to 80% at most (`SLTypography.minimumTextScale`); past that, it wraps or its row gives way: stat cards go fewer to a row (`SLStatGrid`), a segmented control's options and the form's Task details switches go one above another, a card's caption takes its shorter form, is left out beside a check mark, or at the accessibility sizes goes under the status, and a sheet's title goes below its buttons. At the accessibility sizes (Accessibility Medium and up) the name goes above the value in a stepper, a choice row, a fill card and the form's Unit and Message fields; Track's date and time stack; list rows, the banner and graph legends wrap. Option rows wrap at every size. Cards, rows and headers grow taller rather than cut text short. The time wheel is the system's (`UIDatePicker`) and keeps its own size. |
 | Bold Text | The system font follows it everywhere; nothing of the app's own. |
 | Low Power Mode | Motion updates pause. Track's cards change places on one plain spring, with no lift, stagger or blur (7.2). |
@@ -1130,7 +1144,7 @@ The first Windows session should complete phases 0 and 1 and may begin phase 2. 
 10. **Tasks and Settings screens.** Specified in text only; mock them before or after building.
 11. **Empty and first-run states.** Decided after 26.0.16 (7.11): each empty screen says what will appear there and offers at most one button; a welcome with the card gestures until the first task, then a closable note of the gestures above the cards until the first log; a filter that hides every card names the filter.
 12. **iPad layout.** Decided after 26.0.20 (7.12): the phone's screens, laid out from the width alone. Track has up to six columns of cards 160 to 240 points wide; Task details and Trends have two columns from 960 points; other pages and the sheets are one column at most 640 points wide, centred. A narrow Split View or Slide Over window looks like the phone.
-13. **Daily value for weekly and monthly tasks** (6.4), **heat weights** (6.8), **Track ordering** (6.9), with what it learns from history, and **expiring and neglected** (6.11) are proposals to tune on a device.
+13. **Daily value for weekly and monthly tasks** (6.4), **heat weights** (6.8), **Track ordering** (6.9), with what it learns from history, **expiring and neglected** (6.11) and the **warning edge** (6.12) are proposals to tune on a device.
 
 ## 13. Later ideas
 

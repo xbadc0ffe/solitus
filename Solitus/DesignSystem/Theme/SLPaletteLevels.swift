@@ -162,6 +162,33 @@ nonisolated struct SLCardLevels: Equatable, Sendable {
     }
 }
 
+/// The warning edge of a card whose usual task is about to be missed
+/// (`SLWarningEdge`, DESIGN.md 7.2). **v1 proposal**: every number of its
+/// look is here; when it shows is `AttentionCalculator`'s.
+nonisolated enum SLWarningLevels {
+    /// A light amber. A warm white was tried and looked like a brighter
+    /// waiting card, whose own border is white.
+    static let color = SLRGB(255, 218, 160)
+    /// The edge's opacity, and with Increase Contrast on.
+    static let edge = 0.66
+    static let edgeIncreased = 1.0
+    /// The glow's, at its strongest, against the edge.
+    static let glow = 0.40
+    static let glowIncreased = 0.75
+    /// The edge's width in points: wider than the 1-point red edge and the
+    /// 1.5-point Avoid outline, so it differs in more than colour.
+    static let edgeWidth = 2.0
+    static let edgeWidthIncreased = 3.0
+    /// The glow is a line this wide along the card's outline, blurred by
+    /// this radius. Together they reach about 10 points outside the card,
+    /// inside the grid's 12-point gap.
+    static let glowWidth = 8.0
+    static let glowBlur = 5.0
+    /// It fades in and out over this many seconds.
+    static let fadeIn = 1.2
+    static let fadeOut = 0.4
+}
+
 /// How a fill card (`SLFillCard`: the 30-day and 90-day cards on Task
 /// details and Trends, and the rows of Most completed and Most neglected)
 /// draws its fill (DESIGN.md 7.3 and 9.5): a gradient in the heat colour

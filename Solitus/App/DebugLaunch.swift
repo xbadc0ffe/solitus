@@ -46,6 +46,7 @@ import SwiftData
 ///                               change sample tasks after seeding: kind, period, goal, target,
 ///                               count (today's count), stat (the card's quick stat:
 ///                               progress, value, avg30, avg90, total7, total30, streak),
+///                               color (six hex digits, also ones the form does not offer),
 ///                               for a value task value=1, unit and places, and reading=184.6
 ///                               (log one today with that value; may be given more than once);
 ///                               tasks separated by semicolons
@@ -81,6 +82,8 @@ import SwiftData
 ///     -simulateStoreFailure     show the screen for a store that cannot be opened
 ///     -fixedNow 2026-11-21T01:30   freeze the clock at that date and time on the
 ///                               device's clock (yyyy-MM-ddTHH:mm, local time)
+///     -runningNow 2026-11-20T19:59   start the clock at that date and time and let it run,
+///                               to see what changes while the app is open
 ///     -dayStartMinutes 240      set the day start (minutes after midnight) at launch,
 ///                               before `-seedSampleData` fills in today
 ///     -reduceMotion             the app sees the system's Reduce Motion, Reduce Transparency,
@@ -144,6 +147,10 @@ enum DebugLaunch {
     static let resetStore = arguments.contains("-resetStore")
     static let simulateStoreFailure = arguments.contains("-simulateStoreFailure")
     static let fixedNow: Date? = value(after: "-fixedNow").flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
+    /// How far `-runningNow` sets the clock from the device's, in seconds.
+    static let clockOffset: TimeInterval? = value(after: "-runningNow")
+        .flatMap { moment($0, calendar: SystemClock(dayStart: .midnight).calendar) }
+        .map { $0.timeIntervalSinceNow }
     static let dayStartMinutes: Int? = value(after: "-dayStartMinutes").flatMap { Int($0) }
     static let reduceMotion = arguments.contains("-reduceMotion")
     static let reduceTransparency = arguments.contains("-reduceTransparency")
@@ -187,6 +194,7 @@ enum DebugLaunch {
     static let resetStore = false
     static let simulateStoreFailure = false
     static let fixedNow: Date? = nil
+    static let clockOffset: TimeInterval? = nil
     static let dayStartMinutes: Int? = nil
     static let reduceMotion = false
     static let reduceTransparency = false
@@ -290,6 +298,7 @@ enum DebugLaunch {
                 case "period": task.period = TaskPeriod(rawValue: parts[1]) ?? task.period
                 case "goal": task.goalMode = GoalMode(rawValue: parts[1]) ?? task.goalMode
                 case "target": task.target = Int(parts[1]) ?? task.target
+                case "color": task.colorHex = "#" + parts[1]
                 case "value": task.tracksValue = parts[1] == "1"
                 case "unit": task.unit = parts[1]
                 case "places": task.valueDecimals = Int(parts[1]) ?? task.valueDecimals
@@ -396,9 +405,13 @@ enum DebugLaunch {
         return changed
     }
 
-    /// The app's clock: the device's, or frozen at `-fixedNow`.
+    /// The app's clock: the device's, frozen at `-fixedNow`, or running
+    /// from `-runningNow`.
     static func clock(dayStart: DayStart) -> any AppClock {
         let system = SystemClock(dayStart: dayStart)
+        if let clockOffset {
+            return FixedClock(now: system.now.addingTimeInterval(clockOffset), calendar: system.calendar, dayStart: dayStart)
+        }
         guard let fixedNow else { return system }
         return FixedClock(now: fixedNow, calendar: system.calendar, dayStart: dayStart)
     }

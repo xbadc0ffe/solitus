@@ -23,6 +23,10 @@ nonisolated struct TaskSnapshot: Hashable, Sendable {
     var recent30: RecentTotal? = nil
     /// Whether the task is expiring or neglected (DESIGN.md 6.11).
     var attention: TaskAttention = .none
+    /// Days until the period ends when the card has the warning edge, 0 for
+    /// today; nil for no warning (DESIGN.md 6.12). It depends on the time of
+    /// day, so only `snapshot(_:now:)` works it out.
+    var warningDaysLeft: Int? = nil
 }
 
 /// The calculation services for one week-start setting, built together so
@@ -65,6 +69,14 @@ nonisolated struct TaskCalc: Sendable {
             recent30: scored ? nil : recentTotal(history, days: RecentTotal.longDays, today: today),
             attention: attention.attention(for: history, today: today)
         )
+    }
+
+    /// The numbers for a card, which also need the time of day (the warning
+    /// edge, DESIGN.md 6.12).
+    func snapshot(_ history: TaskHistory, now: AppNow) -> TaskSnapshot {
+        var snapshot = snapshot(history, today: now.today)
+        snapshot.warningDaysLeft = attention.warningDaysLeft(history, currentStreak: snapshot.streak.current, now: now)
+        return snapshot
     }
 
     /// What was logged in the `days` days ending today, and in as many days

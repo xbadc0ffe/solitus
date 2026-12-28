@@ -45,6 +45,9 @@ struct SLPalette: Equatable {
     let alertFillTop: Color
     let alertFillBottom: Color
     let alertEdge: Color
+    /// The warning edge and the glow around it (`SLWarningEdge`).
+    let warningEdge: Color
+    let warningGlow: Color
     /// Text for destructive actions such as Delete.
     let alertText: Color
     /// The outline of today's heat cell and of the current month's tile.
@@ -126,6 +129,8 @@ extension SLPalette {
             alertFillTop: alert.opacity(Level.alertFillTop),
             alertFillBottom: alert.opacity(Level.alertFillBottom),
             alertEdge: Color(Level.alertEdgeColor).opacity(Level.alertEdge),
+            warningEdge: Color(SLWarningLevels.color).opacity(increasedContrast ? SLWarningLevels.edgeIncreased : SLWarningLevels.edge),
+            warningGlow: Color(SLWarningLevels.color).opacity(increasedContrast ? SLWarningLevels.glowIncreased : SLWarningLevels.glow),
             alertText: Color(Level.alertText),
             todayOutline: white,
             futureOutline: white.opacity(increasedContrast ? 0.30 : 0.10),
