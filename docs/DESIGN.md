@@ -150,6 +150,11 @@ Solitus/
                       PreferredSlotsGroup (the form's preferred times or days and Remind me),
                       SlotWording ("The 28th", "Last Thursday"),
                       CategoryColourGroup (the form's category and colour choices)
+      History/        Importing another app's whole history (7.13): HistoryFile (the file's tasks and
+                      days, name matching, a new task's rules), HistoryPlan (conflicts and what
+                      Import writes), HistorySession (the review kept between launches, its words),
+                      EntryStore+History (writing and undo), HistoryImportSheet, HistoryReviewPage,
+                      HistoryConflictCalendar
       Guided/         The guided new-task mode's engine (13), used by no screen yet: GuidedStep (a
                       question as data: its kind of answer, when it is asked, what it writes into the
                       draft), GuidedFlow (the walk: answers, back, skip, progress, the TaskDraft it builds)
@@ -323,6 +328,8 @@ Records are written from 26.0.6 (the model came in 26.0.4; nothing wrote it befo
 8. **Values in the day editor** (7.3, 7.10; `EntryStore.setCount(_:value:for:on:)`). The editor sets a value task's value for the day in the same save as its count. A raise writes its record carrying the value. Lowering takes the newest records with their values (as in 7), and the day's value becomes that of the newest record left. A value changed without raising goes on the day's newest record, which keeps its time and amount; on a day with an untimed count and no record, one of that count becomes a record of 1 carrying the value, stamped as a correction, so the count is unchanged and rule 6 still holds. Clearing the value leaves the newest record with none.
 
 9. **Imports** (7.10; `EntryStore.importValues`). An import writes a file's readings in one save. A day with nothing logged gets an entry of 1 and one record of 1 carrying the value, stamped at the reading's moment when the file gives a time, and otherwise at the end of its day, so it shows as added later (as in 7). A logged day takes the value on its newest record (as in 8); a day with an untimed count and no record has one of that count made a record of 1 carrying the value, stamped the same way, so the count is unchanged. A stamp another record of that day already has (of any task) moves on by `stampStep` (5). The task's first day moves back to the earliest reading, as a correction before it does (6.10). Undo import (`EntryStore.undoImport`) deletes the import's records with their counts, makes the records it made from untimed counts untimed again, puts changed values back and moves the first day forward again unless a day logged since needs it, in one save; what was logged since the import is left. Rules 1 to 6 hold after an import and after its undo (`ValueImportStoreTests`). A stamp is never later than now: a reading dated today with no time (or a later time) is stamped now, as an ordinary log of today, so the logs that follow it keep their own times. Taking an import back leaves any record whose value has been corrected since the import, and leaves the first day alone if it has been moved since (by Erase history, for instance); erasing also drops the session's undo.
+
+10. **History imports** (7.13; `EntryStore.importHistory`). One task's history is written in one save. The days whose Solitus side lost a conflict are deleted, records and untimed count together. Then each imported log becomes a record with its amount (and its value, on a value task), stamped at the moment the file gives, or at its day's end when it gives none, so it shows as added later; stamps move on by `stampStep` and are never later than now, as in 9. The first day moves back to where the history starts. Undo (`EntryStore.undoHistory`) deletes the records it wrote, puts the deleted days back as they were (ids, moments, amounts, values and untimed counts), and moves the first day forward again unless a day logged since needs it; what was logged since stays. Rules 1 to 6 hold after both (`HistoryImportStoreTests`).
 
 The untimed count is changed directly only by Undo last (as in 4), a correction that lowers a day past its records (7), the sample tasks and the debug launch arguments (`EntryStore.add`), which never take a count below its records.
 
@@ -748,7 +755,7 @@ The management list.
 | **Streaks** | Emphasise streaks. Let streaks raise priority on Track. |
 | **Trends** | Tasks in the best and worst groups (default 5). |
 | **Notifications** | Status of the system permission, with a link to system Settings if denied. |
-| **Data** | Export CSV. **Erase data**: erase history (keep tasks) or erase everything (keep settings). Each choice is confirmed on a second page that names what will be lost and how much, and acts only on a hold. |
+| **Data** | Export CSV. **Import history** (7.13). **Erase data**: erase history (keep tasks) or erase everything (keep settings). Each choice is confirmed on a second page that names what will be lost and how much, and acts only on a hold. |
 | **About** | The maker's logo (badc0ffe's), centred, 150 points wide; under it "Solitus" and the version and build ("Version 26.0.15 (202612151200)"). Then four rows (`SLInfoRow`), each a name with its value beneath, read by VoiceOver as one element ("Website: badc0ffe.net"): **Built by** badc0ffe; **Website** badc0ffe.net, a link to https://badc0ffe.net; **Contact** info@badc0ffe.net, a `mailto:` link that starts a message in Mail; **Source** github.com/xbadc0ffe/solitus, a link to the repository. The three links show an arrow (an envelope for Contact) and leave the app for the browser or Mail; the app itself makes no request (principle 7 in section 1). Last, the line "Solitus is free and open source under the MIT licence. Everything stays on this device." The addresses are written once, in `AboutInfo`. |
 
 ### 7.9 Categories **(not mocked)**
@@ -889,6 +896,28 @@ Decided for open question 12.12. The iPad has the phone's screens and looks; onl
 **Track's move** (7.2) uses the same geometry (`TrackGridGeometry`, built from `SLLayout`). A change of width while a card travels (the iPad turned, a Split View resized) ends the move at once, in the new order on the new grid.
 
 **The keyboard.** A field low in the form, typed in with the iPad on its side, is scrolled above the keyboard; the compact sheets (7.6) sit above it as on the phone.
+
+### 7.13 Importing a history (26.0.30)
+
+Settings › Data › **Import history** brings in every task's past from another app's export, one task at a time. The import sheet for one value task's readings (7.10) stays as it is.
+
+**The file** (`HistoryFile`). The iPhone app's CSV export: one row per task and thing that happened, with at least the columns `title`, `entry_type` and `entry_date` (`20261101` or `2026-11-01`); `task_id`, `entry_timestamp_local`, `quantity` and `notes` are read when there. A row whose note is exactly "Personal Health" came from the owner's own sheet, and is labelled so.
+
+- A task with any `completed_auto` row is one to **avoid** (only that completes by itself). There, `missed` rows are something that happened: one log, or as many as `quantity` says. A completed row is a clear day.
+- Any other task is one to **do**. Each `completed` row, partial or not, is one log, with `quantity` as its value if above 0. `missed` and `skipped` rows are days with nothing done.
+- The day is the row's date, also where it was ticked after midnight. Rows after today and rows that cannot be read are left out and counted on the list.
+
+**The list** shows the file's tasks, each with its number of logs, its dates and where it stands. A row opens the task's page:
+
+1. **Which task it is.** A task of the same kind (Do or Avoid) with the same or a similar name (`HistoryMatcher`) is suggested and asked about; nothing is matched without a yes. Otherwise: another task of that kind, a new task, or skip. A task already taken by another row is not offered. A new task's name, period and goal are suggested from the history (`HistoryTaskSuggestion`) and can be changed there.
+2. **How the two compare** (`HistoryComparison`): new days, periods already the same, and conflicts. The comparison goes by the task's own period, so a weekly chore done on Sunday in one app and Monday in the other is one chore.
+   - A period only one side has logged is not a conflict: it is added, or stays. Two exceptions: the file says by a person's own hand that a day was missed or clear and Solitus has a log; and, for an Avoid task, Solitus has a clear day since the task began and the file has a log.
+   - "It happened" with no amount agrees with any amount, and any two amounts agree on a yes/no task.
+   - The page says when a daily task's history has days off, which Solitus would count as missed, and when the file has numbers the task does not record.
+3. **Where the two differ**: "Solitus wins", "Import wins", or "Decide one by one". One by one shows a calendar of the months that hold conflicts (`HistoryConflictCalendar`): a dot on each that is open, a check mark once settled. Under it is the chosen day, or week, with each side labelled by its source (Solitus, iPhone app, Personal Health) and what it holds. A week or month can also keep both sides' days, with Solitus's on a day both have. Choosing goes on to the next open one.
+4. **Import** waits until every conflict is settled, then writes this task alone in one save (5.5, rule 10). A line above says what it will do. The task's page then offers **Undo import**, which removes a task the import made, unless it has been logged on since.
+
+The file and the choices are kept in files of the app's own (`HistorySessionStore`, in Application Support), not in the store, so the review and every undo survive closing the app. **Finish this import** deletes them, and with them the undo, after asking once. Erasing data (7.8) drops the undo and keeps the choices.
 
 ## 8. Interaction
 

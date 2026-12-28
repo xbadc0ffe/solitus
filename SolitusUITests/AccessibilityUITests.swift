@@ -110,11 +110,16 @@ final class AccessibilityUITests: SolitusUITestCase {
         Screen(name: "Store failure", arguments: ["-simulateStoreFailure"], anchor: text("Your data could not be opened")),
     ]
 
+    /// Invented rows: a day that differs, and a task with no match.
+    private static let historyRows = "title,entry_type,entry_date\\nRead a book,completed_manually,20261117\\nRead a book,completed_manually,20261117\\nRead a book,completed_manually,20261101\\nKayak,completed_manually,20261101"
+
     static let sheetScreens = [
         filterPage,
         Screen(name: "Clear sheet", arguments: sample + ["-setTask", "Medication:count=3", "-openSheet", "clear", "-editTask", "Medication"], anchor: identified("clear-keep"), page: sample + ["-setTask", "Medication:count=3"]),
         Screen(name: "Value sheet", arguments: sample + ["-openSheet", "value"], anchor: identified("value-field"), page: sample),
         Screen(name: "Notes sheet", arguments: sample + ["-openTask", "Walk", "-openSheet", "notes", "-editTask", "Walk"], anchor: identified("notes-field"), page: sample + ["-openTask", "Walk"]),
+        Screen(name: "Import history", arguments: sample + ["-startTab", "settings", "-openSheet", "history", "-historyText", historyRows], anchor: identified("history-left"), page: sample + ["-startTab", "settings"]),
+        Screen(name: "Import history, conflicts", arguments: sample + ["-startTab", "settings", "-setHistory", "Read:1100", "-openSheet", "history", "-historyText", historyRows, "-historyTask", "Read a book"], anchor: identified("history-comparison"), page: sample + ["-startTab", "settings", "-setHistory", "Read:1100"]),
         Screen(name: "Erase data", arguments: sample + ["-startTab", "settings", "-openSheet", "erase"], anchor: identified("sheet-leading"), page: sample + ["-startTab", "settings"]),
         Screen(name: "Import", arguments: sample + ["-openTask", "Weight", "-openSheet", "import", "-editTask", "Weight", "-importText", "Date,Weight (lb)\\n03/05/2014,201.2\\n03/12/2014,200.6"], anchor: identified("sheet-leading"), page: sample + ["-openTask", "Weight"]),
     ]

@@ -17,6 +17,8 @@ enum SheetRoute: Identifiable {
     case enterValue(ValueEntryRequest)
     /// Importing a value task's past readings (DESIGN.md 7.10, Import).
     case importValues(TaskItem)
+    /// Importing another app's whole history (DESIGN.md 7.13).
+    case importHistory
     /// The clear sheet (DESIGN.md 8.2): a fresh hold on a card with nothing
     /// to add asks whether to take its period back.
     case clearTask(ClearRequest)
@@ -34,6 +36,7 @@ enum SheetRoute: Identifiable {
         case .trackFilter: return "track-filter"
         case .enterValue(let request): return "value-" + request.id.uuidString
         case .importValues(let task): return "import-" + task.id.uuidString
+        case .importHistory: return "import-history"
         case .clearTask(let request): return "clear-" + request.id.uuidString
         case .editNotes(let task): return "notes-" + task.id.uuidString
         }

@@ -12,7 +12,6 @@ The one list of pending work. An item is added as soon as it is agreed or report
 - **Guided new-task walk.** The engine exists. The questions, screens and way in are designed with the owner before any is built (DESIGN.md section 13 lists what to settle).
 - **Saved filters and custom sorts on Track.** How they fit the filter button's gestures is the owner's call.
 - **Widgets.** A today list, a single task, a heat map, a trend. The snapshot they read is written (DESIGN.md section 10). Still needed: an extension target with its own bundle ID and the App Group entitlement (made by hand in the developer portal, BUILD_NOTES.md section 3), the three files in `Solitus/Shared` added to it, and the widgets with their timelines.
-- **Import of every task's history**, including from the owner's previous app. Waits for that app's export file. Next up: the owner is getting the file (2026-12-28). The fixes in 26.0.29 are uploaded together with it, not before.
 
 ## Before the public release
 

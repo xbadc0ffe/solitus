@@ -224,6 +224,11 @@ private struct SettingsContent: View {
             // A file of nothing but the header is no use (DESIGN.md 7.11).
             .disabled(file.rows == 0)
             SLNote(EmptyStates.exportNote(rows: file.rows))
+            SLButton(title: "Import history…", symbol: "square.and.arrow.down", fillsWidth: true) {
+                router.sheet = .importHistory
+            }
+            .accessibilityIdentifier("import-history")
+            SLNote("Bring in every task's past from another app's export. You match the tasks and settle anything that differs before it is saved.")
             SLButton(title: "Erase data…", symbol: "trash", tone: .destructive, fillsWidth: true) {
                 router.sheet = .eraseData
             }

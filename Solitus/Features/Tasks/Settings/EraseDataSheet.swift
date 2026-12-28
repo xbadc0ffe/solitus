@@ -159,6 +159,8 @@ struct EraseDataSheet: View {
             // Rebuilds the pending reminders from what is left: none after
             // erasing everything.
             router.lastImport = nil
+            // An undo would bring back days that were just erased.
+            HistorySessionStore.app.forgetReceipts()
             router.dataChanged()
             refreshCounts()
             withAnimation(.snappy(duration: 0.2)) { step = .done(scope, erased: erased) }

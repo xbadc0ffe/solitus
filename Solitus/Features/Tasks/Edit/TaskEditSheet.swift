@@ -364,7 +364,7 @@ struct TaskEditSheet: View {
         router.sheet = nil
     }
 
-    private static func title(for mode: GoalMode) -> String {
+    static func title(for mode: GoalMode) -> String {
         switch mode {
         case .exactly: return "Exactly"
         case .atLeast: return "At least"

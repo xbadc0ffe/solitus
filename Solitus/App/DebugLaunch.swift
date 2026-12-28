@@ -25,6 +25,10 @@ import SwiftData
 ///                               or notes: the notes sheet, for `-editTask`, else the first task)
 ///     -importText "a,b\n…"     rows the import sheet opens with, already read; "\n" is a
 ///                               line break
+///     -historyText "a,b\n…"    the history file `-openSheet history` opens with, already read
+///     -historyFile /path        the same, from a file on this Mac (simulator)
+///     -historyTask Drinks       open that task of the file, matched as suggested, to be
+///                               settled one by one
 ///     -editTask Medication      the task `-openSheet edit` or `day` opens (default: the first)
 ///     -editDay -2               the day `-openSheet day` opens: days back from today, or a
 ///                               date (yyyy-MM-dd); default today
@@ -117,6 +121,15 @@ enum DebugLaunch {
     static let weightDaily = arguments.contains("-weightDaily")
     static let valueRange: ValueRange? = value(after: "-valueRange").flatMap { ValueRange(rawValue: $0) }
     static let importText: String? = value(after: "-importText")?.replacingOccurrences(of: "\\n", with: "\n")
+    static let historyTask: String? = value(after: "-historyTask")
+    /// Given once, so a sheet opened again finds the review as it was left.
+    static func takeHistoryText() -> String? {
+        defer { historyText = nil }
+        return historyText
+    }
+    private static var historyText: String? = value(after: "-historyFile")
+        .flatMap { try? String(contentsOf: URL(filePath: $0), encoding: .utf8) }
+        ?? value(after: "-historyText")?.replacingOccurrences(of: "\\n", with: "\n")
     static let heatYearView = arguments.contains("-heatYearView")
     static let heatMonthView = arguments.contains("-heatMonthView")
     static let openSheet: String? = value(after: "-openSheet")
@@ -171,6 +184,8 @@ enum DebugLaunch {
     static let weightDaily = false
     static let valueRange: ValueRange? = nil
     static let importText: String? = nil
+    static let historyTask: String? = nil
+    static func takeHistoryText() -> String? { nil }
     static let heatYearView = false
     static let heatMonthView = false
     static let openSheet: String? = nil

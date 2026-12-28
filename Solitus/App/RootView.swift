@@ -98,6 +98,8 @@ struct RootView: View {
                 ValueEntrySheet(request: request, clock: clock)
             case .importValues(let task):
                 ValueImportSheet(task: task, clock: clock)
+            case .importHistory:
+                HistoryImportSheet(clock: clock, weekStart: settings?.weekStart ?? 1)
             case .clearTask(let request):
                 ClearTaskSheet(request: request, clock: clock)
             case .editNotes(let task):
@@ -212,6 +214,7 @@ struct RootView: View {
                 }
             case "trend": router.sheet = .trendGraph
             case "erase": router.sheet = .eraseData
+            case "history": router.sheet = .importHistory
             case "categories": router.sheet = .categories
             case "filter": router.sheet = .trackFilter
             default: break

@@ -11,7 +11,7 @@ Phases 0 to 7 of DESIGN.md section 11 are built. Everything was built and tested
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) and iPad mini (A17 Pro) for the wide-screen layout, in both orientations, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 917 tests in 91 suites, all pass (2026-12-28, schema version 3) |
+| Unit tests | 934 tests in 95 suites, all pass (2026-12-28, schema version 3) |
 | UI tests | 122 tests (51 in `SolitusUITests`, 12 in `AccessibilityUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 8 in `TrackFilterUITests`, 6 in `ClearSheetUITests`, 5 in `TaskNotesUITests`, 5 in `SolitusSmokeTests`, 5 in `HeatCalendarUITests`, 4 in `WideLayoutUITests`, 3 in `FirstRunUITests`, 3 in `WarningEdgeUITests`), 2026-12-28, in three parts on three iPhone 17 simulators at once: all pass, `testAuditSheets` on its rerun (the first time it met the system keyboard's empty suggestion bar on a new, busy simulator) |
 
 Verified by the UI tests, which drive the app in the simulator:
@@ -125,6 +125,8 @@ The pop returns to rest. Measured in the simulator, a pop ended on a spring cut 
 A change that waits for a move (DESIGN.md 7.2). By unit tests (`TrackReorderTests`, driving the real `TrackChoreographer` and its timers): while card 0 travels, a finger lands card 1; the first move ends in its own order, card 1 does not move while the finger is down and keeps its full strength, and after the lift it travels to the done cards, in the choreographed, plain and fade styles; a change held back by a beat that outlasts the move plays after it in the same way; and a card that stops matching a filter while another card travels leaves only once that move has ended. Each fails on the code of 26.0.4 to 26.0.22, which laid out the newest order when a move ended, and let a card leave mid-move.
 
 Verified on a device: 26.0.2 launches (26.0.1 crashed; see section 3).
+
+History import (26.0.30). By unit tests with invented data: reading, matching, comparing, writing and undo (`HistoryFileTests`, `HistoryMatcherTests`, `HistoryComparisonTests`, `HistoryImportStoreTests`). By UI tests (`HistoryImportUITests`): a match settled one by one, the review closed and opened again, Import, Undo, a new task, a skip and Finish. The owner's real file, some 7,300 rows, was read once in the simulator with no row left over: 0.35 s to read, under 0.1 s to import a task, under 0.2 s to undo one. Not tried on a phone: the system's file picker with that file.
 
 ## 2. Commands
 
@@ -294,4 +296,4 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 
 Pending work is in `TODO.md` at the repository root.
 
-26.0.29 (three small fixes to the cards) is not uploaded: the owner wants it to go out together with the history import. The last TestFlight upload is 26.0.28, on 2026-12-28 (build 202612280928). The one before it was 26.0.24, on 2026-12-22 (build 202612222042). The store has been at schema version 3 since 26.0.13.
+The last TestFlight upload is 26.0.28, on 2026-12-28 (build 202612280928). The one before it was 26.0.24, on 2026-12-22 (build 202612222042). The store has been at schema version 3 since 26.0.13.

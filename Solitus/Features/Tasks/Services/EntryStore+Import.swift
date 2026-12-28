@@ -213,8 +213,12 @@ extension EntryStore {
     /// by a millisecond at a time until no record of that day has it
     /// (5.5, rule 5).
     private func unique(_ reading: ImportedReading, appDay: AppDay, taken: inout [String: Set<Date>]) -> Date {
-        let key = reading.day.string
-        var moment = min(reading.moment ?? appDay.end(of: reading.day), clock.now)
+        unique(reading.moment, on: reading.day, appDay: appDay, taken: &taken)
+    }
+
+    func unique(_ wanted: Date?, on day: DayKey, appDay: AppDay, taken: inout [String: Set<Date>]) -> Date {
+        let key = day.string
+        var moment = min(wanted ?? appDay.end(of: day), clock.now)
         while taken[key]?.contains(moment) == true {
             moment = moment.addingTimeInterval(EntryStore.stampStep)
         }
@@ -223,7 +227,7 @@ extension EntryStore {
     }
 
     /// The moments already used by records of these days, of any task.
-    private func takenMoments(on keys: Set<String>) throws -> [String: Set<Date>] {
+    func takenMoments(on keys: Set<String>) throws -> [String: Set<Date>] {
         guard !keys.isEmpty else { return [:] }
         let list = Array(keys)
         let descriptor = FetchDescriptor<LogEvent>(predicate: #Predicate { list.contains($0.dayKey) })
