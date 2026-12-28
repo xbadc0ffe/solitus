@@ -43,12 +43,25 @@ struct TaskCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppRouter.self) private var router
 
-    /// How far the current hold has advanced toward the next step, 0 to 1.
-    @State private var phase = 0.0
+    /// What the fill shows during a hold and until the snapshot has caught
+    /// up with its landing.
+    @State private var holdFill = HoldFill()
     @State private var popCount = 0
     @State private var popScale = SLHoldTiming.popScale
     /// The last landing's feel; each new one plays its haptic.
     @State private var landing: HoldLanding?
+    /// On Task details, where nothing moves, the card itself keeps its look
+    /// for a beat after a landing, as Track does with `holdsDim`. True
+    /// from before the log (`expectLanding`) to the end of the beat.
+    @State private var landingBeat = false
+    @State private var beatTimer: Task<Void, Never>?
+    /// Counts the shines, one for each landing that completed the task,
+    /// and what the last one looks like.
+    @State private var shineCount = 0
+    @State private var shineStyle = SLShineStyle.full
+    /// Goes up as a shine's sweep ends, for its tick.
+    @State private var shineTicks = 0
+    @State private var shineTimer: Task<Void, Never>?
     /// The press in progress, from the finger resting to its lift.
     @State private var hold: HoldSequence?
     /// Counts down the current fill or pause; cancelled when the finger lifts.
@@ -81,17 +94,10 @@ struct TaskCard: View {
 
     /// Waiting, at rest, done or a slip (`SLCardEmphasis`, DESIGN.md 7.2).
     /// On Track a completed card keeps its look until it has settled in its
-    /// new place, then turns grey.
+    /// new place, then turns grey; on Task details, for the beat a Track
+    /// card waits before it moves.
     private var emphasis: SLCardEmphasis {
-        CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot, settled: !holdsDim)
-    }
-
-    /// The change of emphasis fades over the dim's duration. On Task
-    /// details, where the card does not move, a card turning grey first
-    /// lets the landing play for the beat a Track card holds it.
-    private var emphasisAnimation: Animation {
-        let beat = style == .tracker && emphasis.isNeutral ? TrackMotion.completionBeat : 0
-        return .easeInOut(duration: TrackMotion.dimDuration).delay(beat)
+        CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot, settled: !holdsDim && !landingBeat)
     }
 
     /// An Avoid card is outlined in its colour until something is logged,
@@ -163,6 +169,8 @@ struct TaskCard: View {
                 background
                     .id(emphasis.isNeutral)
                     .transition(.opacity)
+                // Over the fill and under the text.
+                SLShine(number: shineCount, style: shineStyle)
             }
         }
         .contentShape(shape)
@@ -190,11 +198,20 @@ struct TaskCard: View {
         .sensoryFeedback(trigger: landing) { _, new in
             new.map { TaskCard.haptic(for: $0.feel) }
         }
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: SLShineTiming.tickIntensity), trigger: shineTicks)
+        .onChange(of: count) { old, new in
+            holdFill.savedChanged(from: old, to: new)
+        }
+        .task(id: holdFill.awaited) {
+            guard holdFill.awaited != nil else { return }
+            try? await Task.sleep(for: .seconds(SLHoldTiming.landingWait))
+            if !Task.isCancelled { holdFill.stopWaiting() }
+        }
         // A hold in progress must not log after the card has left the
         // screen (another finger on a tab, say).
         .onDisappear(perform: abandonHold)
         .animation(.easeInOut(duration: 0.2), value: status)
-        .animation(emphasisAnimation, value: emphasis)
+        .animation(.easeInOut(duration: TrackMotion.dimDuration), value: emphasis)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CardStatusFormatter.accessibilityLabel(
             name: task.name,
@@ -219,6 +236,7 @@ struct TaskCard: View {
         }
         // Outermost, so VoiceOver offers it first.
         .accessibilityAction(named: "Log one") {
+            expectLanding()
             // A value task asks for its number first, as a hold does.
             if HoldSequence(rules: rules, count: count).asksForValue {
                 askForValue()
@@ -231,8 +249,9 @@ struct TaskCard: View {
                 play(HoldFeel.landing(rules: rules, count: periodCount, number: 1))
             case .atTarget:
                 play(.atTarget)
+                landingBeat = false
             case .failed:
-                break
+                landingBeat = false
             }
         }
     }
@@ -244,9 +263,9 @@ struct TaskCard: View {
             SLSurface(role: .card, border: border, lift: isLifted ? 1 : 0)
                 .animation(.easeInOut(duration: TrackMotion.liftRise), value: isLifted)
             fill
-                // With motion off nothing travels: each new count's
-                // fill cross-fades in, a step at a time (DESIGN.md 8.2).
-                .id(animatesHold ? 0 : count)
+                // Where a landing's fill does not simply stay, the fill of
+                // each new count cross-fades in (DESIGN.md 8.2).
+                .id(fillStays ? 0 : holdFill.count(saved: count))
                 .transition(.opacity)
             // Over the fill, so the card's colour does not tint it.
             if CardStatusFormatter.hasAlertEdge(rules: rules, snapshot: snapshot) {
@@ -312,22 +331,28 @@ struct TaskCard: View {
 
     // MARK: Fill
 
-    /// The layers come from `CardStatusFormatter.fillLayers`; the hold in
-    /// progress travels in the layer the next log lands in.
+    /// The layers come from `HoldFill`; the hold in progress travels in the
+    /// layer the next log lands in.
     private var fill: some View {
-        let layers = CardStatusFormatter.fillLayers(rules: rules, count: count)
+        let layers = holdFill.layers(rules: rules, saved: count)
         return ZStack {
             ForEach(layers.indices, id: \.self) { index in
-                let layer = layers[index]
+                let (layer, phase) = layers[index]
                 SLFill(
                     fraction: layer.fraction,
                     sections: layer.sections,
-                    phase: layer.takesHold ? phase : 0,
+                    phase: phase,
                     tone: layer.tone
                 )
             }
         }
     }
+
+    /// Whether the section that travelled is still there, unmoved, once it
+    /// has landed. Not on a no-limit card, which has no standing fill: its
+    /// sweep fades out. With motion off nothing travelled: the section
+    /// fades in.
+    private var fillStays: Bool { animatesHold && rules.isScored }
 
     // MARK: Gestures
 
@@ -348,9 +373,10 @@ struct TaskCard: View {
         guard hold?.isWaiting != true, !clearingWithoutHold else { return }
         holdTimer?.cancel()
         fingerDown = true
-        var sequence = HoldSequence(rules: rules, count: count)
+        var sequence = HoldSequence(rules: rules, count: holdFill.count(saved: count))
         let effects = sequence.begin()
         hold = sequence
+        expectLanding()
         onHoldChange(true)
         perform(effects)
     }
@@ -369,6 +395,7 @@ struct TaskCard: View {
         if var sequence = hold {
             let effects = sequence.lift()
             hold = nil
+            if sequence.landings == 0 { landingBeat = false }
             perform(effects)
             onHoldChange(false)
         }
@@ -381,7 +408,12 @@ struct TaskCard: View {
             hold = nil
             onHoldChange(false)
         }
-        phase = 0
+        shineTimer?.cancel()
+        shineTimer = nil
+        beatTimer?.cancel()
+        beatTimer = nil
+        landingBeat = false
+        holdFill = HoldFill()
         pressed = false
     }
 
@@ -400,9 +432,10 @@ struct TaskCard: View {
             case .fill(let seconds, let token):
                 // With Reduce Motion or effects off the section does not
                 // travel; it appears when it lands, with a cross-fade.
+                holdFill.begin(from: hold?.count ?? count)
                 if animatesHold {
                     withAnimation(.easeOut(duration: seconds)) {
-                        phase = 1
+                        holdFill.travel()
                     }
                 }
                 holdTimer = Task {
@@ -431,12 +464,18 @@ struct TaskCard: View {
                 send { $0.landed(outcome) }
             case .ask:
                 askForValue()
-            case .settle:
-                // The saved count now covers what the hold was showing.
-                var instant = Transaction()
-                instant.disablesAnimations = !reduceMotion
-                withTransaction(instant) {
-                    phase = 0
+            case .settle(let landed):
+                if fillStays {
+                    // Nothing changes on screen, so nothing may animate.
+                    var instant = Transaction()
+                    instant.disablesAnimations = true
+                    withTransaction(instant) {
+                        holdFill.land(count: landed)
+                    }
+                } else {
+                    withAnimation(.easeOut(duration: SLHoldTiming.landingFade)) {
+                        holdFill.land(count: landed)
+                    }
                 }
             case .feel(let feel):
                 play(feel)
@@ -448,10 +487,8 @@ struct TaskCard: View {
                     }
                 }
             case .drain:
-                if phase != 0 {
-                    withAnimation(.easeOut(duration: SLHoldTiming.drain)) {
-                        phase = 0
-                    }
+                withAnimation(.easeOut(duration: SLHoldTiming.drain)) {
+                    holdFill.drain()
                 }
                 if pressed {
                     withAnimation(.easeOut(duration: SLHoldTiming.drain)) {
@@ -494,6 +531,7 @@ struct TaskCard: View {
         }
         let landed: Bool
         if case .logged = outcome { landed = true } else { landed = false }
+        if !landed { landingBeat = false }
         Task {
             if landed {
                 try? await Task.sleep(for: .seconds(SLSheetTiming.duration))
@@ -567,6 +605,48 @@ struct TaskCard: View {
         if feel.pops && animatesHold {
             popScale = feel == .complete ? SLHoldTiming.completePopScale : SLHoldTiming.popScale
             popCount += 1
+        }
+        // A value task lands under its sheet: what follows the landing
+        // waits for the sheet to go.
+        let wait = rules.tracksValue ? SLSheetTiming.duration : 0
+        if feel.pops && landingBeat { endBeat(after: wait) }
+        if feel.shines { shine(after: wait) }
+    }
+
+    /// A log may be about to complete the tracker card: it keeps its look
+    /// until the beat after the landing is over. Said before the log, since
+    /// the new count can be drawn before anything said after it.
+    private func expectLanding() {
+        guard style == .tracker, !emphasis.isNeutral else { return }
+        beatTimer?.cancel()
+        landingBeat = true
+    }
+
+    private func endBeat(after wait: TimeInterval) {
+        beatTimer?.cancel()
+        beatTimer = Task {
+            try? await Task.sleep(for: .seconds(wait + TrackMotion.completionBeat))
+            if !Task.isCancelled { landingBeat = false }
+        }
+    }
+
+    /// The light over a card just completed, and the light tick as it has
+    /// crossed (DESIGN.md 8.2).
+    private func shine(after wait: TimeInterval) {
+        let style = SLShineStyle.of(animates: animatesHold, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        shineStyle = style
+        // At once where it can be, so that it starts in the pop's own frame.
+        if wait == 0 { shineCount += 1 }
+        shineTimer?.cancel()
+        shineTimer = Task {
+            if wait > 0 {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                shineCount += 1
+            }
+            guard style.sweeps else { return }
+            try? await Task.sleep(for: .seconds(SLShineTiming.sweepEnd))
+            if !Task.isCancelled { shineTicks += 1 }
         }
     }
 

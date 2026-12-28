@@ -307,11 +307,11 @@ import Testing
         #expect(sequence.begin() == [.fill(seconds: SLHoldTiming.firstTravel, token: 1)])
         #expect(sequence.stage == .filling)
         #expect(sequence.arrived(token: 1) == [.log])
-        #expect(sequence.landed(.logged(periodCount: 1)) == [.settle, .feel(.step(number: 1)), .pause(seconds: SLHoldTiming.repeatPause, token: 3)])
+        #expect(sequence.landed(.logged(periodCount: 1)) == [.settle(count: 1), .feel(.step(number: 1)), .pause(seconds: SLHoldTiming.repeatPause, token: 3)])
         #expect(sequence.stage == .pausing)
         #expect(sequence.pauseEnded(token: 3) == [.fill(seconds: SLHoldTiming.repeatTravel, token: 4)])
         #expect(sequence.arrived(token: 4) == [.log])
-        #expect(sequence.landed(.logged(periodCount: 2)) == [.settle, .feel(.complete)])
+        #expect(sequence.landed(.logged(periodCount: 2)) == [.settle(count: 2), .feel(.complete)])
         #expect(sequence.stage == .finished)
         #expect(sequence.landings == 2)
         #expect(sequence.lift() == [])
@@ -324,10 +324,10 @@ import Testing
         var sequence = HoldSequence(rules: rules(.avoid, .atMost, 1), count: 0)
         #expect(sequence.begin() == [.fill(seconds: SLHoldTiming.firstTravel, token: 1)])
         #expect(sequence.arrived(token: 1) == [.log])
-        #expect(sequence.landed(.logged(periodCount: 1)) == [.settle, .feel(.step(number: 1)), .pause(seconds: SLHoldTiming.avoidRepeatPause, token: 3)])
+        #expect(sequence.landed(.logged(periodCount: 1)) == [.settle(count: 1), .feel(.step(number: 1)), .pause(seconds: SLHoldTiming.avoidRepeatPause, token: 3)])
         #expect(sequence.pauseEnded(token: 3) == [.fill(seconds: SLHoldTiming.repeatTravel, token: 4)])
         #expect(sequence.arrived(token: 4) == [.log])
-        #expect(sequence.landed(.logged(periodCount: 2)) == [.settle, .feel(.step(number: 2)), .pause(seconds: SLHoldTiming.avoidRepeatPause, token: 6)])
+        #expect(sequence.landed(.logged(periodCount: 2)) == [.settle(count: 2), .feel(.step(number: 2)), .pause(seconds: SLHoldTiming.avoidRepeatPause, token: 6)])
         #expect(sequence.stage == .pausing)
         // Lifted in the pause: what landed stays, nothing drains.
         #expect(sequence.lift() == [])
@@ -455,7 +455,7 @@ import Testing
         #expect(sequence.pauseBeforeNext(after: 1) == nil)
         _ = arrive(&sequence)
         let effects = sequence.answered(.logged(periodCount: 1))
-        #expect(effects == [.settle, .feel(.step(number: 1))])
+        #expect(effects == [.settle(count: 1), .feel(.step(number: 1))])
         #expect(!sequence.isAsking)
         #expect(sequence.lift() == [])
     }
@@ -463,7 +463,18 @@ import Testing
     @Test func savedOnTheLastRepetitionCompletes() {
         var sequence = HoldSequence(rules: rules(), count: 0)
         _ = arrive(&sequence)
-        #expect(sequence.answered(.logged(periodCount: 1)) == [.settle, .feel(.complete)])
+        #expect(sequence.answered(.logged(periodCount: 1)) == [.settle(count: 1), .feel(.complete)])
+    }
+
+    /// Nothing was saved, so the section may not stay filled: a refused
+    /// log (the count was behind the store) drains as a failed one does.
+    @Test func aLogThatSavedNothingDrains() {
+        for (outcome, expected) in [(HoldOutcome.failed, [HoldEffect.drain]), (.atTarget, [.drain, .feel(.atTarget)])] {
+            var sequence = HoldSequence(rules: rules(), count: 0)
+            _ = arrive(&sequence)
+            #expect(sequence.answered(outcome) == expected)
+            #expect(sequence.landings == 0)
+        }
     }
 
     @Test func cancelledDrainsTheSectionBack() {

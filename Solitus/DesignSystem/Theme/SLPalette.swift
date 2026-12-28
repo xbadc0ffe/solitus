@@ -57,6 +57,11 @@ struct SLPalette: Equatable {
     let seamLight: Color
     let seamGlow: Color
 
+    // The light on a completed card (`SLShine`)
+    let shineBand: Color
+    let shineEdge: Color
+    let shineStill: Color
+
     // Sheets
     let sheetScrim: Color
 
@@ -132,6 +137,9 @@ extension SLPalette {
             seamDark: black.opacity(0.50),
             seamLight: white.opacity(0.36),
             seamGlow: white.opacity(0.08),
+            shineBand: white.opacity(SLShineTiming.bandPeak),
+            shineEdge: white.opacity(SLShineTiming.edgePeak),
+            shineStill: white.opacity(SLShineTiming.stillPeak),
             sheetScrim: black.opacity(0.50),
             lineTotal: white,
             lineBest: Color(red: 255 / 255, green: 164 / 255, blue: 44 / 255),
