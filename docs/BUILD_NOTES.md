@@ -285,6 +285,14 @@ Functional work still open, each waiting on the owner:
 - The guided new-task walk: the engine exists; the questions, screens and way in are to be designed with the owner (DESIGN.md section 13 lists what to settle).
 - Saved filters and custom sorts on Track (DESIGN.md section 13): how they fit the filter button's gestures is the owner's call.
 
+From the owner's notes of 2026-12-27, after testing 26.0.24 (nothing built; the first two need their look and rule settled with the owner first):
+
+- **A weekly task's calendar shows weeks as full bars.** A weekly task's heat calendar on Task details (DESIGN.md 7.3) should look different from a daily task's: each week one bar across the row, in place of seven day cells. To settle: whether the days something was logged on are still marked inside the bar and still open the day editor (6.10); what a monthly task's calendar becomes; the year view; whether the bar's colour is the week's heat (6.8) or its status (6.2).
+- **A card's outline changes before the task is missed.** A different outline on a card that is usually completed and is about to run out, possibly only while the task is on a streak; the owner: "This isn't to emphasize streaks but to suggest what you normally complete, before you miss it." To settle: what "about to be missed" means, most of all for a daily task, which is never expiring under 6.11 (a time of day, or after its usual time); whether "usually completed" is a current streak (6.7) or something else; the look, which must read apart from the red edge of a logged Avoid card (7.2) and not rest on colour alone; and how it sits beside the Expiring filter (6.11) and the streak-at-risk order (6.9).
+- **Logging late and in batches.** Not a change: a rule to keep in mind for the Track order, filed in DESIGN.md 6.9 (Learning from history).
+
+Found while fixing 26.0.23 and not looked into: a press that begins while cards are moving may go to the card arriving at that spot, not the one that was there (seen once in a probe, unverified).
+
 After the functional work is finished: build the App Store page (screenshots, description, keywords, privacy details and the other listing material).
 
 Still to come from the last round of owner feedback: importing every task's history, including the owner's previous app's export, which waits for that file.
