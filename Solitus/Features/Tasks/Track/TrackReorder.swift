@@ -59,6 +59,10 @@ nonisolated enum TrackMotion {
     /// `dimDuration`.
     static let dimDelay: TimeInterval = 0.3
     static let dimDuration: TimeInterval = 0.35
+    /// From a landing to a card that stays where it is turning grey (on
+    /// Task details, or already in its place on Track): as long as a card
+    /// that travels takes, so the shine is over (`SLShineTiming.end`).
+    static var greyInPlace: TimeInterval { completionBeat + dimDelay }
 
     /// A card whose new place is off screen does not fly the whole way (a
     /// spring would cross the screen in a few frames): it accelerates past
@@ -168,9 +172,10 @@ nonisolated struct TrackMove: Hashable, Sendable {
 
     var latestStart: TimeInterval { delays.values.max() ?? 0 }
 
-    /// When a completed card's dim should start.
+    /// When a completed card's dim should start. One that stays in its
+    /// place waits as long as one that leaves, for the shine to end.
     func dimStart(of id: UUID) -> TimeInterval {
-        guard offsets[id] != nil, style != .fade else { return 0 }
+        guard style != .fade else { return 0 }
         return (delays[id] ?? 0) + TrackMotion.dimDelay
     }
 }

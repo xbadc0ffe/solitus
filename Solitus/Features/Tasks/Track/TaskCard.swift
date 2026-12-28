@@ -51,8 +51,9 @@ struct TaskCard: View {
     /// The last landing's feel; each new one plays its haptic.
     @State private var landing: HoldLanding?
     /// On Task details, where nothing moves, the card itself keeps its look
-    /// for a beat after a landing, as Track does with `holdsDim`. True
-    /// from before the log (`expectLanding`) to the end of the beat.
+    /// until the light has gone (`TrackMotion.greyInPlace`), as Track does
+    /// with `holdsDim`. True from the start of a section that may land
+    /// (`expectLanding`) to the end of the beat after the last.
     @State private var landingBeat = false
     @State private var beatTimer: Task<Void, Never>?
     /// Counts the shines, one for each landing that completed the task,
@@ -71,9 +72,9 @@ struct TaskCard: View {
     @State private var fingerDown = false
     /// A hold on a card with nothing to add presses it in (DESIGN.md 8.2).
     @State private var pressed = false
-    /// The clear sheet was opened by VoiceOver, with no hold: Track keeps
-    /// the order still until it answers, as for a hold.
-    @State private var clearingWithoutHold = false
+    /// The clear sheet or the value sheet was opened by VoiceOver, with no
+    /// hold: Track keeps the order still until it answers, as for a hold.
+    @State private var sheetWithoutHold = false
 
     private var count: Int { snapshot.periodCount }
 
@@ -94,8 +95,8 @@ struct TaskCard: View {
 
     /// Waiting, at rest, done or a slip (`SLCardEmphasis`, DESIGN.md 7.2).
     /// On Track a completed card keeps its look until it has settled in its
-    /// new place, then turns grey; on Task details, for the beat a Track
-    /// card waits before it moves.
+    /// new place, then turns grey; on Task details, once the
+    /// shine is over.
     private var emphasis: SLCardEmphasis {
         CardStatusFormatter.emphasis(rules: rules, snapshot: snapshot, settled: !holdsDim && !landingBeat)
     }
@@ -240,6 +241,10 @@ struct TaskCard: View {
             expectLanding()
             // A value task asks for its number first, as a hold does.
             if HoldSequence(rules: rules, count: count).asksForValue {
+                // No finger holds Track still: the card does, until the
+                // sheet has gone.
+                sheetWithoutHold = true
+                onHoldChange(true)
                 askForValue()
                 return
             }
@@ -373,13 +378,12 @@ struct TaskCard: View {
     /// follows; this view only performs its effects (DESIGN.md 8.2).
     private func beginHold() {
         // A sheet still waiting for its answer belongs to the hold before.
-        guard hold?.isWaiting != true, !clearingWithoutHold else { return }
+        guard hold?.isWaiting != true, !sheetWithoutHold else { return }
         holdTimer?.cancel()
         fingerDown = true
         var sequence = HoldSequence(rules: rules, count: holdFill.count(saved: count))
         let effects = sequence.begin()
         hold = sequence
-        expectLanding()
         onHoldChange(true)
         perform(effects)
     }
@@ -398,7 +402,6 @@ struct TaskCard: View {
         if var sequence = hold {
             let effects = sequence.lift()
             hold = nil
-            if sequence.landings == 0 { landingBeat = false }
             perform(effects)
             onHoldChange(false)
         }
@@ -436,6 +439,9 @@ struct TaskCard: View {
                 // With Reduce Motion or effects off the section does not
                 // travel; it appears when it lands, with a cross-fade.
                 holdFill.begin(from: hold?.count ?? count)
+                // Each section may be the one that completes the task, and
+                // the beat after the one before it can end sooner.
+                expectLanding()
                 if animatesHold {
                     withAnimation(.easeOut(duration: seconds)) {
                         holdFill.travel()
@@ -493,6 +499,8 @@ struct TaskCard: View {
                 withAnimation(.easeOut(duration: SLHoldTiming.drain)) {
                     holdFill.drain()
                 }
+                // Nothing more lands; what did keeps its beat.
+                if landingBeat { endBeat(after: 0) }
                 if pressed {
                     withAnimation(.easeOut(duration: SLHoldTiming.drain)) {
                         pressed = false
@@ -540,6 +548,10 @@ struct TaskCard: View {
                 try? await Task.sleep(for: .seconds(SLSheetTiming.duration))
                 onLanded()
             }
+            if sheetWithoutHold {
+                sheetWithoutHold = false
+                onHoldChange(false)
+            }
             if !fingerDown, hold != nil {
                 hold = nil
                 onHoldChange(false)
@@ -555,7 +567,7 @@ struct TaskCard: View {
     private func offerClear(fromHold: Bool) {
         if !fromHold {
             // No finger holds Track still: the card does, until the answer.
-            clearingWithoutHold = true
+            sheetWithoutHold = true
             onHoldChange(true)
         }
         router.sheet = .clearTask(ClearRequest(task: task, weekStart: settings.weekStart) { result in
@@ -576,8 +588,8 @@ struct TaskCard: View {
             if result.changed {
                 onCleared()
             }
-            if clearingWithoutHold {
-                clearingWithoutHold = false
+            if sheetWithoutHold {
+                sheetWithoutHold = false
                 onHoldChange(false)
             }
             if !fingerDown, hold != nil {
@@ -628,7 +640,7 @@ struct TaskCard: View {
     private func endBeat(after wait: TimeInterval) {
         beatTimer?.cancel()
         beatTimer = Task {
-            try? await Task.sleep(for: .seconds(wait + TrackMotion.completionBeat))
+            try? await Task.sleep(for: .seconds(wait + TrackMotion.greyInPlace))
             if !Task.isCancelled { landingBeat = false }
         }
     }

@@ -45,6 +45,7 @@ import Testing
         #expect(SLShineTiming.sweepEnd <= TrackMotion.completionBeat + 1e-9)
         #expect(SLHoldTiming.popRise + SLHoldTiming.popSettle <= TrackMotion.completionBeat)
         #expect(SLShineTiming.end <= TrackMotion.completionBeat + TrackMotion.dimDelay)
+        #expect(SLShineTiming.end <= TrackMotion.greyInPlace)
         #expect(SLShineTiming.stillRise + SLShineTiming.stillFade <= TrackMotion.completionBeat + 1e-9)
     }
 

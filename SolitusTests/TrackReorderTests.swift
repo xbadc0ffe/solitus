@@ -128,7 +128,7 @@ import Testing
         #expect(move.offsets.isEmpty)
         #expect(move.travellers.isEmpty)
         #expect(move.completed == [ids[0]])
-        #expect(move.dimStart(of: ids[0]) == 0)
+        #expect(move.dimStart(of: ids[0]) == TrackMotion.dimDelay, "the shine ends first")
     }
 
     /// The minute moving on reorders unfinished cards: no traveller, no
