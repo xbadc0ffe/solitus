@@ -59,6 +59,14 @@ nonisolated enum TrackMotion {
     /// `dimDuration`.
     static let dimDelay: TimeInterval = 0.3
     static let dimDuration: TimeInterval = 0.35
+    /// The check mark of a card turning grey: the count slides aside over
+    /// `dimDuration`, and the mark fades and grows into the room it leaves,
+    /// from `markScale`, both ending together.
+    static var markDelay: TimeInterval { dimDuration * 0.55 }
+    static var markFade: TimeInterval { dimDuration - markDelay }
+    static let markScale = 0.6
+    /// Undone or cleared, the mark goes quickly, ahead of the count.
+    static let markRemoval: TimeInterval = 0.08
     /// From a landing to a card that stays where it is turning grey (on
     /// Task details, or already in its place on Track): as long as a card
     /// that travels takes, so the shine is over (`SLShineTiming.end`).

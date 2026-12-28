@@ -84,10 +84,15 @@ nonisolated struct HoldFill: Hashable, Sendable {
     }
 
     /// The snapshot changed. Once it shows the landing, or has gone down
-    /// (an undo, a new day), it is to be believed again.
+    /// (an undo, a new day), it is to be believed again. A section under
+    /// way when the count goes down (a value sheet left open into the next
+    /// day) stands on the new count from there, and drains back to that.
     mutating func savedChanged(from old: Int, to new: Int) {
-        guard case .landed(let count) = stage else { return }
-        if new >= count || new < old { stage = .resting }
+        switch stage {
+        case .resting: break
+        case .filling: if new < old { stage = .filling(from: new) }
+        case .landed(let count): if new >= count || new < old { stage = .resting }
+        }
     }
 
     /// Long enough: believe the snapshot, whatever it shows (a landing

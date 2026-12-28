@@ -12,14 +12,7 @@ The one list of pending work. An item is added as soon as it is agreed or report
 - **Guided new-task walk.** The engine exists. The questions, screens and way in are designed with the owner before any is built (DESIGN.md section 13 lists what to settle).
 - **Saved filters and custom sorts on Track.** How they fit the filter button's gestures is the owner's call.
 - **Widgets.** A today list, a single task, a heat map, a trend. The snapshot they read is written (DESIGN.md section 10). Still needed: an extension target with its own bundle ID and the App Group entitlement (made by hand in the developer portal, BUILD_NOTES.md section 3), the three files in `Solitus/Shared` added to it, and the widgets with their timelines.
-- **Import of every task's history**, including from the owner's previous app. Waits for that app's export file.
-
-## To look into
-
-- A press that begins while cards are moving may go to the card arriving at that spot, not the one that was there. Seen once in a probe, unverified.
-
-- As a completed card turns grey, its count slides right to make room for the check mark and lies over the word "Complete" for about 0.2 s (seen on the tracker card's recording, 2026-12-28).
-- Cancelling the value sheet of a task with a target of two or more, left open since before the day changed, may show yesterday's fill for up to 2 s. Found by reading the code; nothing wrong is saved.
+- **Import of every task's history**, including from the owner's previous app. Waits for that app's export file. Next up: the owner is getting the file (2026-12-28). The fixes in 26.0.29 are uploaded together with it, not before.
 
 ## Before the public release
 

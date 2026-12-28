@@ -251,6 +251,22 @@ import Testing
         #expect(!choreographer.offsets.isEmpty)
     }
 
+    /// A travelling card takes no touches while it passes over the others,
+    /// so a press meant for the card beneath it reaches that card; it can
+    /// be pressed again once it has arrived, before the move has settled.
+    @Test(arguments: [TrackMoveStyle.choreographed, .plain])
+    func aCardPassingOverOthersTakesNoTouches(style: TrackMoveStyle) async throws {
+        let choreographer = TrackChoreographer()
+        choreographer.gridSizeChanged(CGSize(width: 370, height: phone.height(for: 8)))
+        choreographer.update(target: slots([0, 1, 2, 3, 4, 5, 6, 7], groups: [7: .met]), visible: true, style: style)
+        #expect(choreographer.passing.isEmpty)
+        choreographer.update(target: slots([1, 2, 3, 4, 5, 6, 0, 7], groups: [0: .met, 7: .met]), visible: true, style: style)
+        #expect(try await waitUntil { isMoving(choreographer) }, "the move did not start")
+        #expect(choreographer.passing == [ids[0]], "only the card on top, not those closing up")
+        #expect(try await waitUntil { choreographer.passing.isEmpty }, "the card never took touches again")
+        #expect(isMoving(choreographer), "it took none until the whole move had settled")
+    }
+
     // MARK: A change that arrives mid-move and must wait
 
     /// Whether cards are on their way: travelling (an offset), or faded out

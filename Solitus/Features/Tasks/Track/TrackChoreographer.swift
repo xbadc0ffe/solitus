@@ -40,6 +40,10 @@ final class TrackChoreographer {
     /// Travelling cards that are off the page: their surfaces blur what
     /// they pass over, until they arrive.
     private(set) var lifted: Set<UUID> = []
+    /// Travelling cards still on their way over the others. A touch goes to
+    /// the card drawn on top, so these take none: a press meant for the
+    /// card beneath reaches it.
+    private(set) var passing: Set<UUID> = []
     /// Completed cards whose dim may now arrive.
     private(set) var dimReleased: Set<UUID> = []
     /// Cards faded out for a move without travel.
@@ -276,9 +280,11 @@ final class TrackChoreographer {
             lifts[id, default: 0] += 1
         }
         lifted.formUnion(move.lifted)
+        passing = move.travellers
         let arrival = TrackMotion.liftRise + TrackMotion.travelResponse * 0.4
         after(arrival) { choreographer in
             choreographer.lifted.subtract(move.lifted)
+            choreographer.passing = []
         }
         for id in move.completed {
             after(move.dimStart(of: id)) { $0.dimReleased.insert(id) }
@@ -340,6 +346,7 @@ final class TrackChoreographer {
             delays = [:]
             travellers = []
             lifted = []
+            passing = []
             exiting = []
             hidden = []
             dimReleased = []
@@ -387,6 +394,7 @@ struct TrackSlotView: View {
             .opacity(isHidden ? 0 : 1)
             .animation(.easeInOut(duration: isHidden ? TrackMotion.fadeOut : TrackMotion.fadeIn), value: isHidden)
             .zIndex(choreographer.travellers.contains(id) ? 1 : 0)
+            .allowsHitTesting(!choreographer.passing.contains(id))
     }
 
     /// Rises as it leaves, settles back exactly to its size as it arrives.

@@ -291,12 +291,23 @@ struct TaskCard: View {
         .slTint(task.tintHex)
     }
 
+    /// The check mark comes in once the count has moved aside for it, not
+    /// under the count, and is gone before the count moves back.
+    private var doneMark: some View {
+        SLDoneMark()
+            .transition(.asymmetric(
+                insertion: .opacity.combined(with: .scale(scale: animatesHold ? TrackMotion.markScale : 1, anchor: .leading))
+                    .animation(.easeOut(duration: TrackMotion.markFade).delay(TrackMotion.markDelay)),
+                removal: .opacity.animation(.easeOut(duration: TrackMotion.markRemoval))
+            ))
+    }
+
     /// The status, large, with its caption beside it; a done card's check
     /// mark before it.
     private func statusLine(caption: String?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if emphasis.showsCheckMark {
-                SLDoneMark()
+                doneMark
             }
             Text(status.value)
                 .font(theme.font(.status))
@@ -319,7 +330,7 @@ struct TaskCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if emphasis.showsCheckMark {
-                    SLDoneMark()
+                    doneMark
                 }
                 Text(status.value)
                     .font(theme.font(.status))

@@ -151,6 +151,30 @@ import Testing
         #expect(never.count(saved: 0) == 0)
     }
 
+    /// A value sheet left open into the next day: the count goes down under
+    /// it. Cancelled, the card shows the new day at once, not the day
+    /// before's fill until the wait for a landing ends; saved, it shows the
+    /// new day's first.
+    @Test func aNewDayUnderAnOpenSectionIsBelieved() {
+        let rules = rules(.do, .exactly, 3)
+        var cancelled = HoldFill()
+        cancelled.begin(from: 2)
+        cancelled.travel()
+        cancelled.savedChanged(from: 2, to: 0)
+        #expect(isClose(shown(cancelled, rules, saved: 0), 1.0 / 3))
+        cancelled.drain()
+        #expect(cancelled.count(saved: 0) == 0)
+        #expect(shown(cancelled, rules, saved: 0) == 0)
+
+        var saved = HoldFill()
+        saved.begin(from: 2)
+        saved.travel()
+        saved.savedChanged(from: 2, to: 0)
+        saved.savedChanged(from: 0, to: 1)
+        saved.land(count: 1)
+        #expect(isClose(shown(saved, rules, saved: 1), 1.0 / 3))
+    }
+
     /// Waiting ends only at a landing: not while a section fills.
     @Test func aSectionInProgressIsNotCutShort() {
         var fill = HoldFill()
