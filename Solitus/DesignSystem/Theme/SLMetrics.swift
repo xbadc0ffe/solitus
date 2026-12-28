@@ -21,6 +21,10 @@ struct SLMetrics: Equatable {
     var statCardHeight: CGFloat = 72
     var yearTileHeight: CGFloat = 80
     var heatCellGap: CGFloat = 7
+    /// A week's bar, width over height: as tall as a day cell on the same
+    /// calendar, so a day in it is at least as large to tap.
+    var heatBarAspect: CGFloat = 7.7
+    var heatMonthAspect: CGFloat = 1.8
     var rowHeight: CGFloat = 56
 
     // Chrome
@@ -35,6 +39,8 @@ struct SLMetrics: Equatable {
     var wellRadius: CGFloat = 14
     var selectedSegmentRadius: CGFloat = 11
     var heatCellRadius: CGFloat = 7
+    /// A week's bar and a month's tile on the heat calendar.
+    var heatBarRadius: CGFloat = 12
     var yearTileRadius: CGFloat = 12
     var sheetRadius: CGFloat = 28
 

@@ -184,6 +184,13 @@ extension SLPalette {
         guard let last = heatNumber.indices.last else { return textPrimary }
         return heatNumber[min(max(step, 0), last)]
     }
+
+    /// The same for a quiet number, at full strength with Increase Contrast.
+    func heatQuietNumberColor(step: Int) -> Color {
+        let levels = SLPaletteLevels.heatNumberQuiet
+        guard !increasedContrast, let last = levels.indices.last else { return heatNumberColor(step: step) }
+        return heatNumberColor(step: step).opacity(levels[min(max(step, 0), last)])
+    }
 }
 
 extension Color {

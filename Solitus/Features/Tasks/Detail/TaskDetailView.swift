@@ -105,14 +105,7 @@ struct TaskDetailView: View {
                 // Each section can be hidden per task (DESIGN.md 7.3); the
                 // page's spacing closes up behind it.
                 if sections.calendar {
-                    HeatCalendar(
-                        heat: calc.heat.heat(for: history, today: now.today),
-                        today: now.today,
-                        weekStart: weekStart,
-                        initialMode: DebugLaunch.heatYearView ? .year : .month,
-                        marksLoggedDays: history.rules.kind == .avoid,
-                        onSelectDay: { router.sheet = .editDay(task, $0) }
-                    )
+                    calendar(history: history, calc: calc, weekStart: weekStart)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("detail-calendar")
                     .id(DetailSection.calendar)
@@ -160,6 +153,38 @@ struct TaskDetailView: View {
     /// The sections a debug launch can scroll to.
     private enum DetailSection: String {
         case calendar, graph, log
+    }
+
+    /// The heat calendar in the shape of the task's period: days, weeks as
+    /// full bars, or twelve months over their days (DESIGN.md 7.3).
+    private func calendar(history: TaskHistory, calc: TaskCalc, weekStart: Int) -> some View {
+        let today = now.today
+        let heat: [DayKey: HeatValue]
+        let layout: HeatCalendar.Layout
+        switch history.rules.period {
+        case .daily:
+            heat = calc.heat.heat(for: history, today: today)
+            layout = .days
+        case .weekly:
+            heat = calc.heat.periodHeatByDay(for: history, today: today)
+            layout = .weeks
+        case .monthly:
+            heat = calc.heat.heat(for: history, today: today)
+            layout = .months(calc.heat.periodHeat(for: history, today: today))
+        }
+        // A daily Do task's lit days are its logged ones already.
+        let marksDays = history.rules.kind == .avoid || history.rules.period != .daily
+        return HeatCalendar(
+            heat: heat,
+            today: today,
+            weekStart: weekStart,
+            layout: layout,
+            initialMode: DebugLaunch.heatYearView ? .year : (DebugLaunch.heatMonthView ? .month : nil),
+            loggedDays: marksDays ? HeatCalculator.loggedDays(in: history, today: today) : nil,
+            onSelectDay: { router.sheet = .editDay(task, $0) }
+        )
+        // A new period from the form starts the calendar afresh.
+        .id(history.rules.period)
     }
 
     private func graphPanel(history: TaskHistory, calc: TaskCalc) -> some View {

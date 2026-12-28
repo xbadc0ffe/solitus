@@ -4,11 +4,26 @@ import SwiftUI
 /// arrows over either a month of numbered day cells or a year of month
 /// tiles. Tapping the title switches between the two.
 ///
+/// A weekly task's month view shows each week as one full bar, and a
+/// monthly task's year view each month as one solid tile, which it opens on
+/// (`Layout`).
+///
 /// Used on Task details with one task's heat and on Trends with all-tasks
 /// heat (DESIGN.md 6.8). On Task details a day up to today is a button that
 /// opens the day editor (`onSelectDay`).
 struct HeatCalendar: View {
     enum Mode { case month, year }
+
+    /// What one heat stands for.
+    enum Layout {
+        /// Each day has its own: a daily task, and all tasks on Trends.
+        case days
+        /// Each week has one. `heat` holds the week's on each of its days.
+        case weeks
+        /// Each month has one, by the month's first day; the days under a
+        /// month show `heat`.
+        case months([DayKey: HeatValue])
+    }
 
     let heat: [DayKey: HeatValue]
     let today: DayKey
@@ -17,10 +32,11 @@ struct HeatCalendar: View {
     /// A day up to today was tapped in the month view. Nil: days are not
     /// buttons.
     let onSelectDay: ((DayKey) -> Void)?
-    /// Mark the days with something logged (an Avoid task's calendar,
-    /// whose heat builds up and cools, DESIGN.md 6.8), and say so to
-    /// VoiceOver.
-    let marksLoggedDays: Bool
+    let layout: Layout
+    /// The days with something logged, to mark with a dot and say to
+    /// VoiceOver, where a day's heat does not tell (an Avoid task's builds
+    /// up and cools, a week's is shared; DESIGN.md 6.8). Nil: no marks.
+    let loggedDays: Set<DayKey>?
 
     @Environment(\.slTheme) private var theme
 
@@ -32,16 +48,20 @@ struct HeatCalendar: View {
         heat: [DayKey: HeatValue],
         today: DayKey,
         weekStart: Int,
-        initialMode: Mode = .month,
-        marksLoggedDays: Bool = false,
+        layout: Layout = .days,
+        initialMode: Mode? = nil,
+        loggedDays: Set<DayKey>? = nil,
         onSelectDay: ((DayKey) -> Void)? = nil
     ) {
         self.heat = heat
         self.today = today
         self.weekStart = min(max(weekStart, 1), 7)
-        self.marksLoggedDays = marksLoggedDays
+        self.layout = layout
+        self.loggedDays = loggedDays
         self.onSelectDay = onSelectDay
-        _mode = State(initialValue: initialMode)
+        var opening = Mode.month
+        if case .months = layout { opening = .year }
+        _mode = State(initialValue: initialMode ?? opening)
         _year = State(initialValue: today.year)
         _month = State(initialValue: today.month)
     }
@@ -58,11 +78,13 @@ struct HeatCalendar: View {
             titleBar
             Group {
                 switch mode {
-                case .month: monthView
+                case .month:
+                    if case .weeks = layout { weeksView } else { monthView }
                 case .year:
-                    YearHeatView(heat: heat, today: today, weekStart: weekStart, year: year) { chosen in
-                        month = chosen
-                        withAnimation(.easeInOut(duration: 0.2)) { mode = .month }
+                    if case .months(let monthHeat) = layout {
+                        MonthHeatView(heat: monthHeat, today: today, year: year, onSelect: open)
+                    } else {
+                        YearHeatView(heat: heat, today: today, weekStart: weekStart, year: year, onSelect: open)
                     }
                 }
             }
@@ -74,6 +96,11 @@ struct HeatCalendar: View {
         .padding(.top, 6)
         .padding(.bottom, theme.metrics.innerPadding)
         .background(SLSurface(role: .panel))
+    }
+
+    private func open(month chosen: Int) {
+        month = chosen
+        withAnimation(.easeInOut(duration: 0.2)) { mode = .month }
     }
 
     // MARK: Title bar
@@ -106,6 +133,11 @@ struct HeatCalendar: View {
 
             Spacer(minLength: 0)
             Button {
+                // The year may have been changed under a month that, in this
+                // one, is still to come; a monthly task's cannot be opened.
+                if case .months = layout, mode == .year, year == today.year {
+                    month = min(month, today.month)
+                }
                 withAnimation(.easeInOut(duration: 0.2)) {
                     mode = mode == .month ? .year : .month
                 }
@@ -184,17 +216,91 @@ struct HeatCalendar: View {
         }
     }
 
+    // MARK: Weeks
+
+    /// A weekly task's month: whole weeks, each one bar, those that cross
+    /// into a neighbouring month included.
+    private var weeksView: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 0) {
+                ForEach(0..<7, id: \.self) { index in
+                    Text(HeatCalendar.weekdayInitial((weekStart - 1 + index) % 7 + 1))
+                        .font(theme.font(.caption))
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .accessibilityHidden(true)
+
+            VStack(spacing: theme.metrics.heatCellGap) {
+                ForEach(PeriodCalculator(weekStart: weekStart).weeks(year: year, month: month), id: \.start) { week in
+                    weekBar(week)
+                }
+            }
+        }
+    }
+
+    private func weekBar(_ week: PeriodSpan) -> some View {
+        let state: SLHeatCell.State = week.start > today ? .future : .heat(step: heat[week.start]?.step ?? 0)
+        return SLHeatBar(state: state) {
+            ForEach(week.days, id: \.self) { day in
+                weekDay(day, state: state)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(weekLabel(week, state: state))
+        .accessibilityIdentifier("week-" + week.start.string)
+    }
+
+    @ViewBuilder
+    private func weekDay(_ day: DayKey, state: SLHeatCell.State) -> some View {
+        let logged = loggedDays?.contains(day) == true
+        let segment = SLHeatBarDay(
+            day: day.day,
+            state: state,
+            isQuiet: day > today || day.month != month,
+            isToday: day == today,
+            isMarked: logged
+        )
+        let name = HeatCalendar.dayName(day) + (day == today ? ", today" : "")
+        if let onSelectDay, day <= today {
+            Button { onSelectDay(day) } label: { segment }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(name + (logged ? ", logged" : ", nothing logged"))
+                .accessibilityHint("Edits this day")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("day-" + day.string)
+        } else {
+            segment
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(day > today ? name + ", not yet" : name)
+        }
+    }
+
+    /// "Week of November 15 to 21, logged on 2 days, level 3 of 5".
+    private func weekLabel(_ week: PeriodSpan, state: SLHeatCell.State) -> String {
+        let end = week.end.month == week.start.month ? String(week.end.day) : HeatCalendar.dayName(week.end)
+        let name = "Week of \(HeatCalendar.dayName(week.start)) to \(end)"
+        guard case .heat(let step) = state else { return name + ", not yet" }
+        let logged = week.days.filter { loggedDays?.contains($0) == true }.count
+        let mark = logged == 0 ? "nothing logged" : "logged on \(logged) \(logged == 1 ? "day" : "days")"
+        return "\(name), \(mark), level \(step) of \(HeatCalculator.maxStep)"
+    }
+
+    // MARK: Days
+
     @ViewBuilder
     private func dayCell(_ day: DayKey, number: Int) -> some View {
         let step = heat[day]?.step ?? 0
-        let logged = (heat[day]?.amount ?? 0) > 0
+        let logged = loggedDays?.contains(day) == true
         let cell = SLHeatCell(
             day: number,
             state: day > today ? .future : .heat(step: step),
             isToday: day == today,
-            isMarked: marksLoggedDays && logged && day <= today
+            isMarked: logged
         )
-        let mark = marksLoggedDays ? (logged ? "logged, " : "nothing logged, ") : ""
+        let mark = loggedDays != nil ? (logged ? "logged, " : "nothing logged, ") : ""
         let label = day > today
             ? "\(HeatCalendar.monthName(month)) \(number), not yet"
             : "\(HeatCalendar.monthName(month)) \(number), \(mark)level \(step) of \(HeatCalculator.maxStep)"
@@ -223,6 +329,11 @@ struct HeatCalendar: View {
     static func monthName(_ month: Int) -> String {
         let names = symbols.monthSymbols
         return names.indices.contains(month - 1) ? names[month - 1] : ""
+    }
+
+    /// "November 15".
+    static func dayName(_ day: DayKey) -> String {
+        "\(monthName(day.month)) \(day.day)"
     }
 
     static func shortMonthName(_ month: Int) -> String {
