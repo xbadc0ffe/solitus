@@ -2,10 +2,6 @@
 
 The one list of pending work. An item is added as soon as it is agreed or reported, and removed when it is built, its details then going to `docs/DESIGN.md` (the spec) or `docs/BUILD_NOTES.md` (what was checked). Longer design notes for an item live where the item points. What has not been seen or felt on a phone is in `docs/BUILD_NOTES.md` section 4.
 
-## Being built
-
-- **Completion of a hold** (owner, 2026-12-27). The fill stays full when the hold lands instead of filling a second time; a short shine crosses the card, with a subtle haptic to match.
-
 ## To refine with the owner
 
 - **When the glow shows** (DESIGN.md 6.12, first version in 26.0.26). The owner wants to go on working on its rule. Known so far: the dailies must not all light up at once at 8 PM, which can still happen when many are on a streak of 3 or more; a streak's allowed gap counts; it is meant to suggest what is normally completed, not to show off streaks.
