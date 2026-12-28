@@ -7,7 +7,7 @@ import Foundation
 /// Why it exists: a landing saves the new count at once, but the count the
 /// card is given (its snapshot) can come a render or more later. Track's
 /// page is rebuilt outside the card, and in the simulator the new count
-/// reached a card about 0.1 to 0.3 s after its landing. Until 26.0.25 the
+/// reached a card about 0.1 to 0.3 s after its landing. Before this, the
 /// card dropped the hold's phase at the landing and drew the old count for
 /// that long, so a full card emptied and then filled a second time.
 ///
