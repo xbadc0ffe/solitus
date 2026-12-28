@@ -50,6 +50,14 @@ nonisolated enum SLHoldTiming {
     static let repeatTravel: TimeInterval = 0.48
     /// A lift in mid-fill: how long the section in progress drains back.
     static let drain: TimeInterval = 0.25
+    /// Where a landing's fill does not simply stay (a section appearing
+    /// with Reduce Motion, a no-limit card's sweep, which has no standing
+    /// fill to join): how long the cross-fade takes.
+    static let landingFade: TimeInterval = 0.25
+    /// How long the fill stands on a landing's count while the card's own
+    /// count has not shown it (`HoldFill`). It comes within a few tenths of
+    /// a second; this only ends the wait if it never does.
+    static let landingWait: TimeInterval = 2
 
     // MARK: The landing
 

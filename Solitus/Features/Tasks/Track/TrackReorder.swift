@@ -13,8 +13,10 @@ import Foundation
 /// cards, and its dim arrives as it settles (`dimDelay`, `dimDuration`).
 /// The cards it passes close up behind it, one after another (`stagger`).
 nonisolated enum TrackMotion {
-    /// From a landing to the earliest moment the cards move.
-    static let completionBeat: TimeInterval = 0.45
+    /// From a landing to the earliest moment the cards move: the pop
+    /// (0.4 s) and the completing shine's sweep (`SLShineTiming.sweepEnd`)
+    /// are over by then. It was 0.45 s before the shine.
+    static let completionBeat: TimeInterval = 0.6
     /// From the finger lifting to the earliest moment the cards move.
     static let liftDelay: TimeInterval = 0.12
     /// From an undo or redo by shaking to the earliest moment the cards

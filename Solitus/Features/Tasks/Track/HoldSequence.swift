@@ -56,6 +56,10 @@ nonisolated enum HoldFeel: Hashable, Sendable {
     /// Whether the card pops: every landing that saved something.
     var pops: Bool { self != .atTarget && self != .offer }
 
+    /// Whether light crosses the card (`SLShine`): only for the landing
+    /// that completes a Do task. An Avoid log is not celebrated.
+    var shines: Bool { self == .complete }
+
     /// The feel of a landing that left the period's count at `count`.
     static func landing(rules: TaskRules, count: Int, number: Int) -> HoldFeel {
         if rules.kind == .do && rules.isScored && count == rules.doTarget {
@@ -97,9 +101,9 @@ nonisolated enum HoldEffect: Hashable, Sendable {
     /// go, open the clear sheet, and report its answer with
     /// `offerAnswered()`. The hold waits, whether or not the finger lifts.
     case offer
-    /// The saved count now covers the section that travelled: clear the
-    /// hold's phase at once, without animation.
-    case settle
+    /// Saved: the period's count is now `count`, which covers the section
+    /// that travelled. The fill stays as it is (`HoldFill.land`).
+    case settle(count: Int)
     /// Play the landing's haptic and pop.
     case feel(HoldFeel)
     /// Keep still for `seconds`, then call `pauseEnded(token:)`.
@@ -248,13 +252,14 @@ nonisolated struct HoldSequence: Hashable, Sendable {
             if let pause = pauseBeforeNext(after: periodCount) {
                 stage = .pausing
                 token += 1
-                return [.settle, .feel(feel), .pause(seconds: pause, token: token)]
+                return [.settle(count: periodCount), .feel(feel), .pause(seconds: pause, token: token)]
             }
             stage = .finished
-            return [.settle, .feel(feel)]
+            return [.settle(count: periodCount), .feel(feel)]
         case .atTarget:
             stage = .finished
-            return [.settle, .feel(.atTarget)]
+            // Nothing was saved, so nothing may stay filled.
+            return [.drain, .feel(.atTarget)]
         case .failed:
             stage = .finished
             return [.drain]
