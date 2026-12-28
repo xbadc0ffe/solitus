@@ -11,8 +11,8 @@ Phases 0 to 7 of DESIGN.md section 11 are built. Everything was built and tested
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) and iPad mini (A17 Pro) for the wide-screen layout, in both orientations, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 886 tests in 89 suites, all pass (2026-12-28, schema version 3) |
-| UI tests | 114 tests (51 in `SolitusUITests`, 12 in `AccessibilityUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 8 in `TrackFilterUITests`, 6 in `ClearSheetUITests`, 5 in `TaskNotesUITests`, 5 in `SolitusSmokeTests`, 4 in `WideLayoutUITests`, 3 in `FirstRunUITests`), 2026-12-28, `scripts/smoke --full-ui`: all pass |
+| Unit tests | 915 tests in 91 suites, all pass (2026-12-28, schema version 3) |
+| UI tests | 122 tests (51 in `SolitusUITests`, 12 in `AccessibilityUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 8 in `TrackFilterUITests`, 6 in `ClearSheetUITests`, 5 in `TaskNotesUITests`, 5 in `SolitusSmokeTests`, 5 in `HeatCalendarUITests`, 4 in `WideLayoutUITests`, 3 in `FirstRunUITests`, 3 in `WarningEdgeUITests`), 2026-12-28, in three parts on three iPhone 17 simulators at once: all pass, `testAuditSheets` on its rerun (the first time it met the system keyboard's empty suggestion bar on a new, busy simulator) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -292,4 +292,4 @@ Search for `// OPEN:`. Each uses the default stated in DESIGN.md section 12.
 
 Pending work is in `TODO.md` at the repository root.
 
-The last TestFlight upload is 26.0.24, on 2026-12-22 (build 202612222042). The one before it was 26.0.22, on 2026-12-18 (build 202612182104). The store has been at schema version 3 since 26.0.13.
+26.0.25 to 26.0.28 (calendars that suit the period, the warning edge, the completion's shine) are built and not uploaded. The last TestFlight upload is 26.0.24, on 2026-12-22 (build 202612222042). The one before it was 26.0.22, on 2026-12-18 (build 202612182104). The store has been at schema version 3 since 26.0.13.

@@ -18,6 +18,9 @@ The one list of pending work. An item is added as soon as it is agreed or report
 
 - A press that begins while cards are moving may go to the card arriving at that spot, not the one that was there. Seen once in a probe, unverified.
 
+- As a completed card turns grey, its count slides right to make room for the check mark and lies over the word "Complete" for about 0.2 s (seen on the tracker card's recording, 2026-12-28).
+- Cancelling the value sheet of a task with a target of two or more, left open since before the day changed, may show yesterday's fill for up to 2 s. Found by reading the code; nothing wrong is saved.
+
 ## Before the public release
 
 - Remove the "Testing" group in Settings, and `SampleData` from release builds.
