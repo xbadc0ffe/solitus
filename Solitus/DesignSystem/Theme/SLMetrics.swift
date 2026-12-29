@@ -39,6 +39,10 @@ struct SLMetrics: Equatable {
     var wellRadius: CGFloat = 14
     var selectedSegmentRadius: CGFloat = 11
     var heatCellRadius: CGFloat = 7
+    /// A choice button's nearly square corners (`SLChoiceButton`).
+    var choiceRadius: CGFloat = 5
+    /// How far a choice button stands off the page.
+    var choiceRise: CGFloat = 3
     /// A week's bar and a month's tile on the heat calendar.
     var heatBarRadius: CGFloat = 12
     var yearTileRadius: CGFloat = 12

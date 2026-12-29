@@ -176,4 +176,53 @@ private func moment(_ text: String) -> Date? { ISO8601DateFormatter().date(from:
         choice.choose(.existing(UUID()))
         #expect(choice.resolution == .undecided)
     }
+
+    @Test func settingsChangeWithTheImportAndComeBack() throws {
+        let fixture = try StoreFixture()
+        let task = try fixture.makeTask(target: 2, created: nov(5))
+        var form = TaskDraft(task: task, appDay: clock.appDay)
+        form.setSlot(SlotRule(index: 0, minutes: 480), at: 0)
+        form.remindersEnabled = true
+        form.apply(to: task, context: fixture.context, now: clock.now)
+        let store = EntryStore(context: fixture.context, clock: clock)
+        let before = task.rules(in: clock.appDay), slots = task.slotRules, stat = task.quickStatRaw
+        let writes = HistoryWrites(added: [nov(6): [HistoryLog(amount: 1, value: 12.5)]], firstDay: nov(6))
+        let settings = HistorySettings(recordsValue: true, weeklyTarget: 4)
+
+        let receipt = try store.importHistory(writes, into: task, settings: settings)
+        #expect(task.rules(in: clock.appDay) == settings.changed(before))
+        #expect(task.slots.isEmpty && !task.remindersEnabled)
+        #expect(task.dayValues[nov(6)] == 12.5)
+        // As it is after the app was closed.
+        let kept = try JSONDecoder().decode(HistoryReceipt.self, from: JSONEncoder().encode(receipt))
+        #expect(try store.undoHistory(kept))
+        #expect(task.rules(in: clock.appDay) == before)
+        #expect(task.slotRules == slots && task.remindersEnabled && task.quickStatRaw == stat)
+
+        // A goal changed since is the person's own.
+        let second = try store.importHistory(writes, into: task, settings: settings)
+        task.target = 5
+        #expect(try store.undoHistory(second))
+        #expect(task.period == .weekly && task.target == 5 && !task.tracksValue)
+    }
+
+    @Test func aReceiptFromBeforeSettingsStillReads() throws {
+        let old = #"{"taskID":"6F3DB103-D85D-4108-ABD3-A5F3F153490A","createdTask":false,"logs":1,"added":[],"cleared":[]}"#
+        #expect(try JSONDecoder().decode(HistoryReceipt.self, from: Data(old.utf8)).settings == nil)
+        let choice = #"{"target":{"skip":{}},"resolution":{"undecided":{}}}"#
+        #expect(try JSONDecoder().decode(HistoryChoice.self, from: Data(choice.utf8)).isSettled)
+    }
+
+    @Test func takenBackIsSettledUntilBroughtBack() {
+        var choice = HistoryChoice(target: .existing(UUID()), resolution: .all(.imported))
+        choice.receipt = HistoryReceipt(taskID: UUID(), createdTask: false, logs: 1, added: [], cleared: [], previousCreatedAt: nil, importedCreatedAt: nil)
+        choice.takeBack(taskRemains: true)
+        #expect(choice.isSettled && choice.receipt == nil)
+        choice.bringBack()
+        #expect(!choice.isSettled && choice.resolution == .all(.imported))
+        choice.choose(.skip)
+        #expect(choice.isSettled)
+        choice.bringBack()
+        #expect(!choice.isSettled && choice.target == nil)
+    }
 }

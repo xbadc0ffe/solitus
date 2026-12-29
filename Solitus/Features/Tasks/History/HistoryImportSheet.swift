@@ -3,9 +3,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Importing another app's whole history (DESIGN.md 7.13): choose the file,
-/// then go through its tasks one at a time. Each is matched, compared and
-/// imported on its own page (`HistoryReviewPage`). The file and the choices
-/// are kept (`HistorySessionStore`) until the import is closed.
+/// then walk through its tasks, one question at a time
+/// (`HistoryReviewPage`), to the list of what was done (`HistoryEndPage`).
+/// The file and the answers are kept (`HistorySessionStore`) until another
+/// file takes their place, so the walk goes on where it was left.
 struct HistoryImportSheet: View {
     let clock: any AppClock
     let weekStart: Int
@@ -18,38 +19,37 @@ struct HistoryImportSheet: View {
     @State private var file: HistoryFile?
     @State private var choices: [String: HistoryChoice] = [:]
     @State private var suggestions: [String: UUID] = [:]
-    @State private var openTask: String?
+    /// The task the walk goes to first: one brought back.
+    @State private var focus: String?
+    /// Brought back, so asked again from the first question.
+    @State private var again: Set<String> = []
+    @State private var hasStarted = false
+    @State private var news: String?
     @State private var failure: String?
     @State private var isReading = false
     @State private var showsPicker = false
-    @State private var asksToClose = false
 
     private var store: HistorySessionStore { .app }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let file, let id = openTask, let task = file.tasks.first(where: { $0.id == id }) {
-                HistoryReviewPage(
-                    task: task,
-                    choice: Binding(get: { choices[id] ?? HistoryChoice() }, set: { choices[id] = $0; keep() }),
-                    keepReceipt: { receipt in
-                        var next = choices
-                        next[id, default: HistoryChoice()].receipt = receipt
-                        try store.save(next)
-                    },
-                    suggestion: suggestions[id],
-                    takenElsewhere: taken(except: id),
-                    tasks: tasks,
-                    clock: clock,
-                    weekStart: weekStart,
-                    onClose: { openTask = nil }
-                )
-                .id(id)
+            if let file, hasStarted, let task = current(in: file) {
+                page(task, in: file)
+                    .id(task.id)
             } else {
                 SLSheetBar(title: "Import history", leading: "Close", trailing: nil, onLeading: { router.sheet = nil })
                 ScrollView {
-                    Group {
-                        if let file { list(file) } else { source }
+                    VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
+                        if let failure {
+                            SLNote(failure)
+                                .padding(.horizontal, 4)
+                                .accessibilityIdentifier("history-failure")
+                        }
+                        if let file {
+                            if hasStarted { end(file) } else { intro(file) }
+                        } else {
+                            source
+                        }
                     }
                     .padding(.horizontal, theme.metrics.screenMargin)
                     .padding(.top, 8)
@@ -82,119 +82,91 @@ struct HistoryImportSheet: View {
 
     // MARK: Pages
 
-    private var source: some View {
-        VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
-            SLNote("Choose the history file from your other app. You then match each of its tasks to one of yours, settle the days that differ, and import them one task at a time. Nothing is saved to a task until you tap Import on it.")
-                .padding(.horizontal, 4)
-            SLButton(title: isReading ? "Reading…" : "Choose a file", symbol: "doc", fillsWidth: true) {
-                failure = nil
-                showsPicker = true
-            }
+    /// The next task to go through; nil at the end.
+    private func current(in file: HistoryFile) -> HistoryTask? {
+        let open = file.tasks.filter { choices[$0.id]?.isSettled != true }
+        return open.first { $0.id == focus } ?? open.first
+    }
+
+    private func page(_ task: HistoryTask, in file: HistoryFile) -> some View {
+        let id = task.id
+        let settled = file.tasks.count { choices[$0.id]?.isSettled == true }
+        return HistoryReviewPage(
+            task: task,
+            choice: Binding(get: { choices[id] ?? HistoryChoice() }, set: { choices[id] = $0; keep() }),
+            keepReceipt: { receipt in
+                var next = choices
+                next[id, default: HistoryChoice()].receipt = receipt
+                try store.save(next)
+            },
+            suggestion: suggestions[id],
+            takenElsewhere: taken(except: id),
+            tasks: tasks,
+            clock: clock,
+            weekStart: weekStart,
+            position: "Task \(settled + 1) of \(file.tasks.count)",
+            remaining: file.tasks.count - settled,
+            news: failure ?? news,
+            startsOver: again.contains(id),
+            onDone: { words in
+                news = words
+                again.remove(id)
+            },
+            onSkipAll: {
+                for task in file.tasks where choices[task.id]?.isSettled != true {
+                    choices[task.id, default: HistoryChoice()].choose(.skip)
+                }
+                keep()
+                news = nil
+            },
+            onClose: { router.sheet = nil }
+        )
+    }
+
+    @ViewBuilder private var source: some View {
+        SLNote("Choose the history file from your other app. Solitus then goes through its tasks with you, one at a time. Nothing is saved to a task until you tap Import for it.")
+            .padding(.horizontal, 4)
+        SLChoiceButton(title: isReading ? "Reading…" : "Choose a File", tone: .green, action: pick)
             .disabled(isReading)
             .accessibilityIdentifier("history-file")
-            if let failure {
-                SLNote(failure)
-                    .padding(.horizontal, 4)
-                    .accessibilityIdentifier("history-failure")
-            }
-        }
     }
 
-    private func list(_ file: HistoryFile) -> some View {
-        let left = file.tasks.filter { choices[$0.id]?.isSettled != true }.count
-        let words = HistoryWording(calendar: clock.calendar)
-        return VStack(alignment: .leading, spacing: 10) {
-            SLNote(left == 0 ? "Every task is done." : HistoryWording.count(left, "task", "tasks") + " left. Tap one to match and import it. You can close this and come back.")
+    @ViewBuilder private func intro(_ file: HistoryFile) -> some View {
+        SLNote("The file has \(HistoryWording.count(file.tasks.count, "task", "tasks")). For each one, you choose which of your tasks it is, settle anything that differs, and import or skip it. You can close this at any time and go on later.")
+            .padding(.horizontal, 4)
+            .accessibilityIdentifier("history-intro")
+        if !file.unreadLines.isEmpty || file.futureRows > 0 {
+            SLNote(passedOver(file))
                 .padding(.horizontal, 4)
-                .accessibilityIdentifier("history-left")
-            ForEach(file.tasks) { task in
-                row(task, words: words)
-            }
-            if !file.unreadLines.isEmpty || file.futureRows > 0 {
-                SLNote(passedOver(file))
-                    .padding(.horizontal, 4)
-            }
-            if let failure {
-                SLNote(failure)
-                    .padding(.horizontal, 4)
-            }
-            close
-                .padding(.top, 12)
+        }
+        VStack(spacing: 12) {
+            SLChoiceButton(title: "Start", tone: .green) { hasStarted = true }
+                .accessibilityIdentifier("history-start")
+            SLChoiceButton(title: "Choose a Different File", tone: .yellow, action: pick)
         }
     }
 
-    private func row(_ task: HistoryTask, words: HistoryWording) -> some View {
-        let palette = theme.palette
-        let status = status(of: task)
-        let isDone = choices[task.id]?.receipt != nil
-        return Button { openTask = task.id } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(task.title)
-                        .font(theme.font(.body).weight(.semibold))
-                        .foregroundStyle(palette.textPrimary)
-                    Text(words.summary(task))
-                        .font(theme.font(.secondary))
-                        .foregroundStyle(palette.textSecondary)
-                    Text(status)
-                        .font(theme.font(.secondary))
-                        .foregroundStyle(palette.textSecondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 4)
-                Image(systemName: isDone ? "checkmark" : "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isDone ? palette.textPrimary : palette.textFaint)
-            }
-            .padding(theme.metrics.innerPadding)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading)
-            .background(SLSurface(role: .panel))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(task.title). \(words.summary(task)). \(status)")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("history-task-" + task.title)
-    }
-
-    /// Ends the review: asked once more, since it ends every undo too.
-    @ViewBuilder private var close: some View {
-        if asksToClose {
-            SLGroup("Finish this import?") {
-                SLNote("What you imported stays. The file and your choices are forgotten, and the imports can no longer be undone.")
-                SLButton(title: "Finish", symbol: "checkmark", fillsWidth: true) {
-                    store.clear()
-                    router.sheet = nil
-                }
-                SLButton(title: "Keep it open", symbol: nil, fillsWidth: true) { asksToClose = false }
-            }
-        } else {
-            SLButton(title: "Finish this import…", symbol: "checkmark", fillsWidth: true) { asksToClose = true }
-                .accessibilityIdentifier("history-finish")
-        }
+    private func end(_ file: HistoryFile) -> some View {
+        HistoryEndPage(
+            imported: file.tasks.compactMap { task in
+                guard let receipt = choices[task.id]?.receipt else { return nil }
+                let logs = HistoryWording.count(receipt.logs, "log", "logs")
+                return .init(id: task.id, title: task.title, detail: logs + " into " + (name(receipt.taskID) ?? "a task since deleted"))
+            },
+            left: file.tasks.compactMap { task in
+                guard let choice = choices[task.id], choice.receipt == nil else { return nil }
+                return .init(id: task.id, title: task.title, detail: choice.undone == true ? "Undone" : "Skipped")
+            },
+            onUndo: undo,
+            onBringBack: bringBack,
+            onDone: { router.sheet = nil },
+            onNewFile: pick
+        )
     }
 
     // MARK: Words
 
     private func name(_ id: UUID) -> String? { tasks.first { $0.id == id }?.name }
-
-    private func status(of task: HistoryTask) -> String {
-        let choice = choices[task.id] ?? HistoryChoice()
-        if let receipt = choice.receipt {
-            return "Imported into " + (name(receipt.taskID) ?? "a task since deleted")
-        }
-        switch choice.target {
-        case .skip: return "Skipped"
-        case .new: return "New task, not imported yet"
-        case .existing(let id):
-            if let name = name(id) { return "Goes into \(name), not imported yet" }
-        case nil: break
-        }
-        if let name = suggestions[task.id].flatMap(name) { return "Looks like \(name)" }
-        return "No match found"
-    }
 
     private func passedOver(_ file: HistoryFile) -> String {
         var parts: [String] = []
@@ -212,18 +184,54 @@ struct HistoryImportSheet: View {
 
     private func taken(except id: String) -> Set<UUID> {
         Set(choices.compactMap { key, choice in
-            guard key != id else { return nil }
+            guard key != id, choice.undone != true else { return nil }
             if let receipt = choice.receipt { return receipt.taskID }
             if case .existing(let taskID) = choice.target { return taskID }
             return nil
         })
     }
 
+    private func pick() {
+        failure = nil
+        showsPicker = true
+    }
+
+    private func bringBack(_ ids: [String]) {
+        for id in ids { choices[id]?.bringBack() }
+        again.formUnion(ids)
+        focus = ids.count == 1 ? ids.first : nil
+        news = nil
+        failure = nil
+        // A task made since, by this import or by hand, can be a match now.
+        if let file { suggestions = HistoryMatcher.suggestions(for: file.tasks, among: candidates) }
+        keep()
+    }
+
+    private func undo(_ id: String) {
+        guard let receipt = choices[id]?.receipt else { return }
+        do {
+            try EntryStore(context: context, clock: clock, weekStart: weekStart).undoHistory(receipt)
+            failure = nil
+            let taskID = receipt.taskID
+            let left = try context.fetchCount(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == taskID }))
+            choices[id]?.takeBack(taskRemains: left > 0)
+            keep()
+            router.dataChanged()
+        } catch {
+            context.rollback()
+            failure = "The import could not be undone. Nothing was changed."
+        }
+    }
+
+    private var candidates: [HistoryMatcher.Candidate] {
+        tasks.filter { !$0.isArchived }.map { HistoryMatcher.Candidate(id: $0.id, name: $0.name, kind: $0.kind) }
+    }
+
     private func keep() {
         do {
             try store.save(choices)
         } catch {
-            failure = "Your choices could not be kept on this device. Finish in one go, or free up some space."
+            failure = "Your choices could not be kept on this device. Import in one go, or free up some space."
         }
     }
 
@@ -233,7 +241,7 @@ struct HistoryImportSheet: View {
         isReading = true
         failure = nil
         let today = clock.today
-        let candidates = tasks.filter { !$0.isArchived }.map { HistoryMatcher.Candidate(id: $0.id, name: $0.name, kind: $0.kind) }
+        let candidates = candidates
         Task {
             let result = await Task.detached(priority: .userInitiated) {
                 HistoryFile.read(text, today: today).map { ($0, HistoryMatcher.suggestions(for: $0.tasks, among: candidates)) }
@@ -242,17 +250,22 @@ struct HistoryImportSheet: View {
             switch result {
             case .success((let read, let found)):
                 choices = kept ?? [:]
+                hasStarted = !choices.isEmpty
+                focus = nil
+                again = []
+                news = nil
                 suggestions = found
                 if let name = DebugLaunch.historyTask, kept == nil, let task = read.tasks.first(where: { $0.title == name }) {
                     choices[task.id] = HistoryChoice(target: found[task.id].map { .existing($0) }, resolution: .each([:]))
-                    openTask = task.id
+                    focus = task.id
+                    hasStarted = true
                 }
                 file = read
                 if kept == nil {
                     do {
                         try store.begin(text)
                     } catch {
-                        failure = "This review could not be kept on this device. Finish in one go, or free up some space."
+                        failure = "This review could not be kept on this device. Import in one go, or free up some space."
                     }
                 }
             case .failure(let problem):

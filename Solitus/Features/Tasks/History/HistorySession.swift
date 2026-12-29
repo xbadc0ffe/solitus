@@ -19,6 +19,12 @@ nonisolated struct HistoryChoice: Codable, Hashable, Sendable {
     var picks: [String: HistoryPick]?
     /// The new task's form as last left.
     var newTask: HistoryNewTask?
+    /// Whether the task is to start recording values, to keep the file's.
+    var keepsValues: Bool?
+    /// Whether a daily task whose history has days off becomes weekly.
+    var repeats: HistoryRepeat?
+    /// Imported and taken back: not asked about again until brought back.
+    var undone: Bool?
 
     /// Another task means other conflicts.
     mutating func choose(_ target: HistoryTarget?) {
@@ -26,6 +32,27 @@ nonisolated struct HistoryChoice: Codable, Hashable, Sendable {
         self.target = target
         resolution = .undecided
         picks = nil
+        keepsValues = nil
+        repeats = nil
+    }
+
+    /// What Import also changes on the task it goes into.
+    var settings: HistorySettings {
+        var weeklyTarget: Int?
+        if case .weekly(let target) = repeats { weeklyTarget = target }
+        return HistorySettings(recordsValue: keepsValues == true, weeklyTarget: weeklyTarget)
+    }
+
+    /// Taken back at the end of the walk: listed with what was skipped.
+    mutating func takeBack(taskRemains: Bool) {
+        forgetReceipt(taskRemains: taskRemains)
+        undone = true
+    }
+
+    /// Back into the walk, with what was decided before an undo.
+    mutating func bringBack() {
+        undone = nil
+        if target == .skip { choose(nil) }
     }
 
     mutating func settleAll(_ pick: HistoryPick) {
@@ -52,7 +79,31 @@ nonisolated struct HistoryChoice: Codable, Hashable, Sendable {
         resolution = .each(picks)
     }
 
-    var isSettled: Bool { receipt != nil || target == .skip }
+    var isSettled: Bool { receipt != nil || target == .skip || undone == true }
+}
+
+/// The answer to "change it to a weekly goal?".
+nonisolated enum HistoryRepeat: Codable, Hashable, Sendable {
+    case daily
+    case weekly(Int)
+}
+
+/// Changes to a task's own settings that go with its import.
+nonisolated struct HistorySettings: Hashable, Sendable {
+    var recordsValue = false
+    /// "At least N" a week, for a daily task.
+    var weeklyTarget: Int?
+
+    func changed(_ rules: TaskRules) -> TaskRules {
+        var rules = rules
+        if recordsValue { rules.tracksValue = true }
+        if let weeklyTarget {
+            rules.period = .weekly
+            rules.goalMode = .atLeast
+            rules.target = weeklyTarget
+        }
+        return rules
+    }
 }
 
 /// What a new task's form holds.

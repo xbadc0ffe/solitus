@@ -12,96 +12,139 @@ final class HistoryImportUITests: SolitusUITestCase {
         app.terminate()
         app.launchArguments = ["-inMemoryStore", "-seedSampleData", "-fixedNow", "2026-11-20T11:17"] + arguments + ["-openSheet", "history", "-historyText", Self.header + rows.joined(separator: "\\n")]
         app.launch()
-        XCTAssertTrue(element("history-left").waitForExistence(timeout: 10), "the file was not read")
+        XCTAssertTrue(element("history-start").waitForExistence(timeout: 10), "the file was not read")
+        element("history-start").tap()
     }
 
-    private func scrollTo(_ target: XCUIElement) {
+    private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let target = element(id)
+        XCTAssertTrue(target.waitForExistence(timeout: 5), "\(id) is not on the page", file: file, line: line)
         for _ in 0..<5 where !target.isHittable { app.swipeUp() }
-        XCTAssertTrue(target.isHittable, target.debugDescription)
+        XCTAssertTrue(target.isHittable, target.debugDescription, file: file, line: line)
+        target.tap()
     }
 
-    /// A similar name is asked about, one of two differing days is taken
-    /// from each side, Import waits for both, and undo takes it back.
-    func testMatchSettleOneByOneImportAndUndo() {
+    private func expect(_ id: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(waitForLabel(element(id), containing: text), "\(id): \(element(id).exists ? element(id).label : "missing")", file: file, line: line)
+    }
+
+    private func reopen() {
+        openTab("Settings")
+        tap("import-history")
+    }
+
+    private static let readRows = [
+        "1,Read a book,completed_manually,20261101,,,",
+        "1,Read a book,completed_manually,20261117,,,",
+        "1,Read a book,completed_manually,20261117,,,",
+        "1,Read a book,completed_manually,20261118,,,Personal Health",
+        "1,Read a book,completed_manually,20261118,,,Personal Health",
+        "2,Kayak,completed_manually,20261101,,,",
+    ]
+
+    /// Match, then each conflict by its colour and the button that finds the
+    /// next, closed and gone on with halfway, imported, and undone at the end.
+    func testTheWalkSettlesConflictsImportsAndUndoes() throws {
+        open(Self.readRows, arguments: ["-setHistory", "Read:1100"])
+        expect("history-title", "Read a book")
+        expect("history-question", "looks like your task “Read”")
+        tap("history-suggested")
+        expect("history-comparison", "2 conflicts")
+        tap("history-each")
+        expect("history-day-2026-11-17", "conflict to settle")
+        expect("history-next-conflict", "2 conflicts left")
+        expect("history-pick-import", "Import, from iPhone app: 2 logs")
+        tap("history-pick-import")
+        expect("history-day-2026-11-17", "uses the import")
+        // It stays on the day just settled; the button finds the next.
+        expect("history-pick-import", "iPhone app")
+        expect("history-next-conflict", "1 conflict left")
+
+        // The scrim and the grabber are called "Close" too.
+        let close = app.buttons.matching(NSPredicate(format: "label == 'Close'")).allElementsBoundByIndex.first { $0.frame.minX > app.frame.midX }
+        try XCTUnwrap(close).tap()
+        XCTAssertTrue(element("history-title").waitForNonExistence(timeout: 3))
+        reopen()
+        expect("history-day-2026-11-17", "uses the import")
+        expect("history-pick-import", "Personal Health")
+        tap("history-day-2026-11-17")
+        expect("history-pick-import", "iPhone app")
+        tap("history-next-conflict")
+        expect("history-pick-import", "Personal Health")
+        tap("history-pick-solitus")
+        expect("history-day-2026-11-18", "keeps Solitus")
+        tap("history-settled")
+        expect("history-action", "Replaces what Solitus has on 1 day")
+        tap("history-import")
+
+        // The next task opens by itself.
+        expect("history-title", "Kayak")
+        expect("history-news", "Read a book imported")
+        tap("history-skip")
+        app.alerts.buttons["Cancel"].tap()
+        expect("history-title", "Kayak")
+        tap("history-skip")
+        app.alerts.buttons["Skip"].tap()
+
+        expect("history-end", "1 task imported, 1 not imported")
+        tap("history-undo-Read a book")
+        expect("history-end", "0 tasks imported, 2 not imported")
+        tap("history-back-Read a book")
+        expect("history-question", "looks like your task “Read”")
+        tap("history-suggested")
+        expect("history-comparison", "2 conflicts")
+    }
+
+    /// A new task, Back, everything left skipped at once and brought back.
+    func testANewTaskThenSkipAllAndBringBack() {
+        open(
+            ["1,Kayak,completed_manually,20261101,,,", "1,Kayak,completed_manually,20261108,,,", "2,Juggling,completed_manually,20261101,,,", "3,Skating,completed_manually,20261101,,,"],
+            arguments: []
+        )
+        tap("history-others")
+        XCTAssertTrue(element("history-pick-task-Walk").waitForExistence(timeout: 3))
+        app.buttons["sheet-leading"].tap()
+        tap("history-new")
+        tap("history-continue")
+        expect("history-action", "Adds 2 logs")
+        app.buttons["sheet-leading"].tap()
+        tap("history-continue")
+        tap("history-import")
+        expect("history-title", "Juggling")
+        tap("history-skip")
+        app.alerts.buttons["Skip All 2 Left"].tap()
+        expect("history-end", "1 task imported, 2 not imported")
+
+        // Kept as it is after Done.
+        tap("history-close")
+        openTab("Tasks")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kayak'")).firstMatch.waitForExistence(timeout: 5))
+        reopen()
+        expect("history-end", "2 not imported")
+        tap("history-new-file")
+        XCTAssertTrue(app.alerts["Import a different file?"].waitForExistence(timeout: 3))
+        app.alerts.buttons["Cancel"].tap()
+        tap("history-back-all")
+        expect("history-title", "Juggling")
+    }
+
+    /// The two settings a history can need are asked for on the way, and
+    /// "wins" goes straight on to Import.
+    func testValuesWeeklyGoalAndOneSideWins() {
         open(
             [
-                "1,Read a book,completed_manually,20261101,,,",
-                "1,Read a book,completed_manually,20261117,,,",
-                "1,Read a book,completed_manually,20261117,,,",
-                "1,Read a book,completed_manually,20261118,,,Personal Health",
-                "1,Read a book,completed_manually,20261118,,,Personal Health",
-                "2,Kayak,completed_manually,20261101,,,",
+                "1,Read,completed_manually,20261109,,12.5,", "1,Read,skipped_auto,20261110,,,",
+                "1,Read,completed_manually,20261117,,3,", "1,Read,completed_manually,20261117,,4,", "1,Read,skipped_auto,20261119,,,",
             ],
             arguments: ["-setHistory", "Read:1100"]
         )
-        let row = element("history-task-Read a book")
-        XCTAssertTrue(row.label.contains("Looks like Read"), row.label)
-        row.tap()
-        let importButton = app.buttons["Import"]
-        XCTAssertTrue(importButton.waitForExistence(timeout: 5))
-        XCTAssertFalse(importButton.isEnabled)
-        element("history-suggested").tap()
-        XCTAssertTrue(element("history-comparison").label.contains("2 conflicts"), element("history-comparison").label)
-        XCTAssertFalse(importButton.isEnabled)
-
-        scrollTo(element("history-each"))
-        element("history-each").tap()
-        XCTAssertTrue(element("history-day-2026-11-17").waitForExistence(timeout: 3))
-        scrollTo(element("history-pick-import"))
-        XCTAssertTrue(element("history-pick-import").label.contains("iPhone app: 2 logs"), element("history-pick-import").label)
-        element("history-pick-import").tap()
-        XCTAssertTrue(waitForLabel(element("history-pick-import"), containing: "Personal Health"), element("history-pick-import").label)
-        XCTAssertFalse(importButton.isEnabled)
-        XCTAssertTrue(element("history-day-2026-11-17").label.contains("settled"))
-
-        // Closed and opened again, the review is as it was.
-        app.buttons["sheet-leading"].tap()
-        app.buttons["sheet-leading"].tap()
-        XCTAssertTrue(row.waitForNonExistence(timeout: 3))
-        openTab("Settings")
-        scrollTo(element("import-history"))
-        element("import-history").tap()
-        XCTAssertTrue(waitForLabel(row, containing: "Goes into Read"), row.label)
-        row.tap()
-        scrollTo(element("history-pick-solitus"))
-        XCTAssertTrue(element("history-day-2026-11-17").label.contains("settled"))
-        element("history-pick-solitus").tap()
-        XCTAssertTrue(importButton.isEnabled)
-        importButton.tap()
-        XCTAssertTrue(waitForLabel(row, containing: "Imported into Read"), row.label)
-
-        row.tap()
-        element("history-undo").tap()
-        XCTAssertTrue(element("history-comparison").waitForExistence(timeout: 3))
-        XCTAssertTrue(element("history-comparison").label.contains("2 conflicts"), element("history-comparison").label)
-    }
-
-    /// A task with no match becomes a new one; another is skipped; and
-    /// finishing forgets the file.
-    func testANewTaskASkipAndFinish() {
-        open(
-            [
-                "1,Kayak,completed_manually,20261101,,,", "1,Kayak,completed_manually,20261108,,,",
-                "2,Juggling,completed_manually,20261101,,,",
-            ],
-            arguments: []
-        )
-        element("history-task-Kayak").tap()
-        scrollTo(element("history-new"))
-        element("history-new").tap()
-        app.buttons["Import"].tap()
-        XCTAssertTrue(waitForLabel(element("history-task-Kayak"), containing: "Imported into Kayak"), element("history-task-Kayak").label)
-        element("history-task-Juggling").tap()
-        scrollTo(element("history-skip"))
-        element("history-skip").tap()
-        XCTAssertTrue(waitForLabel(element("history-left"), containing: "Every task is done"), element("history-left").label)
-        element("history-finish").tap()
-        app.buttons["Finish"].tap()
-        openTab("Tasks")
-        XCTAssertTrue(app.staticTexts["Kayak"].waitForExistence(timeout: 5) || app.buttons.containing(NSPredicate(format: "label CONTAINS 'Kayak'")).firstMatch.exists)
-        openTab("Settings")
-        scrollTo(element("import-history"))
-        element("import-history").tap()
-        XCTAssertTrue(element("history-file").waitForExistence(timeout: 5))
+        tap("history-suggested")
+        tap("history-values-yes")
+        tap("history-weekly-yes")
+        tap("history-all-import")
+        XCTAssertTrue(app.staticTexts["Turns on “Records a value”."].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Changes the goal to at least'")).firstMatch.exists)
+        tap("history-import")
+        expect("history-end", "That is everything in the file")
     }
 }

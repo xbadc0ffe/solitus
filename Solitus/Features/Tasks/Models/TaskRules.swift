@@ -109,7 +109,7 @@ nonisolated struct TaskRules: Hashable, Sendable {
 }
 
 /// A preferred time or day for one repetition (DESIGN.md 5.3), as a value.
-nonisolated struct SlotRule: Hashable, Sendable {
+nonisolated struct SlotRule: Codable, Hashable, Sendable {
     /// 0-based position.
     var index: Int
     /// Daily tasks: minutes after midnight.

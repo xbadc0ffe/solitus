@@ -76,6 +76,14 @@ nonisolated enum SLPaletteLevels {
     /// middle (the second band at 70% of it).
     static let backgroundBandOpacity = 0.07
 
+    // MARK: Choice buttons (`SLChoiceButton`, DESIGN.md 9.1)
+
+    /// How far a choice button's face is lightened at its top and darkened
+    /// at its bottom, and how dark the edge it stands on is.
+    static let choiceLight = 0.14
+    static let choiceShade = 0.10
+    static let choiceEdge = 0.45
+
     // MARK: Text contrast
 
     /// Text keeps at least this contrast against whatever is behind it
@@ -275,4 +283,30 @@ nonisolated enum SLFillCardLevels {
         let end = fadeEnd(level: level)
         return position >= end ? 0 : strongest * (end - position) / (end - level)
     }
+}
+
+/// The colour of a choice button, and of a day settled or open on the
+/// import's calendar (DESIGN.md 7.13 and 9.1). Solid, unlike the glass
+/// surfaces, so its text reads the same on any background.
+nonisolated enum SLTone: String, CaseIterable, Sendable {
+    case neutral, green, yellow, orange, red, blue
+
+    var rgb: SLRGB {
+        switch self {
+        case .neutral: return SLRGB(70, 76, 88)
+        case .green: return SLRGB(98, 196, 122)
+        case .yellow: return SLRGB(238, 204, 84)
+        case .orange: return SLRGB(243, 156, 72)
+        case .red: return SLRGB(238, 98, 88)
+        case .blue: return SLRGB(110, 176, 248)
+        }
+    }
+
+    /// Dark on every bright colour, white on the grey.
+    var text: SLRGB { self == .neutral ? .white : SLRGB(hex: 0x120E0A) }
+
+    var top: SLRGB { SLRGB.white.drawn(over: rgb, opacity: SLPaletteLevels.choiceLight) }
+    var bottom: SLRGB { SLRGB.black.drawn(over: rgb, opacity: SLPaletteLevels.choiceShade) }
+    /// The edge under a raised button.
+    var edge: SLRGB { SLRGB.black.drawn(over: rgb, opacity: SLPaletteLevels.choiceEdge) }
 }

@@ -1,9 +1,9 @@
 import SwiftData
 import SwiftUI
 
-/// One imported task (DESIGN.md 7.13): which of the app's tasks it is, how
-/// the two compare, how each difference is settled, and Import, which waits
-/// until every conflict is.
+/// One imported task's part of the walk (DESIGN.md 7.13): one question to a
+/// page, each leading to the next, up to Import (`HistoryWalk`). Importing
+/// or skipping hands the walk on to the next task.
 struct HistoryReviewPage: View {
     let task: HistoryTask
     @Binding var choice: HistoryChoice
@@ -14,6 +14,17 @@ struct HistoryReviewPage: View {
     let tasks: [TaskItem]
     let clock: any AppClock
     let weekStart: Int
+    /// "Task 3 of 17".
+    let position: String
+    /// Tasks not settled yet, this one included.
+    let remaining: Int
+    /// What became of the task before this one.
+    let news: String?
+    /// Brought back: asked again from the first question.
+    let startsOver: Bool
+    /// Hands on to the next task, saying what became of this one.
+    let onDone: (String) -> Void
+    let onSkipAll: () -> Void
     let onClose: () -> Void
 
     @Environment(\.slTheme) private var theme
@@ -23,53 +34,97 @@ struct HistoryReviewPage: View {
 
     @State private var comparison = HistoryComparison()
     @State private var draft = TaskDraft()
-    @State private var showsTargets = false
-    @State private var showsOthers = false
+    @State private var step = HistoryStep.match
+    /// The list of tasks, in place of the first question's answers.
+    @State private var showsTasks = false
+    @State private var asksToSkip = false
+    @State private var weeklyTarget = 1
     @State private var selected: DayKey?
+    @State private var month: DayKey?
     @State private var failure: String?
 
     var body: some View {
         VStack(spacing: 0) {
             SLSheetBar(
-                title: task.title,
-                leading: "Back",
-                trailing: choice.receipt == nil && choice.target != .skip ? "Import" : nil,
-                trailingEnabled: canImport,
-                onLeading: onClose,
-                onTrailing: save
+                title: position,
+                leading: hasBack ? "Back" : "Close",
+                trailing: hasBack ? "Close" : nil,
+                onLeading: { hasBack ? back() : onClose() },
+                onTrailing: onClose
             )
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
-                    SLNote(words.summary(task))
-                        .padding(.horizontal, 4)
-                    if let receipt = choice.receipt {
-                        done(receipt)
-                    } else {
-                        review
+                    if step == .match, !showsTasks, let news {
+                        SLNote(news)
+                            .padding(.horizontal, 4)
+                            .accessibilityIdentifier("history-news")
                     }
+                    heading
                     if let failure {
                         SLNote(failure)
                             .padding(.horizontal, 4)
                             .accessibilityIdentifier("history-review-failure")
                     }
+                    question
                 }
                 .padding(.horizontal, theme.metrics.screenMargin)
                 .padding(.top, 8)
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
+            // Each question starts at its top.
+            .id(step.rawValue + (showsTasks ? "-tasks" : ""))
+        }
+        .alert("Skip \(task.title)?", isPresented: $asksToSkip) {
+            Button("Cancel", role: .cancel) {}
+            Button("Skip", role: .destructive) {
+                choice.choose(.skip)
+                onDone("\(task.title) skipped.")
+            }
+            if remaining > 1 {
+                Button("Skip All \(remaining) Left", role: .destructive, action: onSkipAll)
+            }
+        } message: {
+            Text("Nothing from it will be imported. You can bring it back at the end.")
         }
         .onAppear {
             draft = newDraft()
-            refresh()
+            weeklyTarget = HistoryTaskSuggestion.make(for: task, weekStart: weekStart).target
+            if case .weekly(let target) = choice.repeats { weeklyTarget = target }
+            compareAgain()
+            step = startsOver ? .match : walk.firstOpen
         }
         .onChange(of: draft) {
-            if choice.target == .new && choice.receipt == nil { choice.newTask = HistoryNewTask(draft) }
+            if choice.target == .new { choice.newTask = HistoryNewTask(draft) }
         }
         // A shake, or its Redo, can change a log while the page is open.
         .onChange(of: router.changeCount) { refresh() }
         .onChange(of: logUndo.changeCount) { refresh() }
-        .onChange(of: choice.target) { refresh() }
+    }
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(task.title)
+                .font(theme.font(.trackerTitle))
+                .foregroundStyle(theme.palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("history-title")
+            if step != .calendar { SLNote(words.summary(task)) }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    @ViewBuilder private var question: some View {
+        switch step {
+        case .match: if showsTasks { taskList } else { matching }
+        case .newTask: newTask
+        case .values: values
+        case .weekly: weekly
+        case .conflicts: conflicts
+        case .calendar: calendar
+        case .confirm: confirm
+        }
     }
 
     // MARK: State
@@ -80,15 +135,39 @@ struct HistoryReviewPage: View {
         return tasks.first { $0.id == id }
     }
 
-    private var isDecided: Bool {
-        choice.target == .new || choice.target == .skip || match != nil
+    private var walk: HistoryWalk {
+        HistoryWalk(
+            choice: choice,
+            isMatched: choice.target == .new || match != nil,
+            asksValues: task.hasValues && match?.tracksValue == false,
+            asksWeekly: task.kind == .do && task.skippedDays > 0 && match.map { $0.period == .daily && $0.goalMode != .noLimit } == true,
+            conflicts: comparison.conflicts
+        )
+    }
+
+    private var hasBack: Bool { showsTasks || walk.before(step) != nil }
+
+    private func back() {
+        failure = nil
+        if showsTasks {
+            showsTasks = false
+        } else if let before = walk.before(step) {
+            step = before
+        }
+    }
+
+    /// The answer is in: compare as it asks, and on to the next question.
+    private func next() {
+        failure = nil
+        compareAgain()
+        step = walk.after(step)
     }
 
     private var words: HistoryWording {
         HistoryWording(
             calendar: clock.calendar,
             format: match?.valueFormat ?? ValueFormat(places: draft.valueDecimals, unit: draft.unit),
-            tracksValue: match?.tracksValue ?? task.hasValues
+            tracksValue: match.map { choice.settings.changed($0.rules(in: clock.appDay)).tracksValue } ?? task.hasValues
         )
     }
 
@@ -97,22 +176,30 @@ struct HistoryReviewPage: View {
     }
 
     private var canImport: Bool {
-        guard writes != nil else { return false }
+        guard writes != nil, walk.isReady else { return false }
         return match != nil || (choice.target == .new && draft.canSave)
     }
 
-    /// Compares again: the target changed, or the page opened on a store
-    /// that may have changed.
+    /// Something was logged or changed elsewhere: back to the first question
+    /// it opens, if any.
     private func refresh() {
-        comparison = compare()
+        compareAgain()
+        if !walk.steps.contains(step) || (step == .confirm && !walk.isReady) { step = walk.firstOpen }
+    }
+
+    private func compareAgain() {
+        let found = compare()
+        guard found != comparison || selected == nil else { return }
+        comparison = found
         selected = nextOpen(after: nil)
+        month = nil
     }
 
     private func compare() -> HistoryComparison {
         guard let match else { return HistoryComparison(newDays: task.loggedDays) }
         return HistoryComparison.make(
             task,
-            rules: match.rules(in: clock.appDay),
+            rules: choice.settings.changed(match.rules(in: clock.appDay)),
             counts: match.dayCounts,
             values: match.dayValues,
             weekStart: weekStart,
@@ -139,97 +226,104 @@ struct HistoryReviewPage: View {
         return draft
     }
 
-    // MARK: Review
-
-    @ViewBuilder private var review: some View {
-        targets
-        if choice.target == .new { newTask }
-        if let match {
-            SLGroup("Compared with \(match.name)") {
-                SLNote(HistoryWording.comparison(comparison))
-                    .accessibilityIdentifier("history-comparison")
-                ForEach(warnings(match), id: \.self) { SLNote($0) }
-            }
-            if !comparison.conflicts.isEmpty { conflicts(match) }
-        }
-        if isDecided, choice.target != .skip {
-            SLNote(actionText)
-                .padding(.horizontal, 4)
-                .accessibilityIdentifier("history-action")
-        }
-    }
-
-    private var actionText: String {
-        guard let writes else {
-            return HistoryWording.count(comparison.unresolved(choice.resolution), "conflict", "conflicts") + " to settle before Import."
-        }
-        return words.action(writes, createdDay: match.map { clock.appDay.day(containing: $0.createdAt) })
-    }
-
-    private func warnings(_ match: TaskItem) -> [String] {
-        var lines: [String] = []
-        if task.skippedDays > 0 && match.period == .daily && match.goalMode != .noLimit {
-            lines.append("The other app gave \(HistoryWording.count(task.skippedDays, "day", "days")) off. Solitus counts those as missed on a daily task. A weekly goal fits this history better: change it with Edit on the task, before or after importing.")
-        }
-        if task.hasValues && !match.tracksValue {
-            lines.append("The file has numbers for this task, but \(match.name) does not record a value, so they would be left out. To keep them, turn on “Records a value” with Edit first.")
-        }
-        return lines
-    }
-
     // MARK: Which task
 
     private var candidates: [TaskItem] {
         tasks.filter { $0.kind == task.kind && !takenElsewhere.contains($0.id) }
     }
 
-    @ViewBuilder private var targets: some View {
+    @ViewBuilder private var matching: some View {
         let likely = candidates.first { $0.id == suggestion }
-        if isDecided && !showsTargets {
-            SLChoiceRow(title: "Goes into", value: targetName, isOpen: false) { showsTargets = true }
-                .accessibilityIdentifier("history-target")
-        } else {
-            SLGroup("Which of your tasks is this?") {
-                if let likely {
-                    SLNote("“\(task.title)” looks like your task “\(likely.name)”. Is that right?")
-                    option("Yes, \(likely.name)", .existing(likely.id))
-                        .accessibilityIdentifier("history-suggested")
-                }
-                let others = candidates.filter { $0.id != likely?.id }
-                if !others.isEmpty {
-                    if likely != nil {
-                        SLChoiceRow(title: "Another task", value: "Choose", isPlaceholder: true, isOpen: showsOthers) { showsOthers.toggle() }
-                            .accessibilityIdentifier("history-others")
-                    }
-                    if showsOthers || likely == nil {
-                        ForEach(others) { option($0.name + ($0.isArchived ? " (archived)" : ""), .existing($0.id)) }
-                    }
-                }
-                option("Create a new task", .new)
-                    .accessibilityIdentifier("history-new")
-                option("Skip this task", .skip)
-                    .accessibilityIdentifier("history-skip")
+        // One picked from the list stays offered on the way back.
+        let picked = match.flatMap { $0.id == likely?.id ? nil : $0 }
+        let count = candidates.count { $0.id != likely?.id }
+        SLNote(likely.map { "This looks like your task “\($0.name)”. Is that right?" } ?? "None of your tasks has a similar name. Which one is it?")
+            .padding(.horizontal, 4)
+            .accessibilityIdentifier("history-question")
+        VStack(spacing: 12) {
+            if let likely {
+                SLChoiceButton(title: "Yes, \(likely.name)", tone: .green, isSelected: match?.id == likely.id) { choose(.existing(likely.id)) }
+                    .accessibilityIdentifier("history-suggested")
+            }
+            if count > 0 {
+                SLChoiceButton(
+                    title: (likely == nil ? "Select Task" : "No, Select Task") + (picked.map { " (\($0.name))" } ?? ""),
+                    tone: .yellow,
+                    isSelected: picked != nil
+                ) { showsTasks = true }
+                    .accessibilityIdentifier("history-others")
+            }
+            SLChoiceButton(title: "Create New Task", tone: .orange, isSelected: choice.target == .new) { choose(.new) }
+                .accessibilityIdentifier("history-new")
+            SLChoiceButton(title: "Skip", tone: .red) { asksToSkip = true }
+                .accessibilityIdentifier("history-skip")
+        }
+    }
+
+    @ViewBuilder private var taskList: some View {
+        SLNote("Which of your tasks is it?")
+            .padding(.horizontal, 4)
+        VStack(spacing: 12) {
+            ForEach(candidates) { item in
+                SLChoiceButton(title: item.name + (item.isArchived ? " (archived)" : ""), isSelected: match?.id == item.id) { choose(.existing(item.id)) }
+                    .accessibilityIdentifier("history-pick-task-" + item.name)
             }
         }
     }
 
-    private var targetName: String {
-        switch choice.target {
-        case .new: return "A new task"
-        case .skip: return "Skipped"
-        default: return match?.name ?? "Choose"
+    private func choose(_ target: HistoryTarget) {
+        choice.choose(target)
+        showsTasks = false
+        next()
+    }
+
+    // MARK: Settings the history needs
+
+    @ViewBuilder private var values: some View {
+        let name = match?.name ?? "This task"
+        SLNote("The file has a number with each log, but \(name) doesn't record one. Turn on “Records a value” so the numbers are kept?")
+            .padding(.horizontal, 4)
+        VStack(spacing: 12) {
+            SLChoiceButton(title: "Yes, Keep the Numbers", tone: .green, isSelected: choice.keepsValues == true) {
+                choice.keepsValues = true
+                next()
+            }
+            .accessibilityIdentifier("history-values-yes")
+            SLChoiceButton(title: "No, Leave Them Out", tone: .yellow, isSelected: choice.keepsValues == false) {
+                choice.keepsValues = false
+                next()
+            }
+            .accessibilityIdentifier("history-values-no")
         }
     }
 
-    private func option(_ title: String, _ target: HistoryTarget) -> some View {
-        SLOptionRow(title: title, isSelected: choice.target == target) {
-            choice.choose(target)
-            showsTargets = false
-            if target == .skip { onClose() }
+    @ViewBuilder private var weekly: some View {
+        let name = match?.name ?? "This task"
+        SLNote("The other app gave \(HistoryWording.count(task.skippedDays, "day", "days")) off. \(name) is daily, so Solitus would count those as missed. Change it to a weekly goal?")
+            .padding(.horizontal, 4)
+        SLGroup("Weekly goal") {
+            SLStepper(label: "At least, each week", value: $weeklyTarget, range: 1...TaskDraft.maxTarget)
+            if match?.slotRules.isEmpty == false {
+                SLNote("Its preferred times are for a daily task, so they and its reminders would be removed. Undo brings them back.")
+            }
+        }
+        VStack(spacing: 12) {
+            SLChoiceButton(title: "Yes, At Least \(weeklyTarget) a Week", tone: .green, isSelected: choice.repeats == .weekly(weeklyTarget)) {
+                choice.repeats = .weekly(weeklyTarget)
+                next()
+            }
+            .accessibilityIdentifier("history-weekly-yes")
+            SLChoiceButton(title: "No, Keep It Daily", tone: .yellow, isSelected: choice.repeats == .daily) {
+                choice.repeats = .daily
+                next()
+            }
+            .accessibilityIdentifier("history-weekly-no")
         }
     }
 
-    private var newTask: some View {
+    // MARK: A new task
+
+    @ViewBuilder private var newTask: some View {
         SLGroup("New task") {
             SLTextField(placeholder: "Name", text: $draft.name)
             SLSegmented(
@@ -252,6 +346,9 @@ struct HistoryReviewPage: View {
             }
             SLNote("Suggested from the history. The icon, colour and reminders can be set with Edit afterwards.")
         }
+        SLChoiceButton(title: "Continue", tone: .green) { next() }
+            .disabled(!draft.canSave)
+            .accessibilityIdentifier("history-continue")
     }
 
     // MARK: Conflicts
@@ -266,105 +363,107 @@ struct HistoryReviewPage: View {
         return false
     }
 
-    @ViewBuilder
-    private func conflicts(_ match: TaskItem) -> some View {
-        SLGroup("Where the two differ") {
-            SLOptionRow(title: "Solitus wins: keep what is there", isSelected: choice.resolution == .all(.solitus)) {
+    @ViewBuilder private var conflicts: some View {
+        SLNote(HistoryWording.comparison(comparison) + ". Where the two differ, which one is right?")
+            .padding(.horizontal, 4)
+            .accessibilityIdentifier("history-comparison")
+        VStack(spacing: 12) {
+            SLChoiceButton(title: "Solitus Wins", caption: "Keep what is there", tone: .green, isSelected: choice.resolution == .all(.solitus)) {
                 choice.settleAll(.solitus)
+                next()
             }
             .accessibilityIdentifier("history-all-solitus")
-            SLOptionRow(title: "Import wins: use \(sources)", isSelected: choice.resolution == .all(.imported)) {
+            SLChoiceButton(title: "Import Wins", caption: "Use \(sources)", tone: .blue, isSelected: choice.resolution == .all(.imported)) {
                 choice.settleAll(.imported)
+                next()
             }
             .accessibilityIdentifier("history-all-import")
-            SLOptionRow(title: "Decide one by one", isSelected: isManual) {
-                guard !isManual else { return }
+            SLChoiceButton(title: "Decide One by One", caption: "On a calendar", isSelected: isManual) {
                 choice.decideEach()
                 selected = nextOpen(after: nil)
+                month = nil
+                next()
             }
             .accessibilityIdentifier("history-each")
         }
-        if isManual {
-            HistoryConflictCalendar(
-                conflicts: comparison.conflicts,
-                resolution: choice.resolution,
-                weekStart: weekStart,
-                calendar: clock.calendar,
-                selected: $selected
-            )
-            if let conflict = comparison.conflicts.first(where: { $0.id == selected }) {
-                decision(conflict)
+    }
+
+    @ViewBuilder private var calendar: some View {
+        let open = walk.open
+        HistoryConflictCalendar(
+            conflicts: comparison.conflicts,
+            resolution: choice.resolution,
+            weekStart: weekStart,
+            calendar: clock.calendar,
+            selected: $selected,
+            month: $month
+        )
+        if open > 0 {
+            SLChoiceButton(title: HistoryWording.count(open, "conflict", "conflicts") + " left. Go to the next", tone: .red) {
+                withAnimation(.snappy(duration: 0.2)) {
+                    selected = nextOpen(after: selected)
+                    month = nil
+                }
             }
+            .accessibilityIdentifier("history-next-conflict")
+        } else {
+            SLChoiceButton(title: "All settled. Continue", tone: .green) { next() }
+                .accessibilityIdentifier("history-settled")
+        }
+        if let conflict = comparison.conflicts.first(where: { $0.id == selected }) {
+            decision(conflict)
         }
     }
 
+    /// Both sides in their colours until one is picked; then that one alone.
     private func decision(_ conflict: HistoryConflict) -> some View {
         let pick = choice.resolution.pick(for: conflict)
+        func tone(_ side: HistoryPick, _ colour: SLTone) -> SLTone { pick == nil || pick == side ? colour : .neutral }
         return SLGroup(words.span(conflict.span)) {
-            pickRow("Solitus", words.side(conflict.solitus, span: conflict.span), pick == .solitus) { settle(conflict, .solitus) }
+            SLChoiceButton(
+                title: words.side(conflict.solitus, span: conflict.span),
+                caption: "Solitus",
+                tone: tone(.solitus, .green),
+                isSelected: pick == .solitus
+            ) { choice.resolve(conflict, with: .solitus) }
                 .accessibilityIdentifier("history-pick-solitus")
-            pickRow(conflict.imported.source.title, words.side(conflict.imported, span: conflict.span), pick == .imported) { settle(conflict, .imported) }
+            SLChoiceButton(
+                title: words.side(conflict.imported, span: conflict.span),
+                caption: "Import, from " + conflict.imported.source.title,
+                tone: tone(.imported, .blue),
+                isSelected: pick == .imported
+            ) { choice.resolve(conflict, with: .imported) }
                 .accessibilityIdentifier("history-pick-import")
             if conflict.allowsBoth && conflict.span.start != conflict.span.end {
-                pickRow("Both", "Every day either has. Solitus wins on a day both have.", pick == .both) { settle(conflict, .both) }
+                SLChoiceButton(
+                    title: "Every day either has. Solitus wins on a day both have.",
+                    caption: "Both",
+                    isSelected: pick == .both
+                ) { choice.resolve(conflict, with: .both) }
                     .accessibilityIdentifier("history-pick-both")
             }
         }
     }
 
-    /// A side of a conflict: where the data is from, over what it says.
-    private func pickRow(_ source: String, _ text: String, _ isSelected: Bool, action: @escaping () -> Void) -> some View {
-        let palette = theme.palette
-        return Button(action: action) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(source)
-                        .font(theme.font(.secondary))
-                        .foregroundStyle(palette.textSecondary)
-                    Text(text)
-                        .font(theme.font(.body))
-                        .foregroundStyle(palette.textPrimary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 4)
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
-                }
+    // MARK: Import
+
+    @ViewBuilder private var confirm: some View {
+        SLGroup("Goes into " + (match?.name ?? "a new task, \(draft.trimmedName)")) {
+            if let writes {
+                SLNote(words.action(writes, createdDay: match.map { clock.appDay.day(containing: $0.createdAt) }))
+                    .accessibilityIdentifier("history-action")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: theme.metrics.minTapTarget, alignment: .leading)
-            .background(SLSurface(role: isSelected ? .raised : .well, cornerRadius: theme.metrics.wellRadius))
-            .contentShape(Rectangle())
+            if comparison.agreeing > 0 {
+                SLNote("Already the same: \(comparison.agreeing.formatted()).")
+            }
+            if match != nil, choice.settings.recordsValue { SLNote("Turns on “Records a value”.") }
+            if match != nil, let target = choice.settings.weeklyTarget { SLNote("Changes the goal to at least \(target) a week.") }
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(source): \(text)")
-        .accessibilityAddTraits(.isButton)
-        .slSelected(isSelected)
-    }
-
-    /// Settles one and goes on to the next that is open.
-    private func settle(_ conflict: HistoryConflict, _ pick: HistoryPick) {
-        choice.resolve(conflict, with: pick)
-        if comparison.unresolved(choice.resolution) > 0 {
-            withAnimation(.snappy(duration: 0.2)) { selected = nextOpen(after: conflict.id) }
-        }
-    }
-
-    // MARK: Import and undo
-
-    private func done(_ receipt: HistoryReceipt) -> some View {
-        let name = tasks.first { $0.id == receipt.taskID }?.name
-        return SLGroup("Imported") {
-            SLNote(name.map { "Added \(HistoryWording.count(receipt.logs, "log", "logs")) to \($0)." } ?? "The task this went into has been deleted since.")
-                .accessibilityIdentifier("history-done")
-            SLButton(title: name == nil ? "Import again" : "Undo import", symbol: "arrow.uturn.backward", fillsWidth: true) { undo(receipt) }
-                .accessibilityIdentifier("history-undo")
-        }
+        SLChoiceButton(title: "Import", tone: .green, action: save)
+            .disabled(!canImport)
+            .accessibilityIdentifier("history-import")
+        SLNote("You can undo it at the end.")
+            .padding(.horizontal, 4)
     }
 
     private func save() {
@@ -379,7 +478,7 @@ struct HistoryReviewPage: View {
         do {
             let receipt: HistoryReceipt
             if let match {
-                receipt = try entries.importHistory(writes, into: match, keep: keepReceipt)
+                receipt = try entries.importHistory(writes, into: match, settings: choice.settings, keep: keepReceipt)
             } else {
                 let created = draft.insert(into: context, now: clock.now)
                 receipt = try entries.importHistory(writes, into: created, createdTask: true, keep: keepReceipt)
@@ -387,27 +486,12 @@ struct HistoryReviewPage: View {
             failure = nil
             choice.receipt = receipt
             router.dataChanged()
-            onClose()
+            onDone("\(task.title) imported: \(HistoryWording.count(receipt.logs, "log", "logs")) added to \(match?.name ?? draft.trimmedName).")
         } catch {
             context.rollback()
             // Written again without the receipt that was put away.
             choice.receipt = nil
             failure = "This could not be saved, so nothing was imported. Try again."
-        }
-    }
-
-    private func undo(_ receipt: HistoryReceipt) {
-        do {
-            try EntryStore(context: context, clock: clock, weekStart: weekStart).undoHistory(receipt)
-            failure = nil
-            let id = receipt.taskID
-            let left = try context.fetchCount(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == id }))
-            choice.forgetReceipt(taskRemains: left > 0)
-            router.dataChanged()
-            refresh()
-        } catch {
-            context.rollback()
-            failure = "The import could not be undone. Nothing was changed."
         }
     }
 }

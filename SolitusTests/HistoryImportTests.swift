@@ -234,3 +234,45 @@ private func avoid(_ created: DayKey = nov(1)) -> TaskRules {
         #expect(mixed.cleared.isEmpty && Set(mixed.added.keys) == [day(2026, 10, 25), nov(1)])
     }
 }
+
+@Suite struct HistoryWalkTests {
+    private let conflict = HistoryConflict(
+        span: PeriodSpan(start: nov(3), end: nov(3)),
+        solitus: .init(count: 1, value: nil, days: [nov(3)], source: .solitus),
+        imported: .init(count: 2, value: nil, days: [nov(3)], source: .iPhone)
+    )
+
+    @Test func onlyQuestionsThatApplyAreAsked() {
+        #expect(HistoryWalk(choice: HistoryChoice(), isMatched: false).steps == [.match])
+        let matched = HistoryChoice(target: .existing(UUID()))
+        #expect(HistoryWalk(choice: matched, isMatched: true).steps == [.match, .confirm])
+        #expect(HistoryWalk(choice: HistoryChoice(target: .new), isMatched: true).steps == [.match, .newTask, .confirm])
+        let all = HistoryWalk(choice: matched, isMatched: true, asksValues: true, asksWeekly: true, conflicts: [conflict])
+        #expect(all.steps == [.match, .values, .weekly, .conflicts, .confirm])
+        #expect(all.before(.match) == nil && all.before(.confirm) == .conflicts && all.after(.weekly) == .conflicts)
+    }
+
+    @Test func theWalkGoesOnWhereItWasLeft() {
+        var choice = HistoryChoice(target: .existing(UUID()))
+        func walk() -> HistoryWalk {
+            HistoryWalk(choice: choice, isMatched: true, asksValues: true, asksWeekly: true, conflicts: [conflict])
+        }
+        #expect(walk().firstOpen == .values && !walk().isReady)
+        choice.keepsValues = false
+        #expect(walk().firstOpen == .weekly)
+        choice.repeats = .weekly(3)
+        #expect(walk().firstOpen == .conflicts)
+        choice.decideEach()
+        #expect(walk().firstOpen == .calendar && walk().open == 1 && !walk().isReady)
+        choice.resolve(conflict, with: .imported)
+        #expect(walk().firstOpen == .confirm && walk().open == 0 && walk().isReady)
+        // The task it went into was deleted meanwhile.
+        #expect(HistoryWalk(choice: choice, isMatched: false).firstOpen == .match)
+    }
+
+    @Test(arguments: SLTone.allCases) func textReadsOnEveryTone(_ tone: SLTone) {
+        for face in [tone.top, tone.rgb, tone.bottom] {
+            #expect(tone.text.contrastRatio(with: face) >= SLPaletteLevels.minimumTextContrast)
+        }
+    }
+}

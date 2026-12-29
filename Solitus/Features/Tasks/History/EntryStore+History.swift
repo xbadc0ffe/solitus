@@ -22,6 +22,20 @@ nonisolated struct HistoryReceipt: Codable, Hashable, Sendable {
         let records: [Record]
     }
 
+    /// The task's own settings before the import changed them, and the
+    /// goal it gave them.
+    struct Settings: Codable, Hashable, Sendable {
+        var period: String
+        var goalMode: String
+        var target: Int
+        var tracksValue: Bool
+        var reminders: Bool
+        var quickStat: String
+        var slots: [SlotRule]
+        var recordedValue: Bool
+        var weeklyTarget: Int?
+    }
+
     let taskID: UUID
     /// The import made the task.
     let createdTask: Bool
@@ -30,6 +44,8 @@ nonisolated struct HistoryReceipt: Codable, Hashable, Sendable {
     let cleared: [ClearedDay]
     let previousCreatedAt: Date?
     let importedCreatedAt: Date?
+    /// Nil when only logs were written.
+    var settings: Settings? = nil
 }
 
 extension EntryStore {
@@ -45,9 +61,11 @@ extension EntryStore {
         _ writes: HistoryWrites,
         into task: TaskItem,
         createdTask: Bool = false,
+        settings: HistorySettings = HistorySettings(),
         keep: (HistoryReceipt) throws -> Void = { _ in }
     ) throws -> HistoryReceipt {
         let appDay = clock.appDay
+        let previousSettings = change(task, to: settings)
         var entries: [String: Entry] = [:]
         for entry in task.entries { entries[entry.dayKey] = entry }
         var records: [String: [LogEvent]] = [:]
@@ -119,7 +137,8 @@ extension EntryStore {
             added: added,
             cleared: cleared,
             previousCreatedAt: previousCreatedAt,
-            importedCreatedAt: importedCreatedAt
+            importedCreatedAt: importedCreatedAt,
+            settings: previousSettings
         )
         do {
             try keep(receipt)
@@ -199,6 +218,8 @@ extension EntryStore {
             }
         }
 
+        if let settings = receipt.settings { restore(settings, on: task, loggedValues: !newest.isEmpty) }
+
         if receipt.createdTask && entries.isEmpty {
             context.delete(task)
         } else if let previous = receipt.previousCreatedAt, task.createdAt == receipt.importedCreatedAt {
@@ -211,6 +232,54 @@ extension EntryStore {
         }
         try save()
         return true
+    }
+
+    /// Changes the settings the import asks for, and says what they were.
+    private func change(_ task: TaskItem, to settings: HistorySettings) -> HistoryReceipt.Settings? {
+        let recordsValue = settings.recordsValue && !task.tracksValue && task.kind == .do
+        let weeklyTarget = task.period == .daily ? settings.weeklyTarget : nil
+        guard recordsValue || weeklyTarget != nil else { return nil }
+        let before = HistoryReceipt.Settings(
+            period: task.periodRaw,
+            goalMode: task.goalModeRaw,
+            target: task.target,
+            tracksValue: task.tracksValue,
+            reminders: task.remindersEnabled,
+            quickStat: task.quickStatRaw,
+            slots: task.slotRules,
+            recordedValue: recordsValue,
+            weeklyTarget: weeklyTarget
+        )
+        // As the form would: a new period clears the preferred times.
+        var draft = TaskDraft(task: task, appDay: clock.appDay)
+        if recordsValue { draft.setTracksValue(true) }
+        if let weeklyTarget {
+            draft.setPeriod(.weekly)
+            draft.setGoalMode(.atLeast)
+            draft.setTarget(weeklyTarget)
+        }
+        draft.apply(to: task, context: context, now: clock.now)
+        return before
+    }
+
+    /// Puts the settings back, each only if it is still as the import left
+    /// it, and a value task stays one if a value was logged since.
+    private func restore(_ settings: HistoryReceipt.Settings, on task: TaskItem, loggedValues: Bool) {
+        if settings.recordedValue, task.tracksValue, !loggedValues {
+            task.tracksValue = settings.tracksValue
+            if task.quickStat == .value { task.quickStatRaw = settings.quickStat }
+        }
+        guard let target = settings.weeklyTarget, task.period == .weekly, task.goalMode == .atLeast,
+              task.target == target, task.slots.isEmpty else { return }
+        task.periodRaw = settings.period
+        task.goalModeRaw = settings.goalMode
+        task.target = settings.target
+        task.remindersEnabled = settings.reminders
+        for rule in settings.slots {
+            let slot = Slot(index: rule.index, minutes: rule.minutes, weekday: rule.weekday, dayOfMonth: rule.dayOfMonth, ordinal: rule.ordinal)
+            context.insert(slot)
+            task.slots.append(slot)
+        }
     }
 
     /// Off the task's lists in one change each, then deleted: one at a time

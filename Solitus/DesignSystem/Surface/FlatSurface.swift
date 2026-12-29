@@ -105,3 +105,52 @@ struct FlatSurface: View {
         }
     }
 }
+
+/// A solid coloured surface in the flat style: a choice button's face on a
+/// darker edge, or a coloured day on the import's calendar.
+struct ToneSurface: View {
+    let tones: [SLTone]
+    let cornerRadius: CGFloat
+    let isRaised: Bool
+    let theme: SLTheme
+
+    var body: some View {
+        let palette = theme.palette
+        let outline = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack {
+            if isRaised, let first = tones.first {
+                outline
+                    .fill(palette.shadow)
+                    .blur(radius: 5)
+                    .offset(y: theme.metrics.choiceRise * 2)
+                outline
+                    .fill(Color(first.edge))
+                    .offset(y: theme.metrics.choiceRise)
+            }
+            outline.fill(face)
+            outline.strokeBorder(
+                LinearGradient(
+                    colors: [palette.seamLight, palette.surfaceBorder],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1
+            )
+        }
+    }
+
+    private var face: LinearGradient {
+        if tones.count > 1, let first = tones.first, let last = tones.last {
+            return LinearGradient(
+                stops: [
+                    .init(color: Color(first.rgb), location: 0.5),
+                    .init(color: Color(last.rgb), location: 0.5),
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        let tone = tones.first ?? .neutral
+        return LinearGradient(colors: [Color(tone.top), Color(tone.bottom)], startPoint: .top, endPoint: .bottom)
+    }
+}
