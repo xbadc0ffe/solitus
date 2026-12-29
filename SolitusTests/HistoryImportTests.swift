@@ -266,6 +266,9 @@ private func avoid(_ created: DayKey = nov(1)) -> TaskRules {
         #expect(walk().firstOpen == .calendar && walk().open == 1 && !walk().isReady)
         choice.resolve(conflict, with: .imported)
         #expect(walk().firstOpen == .confirm && walk().open == 0 && walk().isReady)
+        #expect(walk().settings == HistorySettings(recordsValue: false, weeklyTarget: 3))
+        // Edited to weekly or no limit since, so no longer asked.
+        #expect(HistoryWalk(choice: choice, isMatched: true).settings == HistorySettings())
         // The task it went into was deleted meanwhile.
         #expect(HistoryWalk(choice: choice, isMatched: false).firstOpen == .match)
     }

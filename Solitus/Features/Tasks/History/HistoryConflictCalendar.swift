@@ -35,7 +35,6 @@ struct HistoryConflictCalendar: View {
         .frame(maxWidth: .infinity)
         .padding(theme.metrics.innerPadding)
         .background(SLSurface(role: .panel))
-        .onChange(of: selected) { month = nil }
     }
 
     private var legend: some View {
@@ -135,7 +134,11 @@ struct HistoryConflictCalendar: View {
             let pick = resolution.pick(for: conflict)
             let tones = Self.tones(pick)
             let isSelected = conflict.id == selected
-            Button { selected = conflict.id } label: {
+            Button {
+                // A week may begin in the month before: stay on this one.
+                month = shown
+                selected = conflict.id
+            } label: {
                 VStack(spacing: 2) {
                     Text(String(day.day))
                         .font(theme.font(.secondary).weight(.semibold))

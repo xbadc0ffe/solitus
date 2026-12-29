@@ -23,6 +23,9 @@ nonisolated struct HistoryChoice: Codable, Hashable, Sendable {
     var keepsValues: Bool?
     /// Whether a daily task whose history has days off becomes weekly.
     var repeats: HistoryRepeat?
+    /// Skipped: its answers are kept for when it is brought back. (26.0.30
+    /// wrote the target `.skip` instead, which is still read.)
+    var skipped: Bool?
     /// Imported and taken back: not asked about again until brought back.
     var undone: Bool?
 
@@ -36,13 +39,6 @@ nonisolated struct HistoryChoice: Codable, Hashable, Sendable {
         repeats = nil
     }
 
-    /// What Import also changes on the task it goes into.
-    var settings: HistorySettings {
-        var weeklyTarget: Int?
-        if case .weekly(let target) = repeats { weeklyTarget = target }
-        return HistorySettings(recordsValue: keepsValues == true, weeklyTarget: weeklyTarget)
-    }
-
     /// Taken back at the end of the walk: listed with what was skipped.
     mutating func takeBack(taskRemains: Bool) {
         forgetReceipt(taskRemains: taskRemains)
@@ -52,6 +48,7 @@ nonisolated struct HistoryChoice: Codable, Hashable, Sendable {
     /// Back into the walk, with what was decided before an undo.
     mutating func bringBack() {
         undone = nil
+        skipped = nil
         if target == .skip { choose(nil) }
     }
 
@@ -79,7 +76,9 @@ nonisolated struct HistoryChoice: Codable, Hashable, Sendable {
         resolution = .each(picks)
     }
 
-    var isSettled: Bool { receipt != nil || target == .skip || undone == true }
+    var isSettled: Bool { receipt != nil || isLeftOut }
+    /// Skipped or taken back, so it holds no task of the app's.
+    var isLeftOut: Bool { receipt == nil && (target == .skip || skipped == true || undone == true) }
 }
 
 /// The answer to "change it to a weekly goal?".
@@ -237,5 +236,28 @@ nonisolated struct HistoryWording: Sendable {
             parts.append("The task's first day moves back to " + date(first) + ".")
         }
         return parts.isEmpty ? "Nothing to add: Solitus keeps what it has." : parts.joined(separator: " ")
+    }
+}
+
+extension [String: HistoryChoice] {
+    /// The app's tasks that others of the file's go into, which `id` cannot.
+    nonisolated func taken(except id: String) -> Set<UUID> {
+        Set(compactMap { key, choice in
+            guard key != id, !choice.isLeftOut else { return nil }
+            if let receipt = choice.receipt { return receipt.taskID }
+            if case .existing(let taskID) = choice.target { return taskID }
+            return nil
+        })
+    }
+
+    /// Back into the walk, in the file's order. A task that another has
+    /// taken since is asked about anew.
+    nonisolated mutating func bringBack(_ ids: [String]) {
+        for id in ids {
+            guard var choice = self[id] else { continue }
+            choice.bringBack()
+            if case .existing(let taskID) = choice.target, taken(except: id).contains(taskID) { choice.choose(nil) }
+            self[id] = choice
+        }
     }
 }

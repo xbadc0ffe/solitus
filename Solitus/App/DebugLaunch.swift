@@ -27,7 +27,7 @@ import SwiftData
 ///                               line break
 ///     -historyText "a,b\n…"    the history file `-openSheet history` opens with, already read
 ///     -historyFile /path        the same, from a file on this Mac (simulator)
-///     -historyTask Drinks       open that task of the file, matched as suggested, to be
+///     -historyTask Drinks       start the walk at that task of the file, matched as suggested, to be
 ///                               settled one by one
 ///     -editTask Medication      the task `-openSheet edit` or `day` opens (default: the first)
 ///     -editDay -2               the day `-openSheet day` opens: days back from today, or a

@@ -20,6 +20,8 @@ struct HistoryReviewPage: View {
     let remaining: Int
     /// What became of the task before this one.
     let news: String?
+    /// The answers could not be kept.
+    let warning: String?
     /// Brought back: asked again from the first question.
     let startsOver: Bool
     /// Hands on to the next task, saying what became of this one.
@@ -41,6 +43,7 @@ struct HistoryReviewPage: View {
     @State private var weeklyTarget = 1
     @State private var selected: DayKey?
     @State private var month: DayKey?
+    @AccessibilityFocusState private var isHeadingFocused: Bool
     @State private var failure: String?
 
     var body: some View {
@@ -60,7 +63,7 @@ struct HistoryReviewPage: View {
                             .accessibilityIdentifier("history-news")
                     }
                     heading
-                    if let failure {
+                    if let failure = failure ?? warning {
                         SLNote(failure)
                             .padding(.horizontal, 4)
                             .accessibilityIdentifier("history-review-failure")
@@ -78,7 +81,7 @@ struct HistoryReviewPage: View {
         .alert("Skip \(task.title)?", isPresented: $asksToSkip) {
             Button("Cancel", role: .cancel) {}
             Button("Skip", role: .destructive) {
-                choice.choose(.skip)
+                choice.skipped = true
                 onDone("\(task.title) skipped.")
             }
             if remaining > 1 {
@@ -97,6 +100,8 @@ struct HistoryReviewPage: View {
         .onChange(of: draft) {
             if choice.target == .new { choice.newTask = HistoryNewTask(draft) }
         }
+        // The button just pressed is gone: VoiceOver starts at the top.
+        .onChange(of: step) { isHeadingFocused = true }
         // A shake, or its Redo, can change a log while the page is open.
         .onChange(of: router.changeCount) { refresh() }
         .onChange(of: logUndo.changeCount) { refresh() }
@@ -110,6 +115,7 @@ struct HistoryReviewPage: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("history-title")
+                .accessibilityFocused($isHeadingFocused)
             if step != .calendar { SLNote(words.summary(task)) }
         }
         .padding(.horizontal, 4)
@@ -129,10 +135,11 @@ struct HistoryReviewPage: View {
 
     // MARK: State
 
-    /// The app's task this goes into, if it still exists.
+    /// The app's task this goes into, if it is still there, of the same
+    /// kind, and not taken by another of the file's.
     private var match: TaskItem? {
         guard case .existing(let id) = choice.target else { return nil }
-        return tasks.first { $0.id == id }
+        return candidates.first { $0.id == id }
     }
 
     private var walk: HistoryWalk {
@@ -167,7 +174,7 @@ struct HistoryReviewPage: View {
         HistoryWording(
             calendar: clock.calendar,
             format: match?.valueFormat ?? ValueFormat(places: draft.valueDecimals, unit: draft.unit),
-            tracksValue: match.map { choice.settings.changed($0.rules(in: clock.appDay)).tracksValue } ?? task.hasValues
+            tracksValue: match.map { walk.settings.changed($0.rules(in: clock.appDay)).tracksValue } ?? task.hasValues
         )
     }
 
@@ -199,7 +206,7 @@ struct HistoryReviewPage: View {
         guard let match else { return HistoryComparison(newDays: task.loggedDays) }
         return HistoryComparison.make(
             task,
-            rules: choice.settings.changed(match.rules(in: clock.appDay)),
+            rules: walk.settings.changed(match.rules(in: clock.appDay)),
             counts: match.dayCounts,
             values: match.dayValues,
             weekStart: weekStart,
@@ -456,8 +463,8 @@ struct HistoryReviewPage: View {
             if comparison.agreeing > 0 {
                 SLNote("Already the same: \(comparison.agreeing.formatted()).")
             }
-            if match != nil, choice.settings.recordsValue { SLNote("Turns on “Records a value”.") }
-            if match != nil, let target = choice.settings.weeklyTarget { SLNote("Changes the goal to at least \(target) a week.") }
+            if match != nil, walk.settings.recordsValue { SLNote("Turns on “Records a value”.") }
+            if match != nil, let target = walk.settings.weeklyTarget { SLNote("Changes the goal to at least \(target) a week.") }
         }
         SLChoiceButton(title: "Import", tone: .green, action: save)
             .disabled(!canImport)
@@ -467,6 +474,8 @@ struct HistoryReviewPage: View {
     }
 
     private func save() {
+        // A second tap, before the next task has opened.
+        guard choice.receipt == nil else { return }
         // What is written is what was shown: a log may have changed since.
         guard compare() == comparison else {
             refresh()
@@ -478,7 +487,7 @@ struct HistoryReviewPage: View {
         do {
             let receipt: HistoryReceipt
             if let match {
-                receipt = try entries.importHistory(writes, into: match, settings: choice.settings, keep: keepReceipt)
+                receipt = try entries.importHistory(writes, into: match, settings: walk.settings, keep: keepReceipt)
             } else {
                 let created = draft.insert(into: context, now: clock.now)
                 receipt = try entries.importHistory(writes, into: created, createdTask: true, keep: keepReceipt)

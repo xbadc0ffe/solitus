@@ -28,6 +28,14 @@ nonisolated struct HistoryWalk: Hashable, Sendable {
     var asksWeekly = false
     var conflicts: [HistoryConflict] = []
 
+    /// What Import also changes on the task it goes into: only what is
+    /// still asked, since the task may have been edited after the answer.
+    var settings: HistorySettings {
+        var settings = HistorySettings(recordsValue: asksValues && choice.keepsValues == true)
+        if asksWeekly, case .weekly(let target) = choice.repeats { settings.weeklyTarget = target }
+        return settings
+    }
+
     var steps: [HistoryStep] {
         var steps: [HistoryStep] = [.match]
         guard isMatched else { return steps }

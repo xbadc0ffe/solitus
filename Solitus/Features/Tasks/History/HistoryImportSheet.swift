@@ -26,6 +26,8 @@ struct HistoryImportSheet: View {
     @State private var hasStarted = false
     @State private var news: String?
     @State private var failure: String?
+    /// The answers could not be kept: shown until they can.
+    @State private var warning: String?
     @State private var isReading = false
     @State private var showsPicker = false
 
@@ -40,7 +42,7 @@ struct HistoryImportSheet: View {
                 SLSheetBar(title: "Import history", leading: "Close", trailing: nil, onLeading: { router.sheet = nil })
                 ScrollView {
                     VStack(alignment: .leading, spacing: theme.metrics.panelSpacing) {
-                        if let failure {
+                        if let failure = failure ?? warning {
                             SLNote(failure)
                                 .padding(.horizontal, 4)
                                 .accessibilityIdentifier("history-failure")
@@ -100,13 +102,14 @@ struct HistoryImportSheet: View {
                 try store.save(next)
             },
             suggestion: suggestions[id],
-            takenElsewhere: taken(except: id),
+            takenElsewhere: choices.taken(except: id),
             tasks: tasks,
             clock: clock,
             weekStart: weekStart,
             position: "Task \(settled + 1) of \(file.tasks.count)",
             remaining: file.tasks.count - settled,
-            news: failure ?? news,
+            news: news,
+            warning: warning,
             startsOver: again.contains(id),
             onDone: { words in
                 news = words
@@ -114,7 +117,7 @@ struct HistoryImportSheet: View {
             },
             onSkipAll: {
                 for task in file.tasks where choices[task.id]?.isSettled != true {
-                    choices[task.id, default: HistoryChoice()].choose(.skip)
+                    choices[task.id, default: HistoryChoice()].skipped = true
                 }
                 keep()
                 news = nil
@@ -140,7 +143,10 @@ struct HistoryImportSheet: View {
                 .padding(.horizontal, 4)
         }
         VStack(spacing: 12) {
-            SLChoiceButton(title: "Start", tone: .green) { hasStarted = true }
+            SLChoiceButton(title: "Start", tone: .green) {
+                failure = nil
+                hasStarted = true
+            }
                 .accessibilityIdentifier("history-start")
             SLChoiceButton(title: "Choose a Different File", tone: .yellow, action: pick)
         }
@@ -182,22 +188,13 @@ struct HistoryImportSheet: View {
 
     // MARK: Actions
 
-    private func taken(except id: String) -> Set<UUID> {
-        Set(choices.compactMap { key, choice in
-            guard key != id, choice.undone != true else { return nil }
-            if let receipt = choice.receipt { return receipt.taskID }
-            if case .existing(let taskID) = choice.target { return taskID }
-            return nil
-        })
-    }
-
     private func pick() {
         failure = nil
         showsPicker = true
     }
 
     private func bringBack(_ ids: [String]) {
-        for id in ids { choices[id]?.bringBack() }
+        choices.bringBack(ids)
         again.formUnion(ids)
         focus = ids.count == 1 ? ids.first : nil
         news = nil
@@ -230,8 +227,9 @@ struct HistoryImportSheet: View {
     private func keep() {
         do {
             try store.save(choices)
+            warning = nil
         } catch {
-            failure = "Your choices could not be kept on this device. Import in one go, or free up some space."
+            warning = "Your choices could not be kept on this device. Import in one go, or free up some space."
         }
     }
 
@@ -240,6 +238,7 @@ struct HistoryImportSheet: View {
     private func read(_ text: String, choices kept: [String: HistoryChoice]?) {
         isReading = true
         failure = nil
+        warning = nil
         let today = clock.today
         let candidates = candidates
         Task {
@@ -265,7 +264,7 @@ struct HistoryImportSheet: View {
                     do {
                         try store.begin(text)
                     } catch {
-                        failure = "This review could not be kept on this device. Import in one go, or free up some space."
+                        warning = "This review could not be kept on this device. Import in one go, or free up some space."
                     }
                 }
             case .failure(let problem):

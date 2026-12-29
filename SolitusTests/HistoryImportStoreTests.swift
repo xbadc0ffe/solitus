@@ -199,6 +199,12 @@ private func moment(_ text: String) -> Date? { ISO8601DateFormatter().date(from:
         #expect(task.rules(in: clock.appDay) == before)
         #expect(task.slotRules == slots && task.remindersEnabled && task.quickStatRaw == stat)
 
+        // A value from before the import is not one logged since.
+        try store.importHistory(HistoryWrites(added: [nov(7): [HistoryLog(amount: 1, value: 3)]]), into: task, settings: HistorySettings(recordsValue: true))
+        task.tracksValue = false
+        #expect(try store.undoHistory(try store.importHistory(writes, into: task, settings: settings)))
+        #expect(!task.tracksValue && task.period == .daily)
+
         // A goal changed since is the person's own.
         let second = try store.importHistory(writes, into: task, settings: settings)
         task.target = 5
@@ -220,9 +226,29 @@ private func moment(_ text: String) -> Date? { ISO8601DateFormatter().date(from:
         #expect(choice.isSettled && choice.receipt == nil)
         choice.bringBack()
         #expect(!choice.isSettled && choice.resolution == .all(.imported))
+        choice.skipped = true
+        #expect(choice.isSettled)
+        choice.bringBack()
+        #expect(!choice.isSettled && choice.resolution == .all(.imported))
+        // As 26.0.30 kept a skip.
         choice.choose(.skip)
         #expect(choice.isSettled)
         choice.bringBack()
         #expect(!choice.isSettled && choice.target == nil)
+    }
+
+    /// Undone, then another took its task: two histories must not go into one.
+    @Test func aTaskTakenSinceIsAskedAboutAgain() {
+        let task = UUID()
+        var undone = HistoryChoice(target: .existing(task), resolution: .all(.imported))
+        undone.undone = true
+        var choices = ["a": undone, "b": HistoryChoice(target: .existing(task))]
+        #expect(choices.taken(except: "b").isEmpty && choices.taken(except: "a") == [task])
+        choices.bringBack(["a"])
+        #expect(choices["a"]?.target == nil && choices["a"]?.isSettled == false)
+        // Both left out of the same one: the first keeps it.
+        choices = ["a": undone, "b": undone]
+        choices.bringBack(["a", "b"])
+        #expect(choices["a"]?.target == .existing(task) && choices["b"]?.target == nil)
     }
 }

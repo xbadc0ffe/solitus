@@ -34,6 +34,8 @@ nonisolated struct HistoryReceipt: Codable, Hashable, Sendable {
         var slots: [SlotRule]
         var recordedValue: Bool
         var weeklyTarget: Int?
+        /// Logs that had a value already.
+        var valued: [UUID]
     }
 
     let taskID: UUID
@@ -178,6 +180,8 @@ extension EntryStore {
                 newest[event.dayKey] = event
             }
         }
+        let known = ours.union(receipt.settings?.valued ?? [])
+        let valuedSince = task.logs.contains { $0.value != nil && !known.contains($0.id) }
         let present = Set(task.entries.map(\.id))
         let returningDays = receipt.cleared.filter { !present.contains($0.entry) }
         let returning = Set(returningDays.map(\.day))
@@ -218,7 +222,7 @@ extension EntryStore {
             }
         }
 
-        if let settings = receipt.settings { restore(settings, on: task, loggedValues: !newest.isEmpty) }
+        if let settings = receipt.settings { restore(settings, on: task, loggedValues: valuedSince) }
 
         if receipt.createdTask && entries.isEmpty {
             context.delete(task)
@@ -248,7 +252,8 @@ extension EntryStore {
             quickStat: task.quickStatRaw,
             slots: task.slotRules,
             recordedValue: recordsValue,
-            weeklyTarget: weeklyTarget
+            weeklyTarget: weeklyTarget,
+            valued: task.logs.filter { $0.value != nil }.map(\.id)
         )
         // As the form would: a new period clears the preferred times,
         // and here the reminders that came at them.
