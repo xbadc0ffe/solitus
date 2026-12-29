@@ -928,7 +928,7 @@ Back goes to the question before; Close leaves the walk, which goes on at the sa
 - "It happened" with no amount agrees with any amount, and any two amounts agree on a yes/no task.
 - A decision lapses if what it was about changes before Import: a log corrected, or the task's period.
 
-**The end** (`HistoryEndPage`) lists what was imported, each with **Undo** (which removes a task the import made, unless it has been logged on since), and what was skipped or undone, each with **Bring back**, which asks about it again from the first question. **Done** only closes the page.
+**The end** (`HistoryEndPage`) lists what was imported, each with **Undo** (which removes a task the import made, unless it has been logged on since), and what was skipped or undone, each with **Bring back**, which asks about it again from the first question. A button above the lists does so for all of them. **Done** only closes the page.
 
 The file and the answers are kept in files of the app's own (`HistorySessionStore`, in Application Support), not in the store, so the walk and every undo survive closing the app. They last until another file is read in their place (**Import a different file**, which says first that the undo ends). Erasing data (7.8) drops the undo and keeps the answers.
 

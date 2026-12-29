@@ -11,8 +11,8 @@ Phases 0 to 7 of DESIGN.md section 11 are built. Everything was built and tested
 | Deployment target | iOS 26.4 |
 | Simulators used | iPhone 17 (iOS 27.0), iPad Pro 13-inch (M5) and iPad mini (A17 Pro) for the wide-screen layout, in both orientations, iPhone 13 mini (375 points wide, created for 26.0.4) for the preferred-day pickers |
 | App build | Succeeds, Debug and Release, with no compiler warnings |
-| Unit tests | 939 tests in 95 suites, all pass (2026-12-28, schema version 3) |
-| UI tests | 124 tests (2 in `HistoryImportUITests`, 51 in `SolitusUITests`, 12 in `AccessibilityUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 8 in `TrackFilterUITests`, 6 in `ClearSheetUITests`, 5 in `TaskNotesUITests`, 5 in `SolitusSmokeTests`, 5 in `HeatCalendarUITests`, 4 in `WideLayoutUITests`, 3 in `FirstRunUITests`, 3 in `WarningEdgeUITests`), 2026-12-28, in three parts on three iPhone 17 simulators at once: all pass, `testAuditSheets` on its rerun (the first time it met the system keyboard's empty suggestion bar on a new, busy simulator) |
+| Unit tests | 946 tests in 96 suites, all pass (2026-12-29, schema version 3) |
+| UI tests | 125 tests (3 in `HistoryImportUITests`, 51 in `SolitusUITests`, 12 in `AccessibilityUITests`, 12 in `TaskHistoryUITests`, 8 in `ValueTaskUITests`, 8 in `TrackFilterUITests`, 6 in `ClearSheetUITests`, 5 in `TaskNotesUITests`, 5 in `SolitusSmokeTests`, 5 in `HeatCalendarUITests`, 4 in `WideLayoutUITests`, 3 in `FirstRunUITests`, 3 in `WarningEdgeUITests`), 2026-12-29, in parts on iPhone 17 simulators at once: 123 pass, and two on their rerun: `testAuditSheets` (the system keyboard's empty suggestion bar on a new, busy simulator, as before) and `testACardCompletedWhileAnotherTravelsTravelsAfterTheLift` (it depends on timing; three passes out of three with less running) |
 
 Verified by the UI tests, which drive the app in the simulator:
 
@@ -126,7 +126,7 @@ A change that waits for a move (DESIGN.md 7.2). By unit tests (`TrackReorderTest
 
 Verified on a device: 26.0.2 launches (26.0.1 crashed; see section 3).
 
-History import (26.0.30). By unit tests with invented data: reading, matching, comparing, writing and undo (`HistoryFileTests`, `HistoryMatcherTests`, `HistoryComparisonTests`, `HistoryImportStoreTests`). By UI tests (`HistoryImportUITests`): a match settled one by one, the review closed and opened again, Import, Undo, a new task, a skip and Finish. The owner's real file, some 7,300 rows, was read once in the simulator with no row left over: 0.35 s to read, under 0.1 s to import a task, under 0.2 s to undo one. Not tried on a phone: the system's file picker with that file.
+History import (26.0.31). By unit tests with invented data: reading, matching, comparing, the order of the questions, writing with changed settings, undo, and answers kept by 26.0.30 (`HistoryFileTests`, `HistoryMatcherTests`, `HistoryComparisonTests`, `HistoryWalkTests`, `HistoryImportStoreTests`). By UI tests (`HistoryImportUITests`): conflicts settled on the calendar, closed and gone on with halfway, Import, the next task opening by itself, Skip asked and cancelled, skip all, a new task, both settings questions, Undo and Bring back. The owner's real file, some 7,300 rows and 17 tasks, was read in the simulator with no row left over, and with every task skipped as 26.0.30 wrote it, it opens on the end page. Reading takes 0.35 s, importing a task under 0.1 s, undoing one under 0.2 s (measured on 26.0.30). Not tried on a phone: the system's file picker opened from the end page.
 
 ## 2. Commands
 

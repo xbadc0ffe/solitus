@@ -30,16 +30,19 @@ struct HistoryEndPage: View {
             SLNote(summary)
                 .padding(.horizontal, 4)
                 .accessibilityIdentifier("history-end")
-            SLChoiceButton(title: "Done", tone: .green, action: onDone)
-                .accessibilityIdentifier("history-close")
+            VStack(spacing: 12) {
+                SLChoiceButton(title: "Done", tone: .green, action: onDone)
+                    .accessibilityIdentifier("history-close")
+                // Above the list, which can be long.
+                if left.count > 1 {
+                    SLChoiceButton(title: "Go Through the \(left.count) Not Imported Again", tone: .yellow) { onBringBack(left.map(\.id)) }
+                        .accessibilityIdentifier("history-back-all")
+                }
+            }
             if !left.isEmpty {
                 SLGroup("Not imported") {
                     ForEach(left) { item in
                         row(item.title, item.detail, "Bring back", id: "history-back-" + item.title) { onBringBack([item.id]) }
-                    }
-                    if left.count > 1 {
-                        SLChoiceButton(title: "Go Through All \(left.count) Again", tone: .yellow) { onBringBack(left.map(\.id)) }
-                            .accessibilityIdentifier("history-back-all")
                     }
                 }
             }
