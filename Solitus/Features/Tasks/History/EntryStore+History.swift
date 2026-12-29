@@ -250,13 +250,15 @@ extension EntryStore {
             recordedValue: recordsValue,
             weeklyTarget: weeklyTarget
         )
-        // As the form would: a new period clears the preferred times.
+        // As the form would: a new period clears the preferred times,
+        // and here the reminders that came at them.
         var draft = TaskDraft(task: task, appDay: clock.appDay)
         if recordsValue { draft.setTracksValue(true) }
         if let weeklyTarget {
             draft.setPeriod(.weekly)
             draft.setGoalMode(.atLeast)
             draft.setTarget(weeklyTarget)
+            draft.remindersEnabled = false
         }
         draft.apply(to: task, context: context, now: clock.now)
         return before
