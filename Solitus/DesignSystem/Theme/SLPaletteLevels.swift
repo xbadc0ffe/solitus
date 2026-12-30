@@ -182,10 +182,10 @@ nonisolated enum SLWarningLevels {
     /// waiting card, whose own border is white.
     static let color = SLRGB(255, 218, 160)
     /// The edge's opacity, and with Increase Contrast on.
-    static let edge = 0.66
+    static let edge = 0.50
     static let edgeIncreased = 1.0
     /// The glow's, at its strongest, against the edge.
-    static let glow = 0.40
+    static let glow = 0.25
     static let glowIncreased = 0.75
     /// The edge's width in points: wider than the 1-point red edge and the
     /// 1.5-point Avoid outline, so it differs in more than colour.

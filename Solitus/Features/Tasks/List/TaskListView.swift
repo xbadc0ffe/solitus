@@ -33,18 +33,19 @@ struct TaskListView: View {
             HStack {
                 SLScreenTitle("Tasks")
                 Spacer()
-                // The word goes when the header is too narrow for it.
-                ViewThatFits(in: .horizontal) {
-                    categoriesButton(title: "Categories")
-                    categoriesButton(title: "")
+                // Symbols alone, named for VoiceOver.
+                SLButton(title: "", symbol: "tag") {
+                    router.sheet = .categories
                 }
-                SLButton(title: "Add", symbol: "plus") {
+                .accessibilityLabel("Categories")
+                .accessibilityIdentifier("categories-button")
+                SLButton(title: "", symbol: "plus") {
                     router.sheet = .addTask
                 }
                 .accessibilityLabel("Add a task")
             }
         } content: {
-            // Its button is Add in the header, right above it (DESIGN.md 7.11).
+            // Its button is the + in the header, right above it (DESIGN.md 7.11).
             if let empty = EmptyStates.taskList(activeTasks: active.count, archivedTasks: archived.count) {
                 SLEmptyState(empty)
             }
@@ -133,14 +134,6 @@ struct TaskListView: View {
         .padding(.trailing, 4)
         // The row takes the task's colour, as its card does.
         .background(SLSurface(role: .row).slTint(task.tintHex))
-    }
-
-    private func categoriesButton(title: String) -> some View {
-        SLButton(title: title, symbol: "tag") {
-            router.sheet = .categories
-        }
-        .accessibilityLabel("Categories")
-        .accessibilityIdentifier("categories-button")
     }
 
     private func archivedSection(_ archived: [TaskItem]) -> some View {
