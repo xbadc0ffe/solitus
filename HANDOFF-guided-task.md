@@ -30,7 +30,8 @@ Done means: both small changes and the walk are on TestFlight, the docs are curr
 
 - `main` is pushed and clean; 26.0.31 is on TestFlight. No other branches, worktrees or stashes matter.
 - The engine is built and unit tested (`GuidedFlowTests`). There is no question set, no screen and no way in.
-- The two small changes are not started.
+- The two small changes (plan step 1) are done: 26.0.32, on TestFlight. The glow numbers and the header described below are the ones before it.
+- The design draft (step 2) is at the end of this file. It was given to the owner on 2026-12-30 and is **not agreed yet**: wait for the answers.
 - The glow today (`SLWarningLevels` in `SLPaletteLevels.swift`): edge 66% and 2 points wide, glow 40%, 8 points wide with a 5-point blur; separate, stronger Increase Contrast values.
 - The header buttons are in `TaskListView.body`. Categories already has an icon-only form for narrow headers. Add opens `router.sheet = .addTask`, the manual form.
 
@@ -75,3 +76,24 @@ To ask with the design draft in step 2, not before step 1. Section 13 of DESIGN.
 4. **Details.** Does this mean which sections show on the Task details page (Calendar, Graph, Log), the task's notes, or both? Recommendation: both, on that last page.
 5. **Skip.** Recommendation: every page except the name can be skipped, which uses the normal setting for it.
 6. **Editing.** Should guided also be offered when editing a task? Recommendation: new tasks only.
+
+## Design draft, waiting for the owner's answers
+
+The +: a compact sheet with a large green **Guided** ("A few questions, one at a time") and a smaller grey **Manual** ("The whole form").
+
+Every page: Back and Cancel at the top, "Step 2 of 6", the example card, the question, its line, the answers. A page of plain choices goes on with the tap; a page with fields has Continue. The normal setting is already chosen, so there is no Skip.
+
+| Page | Question | Line under it | Answers | Asked |
+|---|---|---|---|---|
+| 1 Name | What is the task? | Give it a short name. You can pick an icon and a category too. | name (required), icon, category with New category | always |
+| 2 Type | Do or avoid? | Is this something you want to do, or something you want to avoid? | **Do**: Hold its card when you've done it. **Avoid**: Hold its card when it happens. | always |
+| 3 Frequency | How often? | The count starts over each day, week or month. | Daily, Weekly, Monthly | always |
+| 4 Value | Do you want to record a number? | Like your weight. When you finish the task it asks for the number, then plots it for you. | No; Yes, which opens unit and decimal places | Do only |
+| 5 Goal, Do | How many times a day? (week, month) | Pick how many it takes to be done. | Exactly, At least, No limit, with the number | Do |
+| 5 Goal, Avoid | How many are allowed a day? | None means it either happened or it didn't. | None, Up to a number, No limit | Avoid |
+| 6 Time | When do you usually do it? | This is only a suggestion. You can still do it any time. | No set time; a time or day for each repetition, then Remind me, with Remind at for weekly and monthly | Do, a goal of 1 to 4 |
+| 7 The rest | Anything else? | These are already set to what works for most tasks. Change what you want, or just save. | Priority; Move to the top once logged (Avoid that keeps counting); colour; streak gap; average is full at (not for No limit); Calendar, Graph, Log; notes; **Save** | always |
+
+Do is six or seven pages, Avoid five. Left to Edit: only the reminder's own message.
+
+Recommended, unless the owner says otherwise: example card on every page; colour on the last page; no Skip; notes and sections both on the last page; new tasks only; the empty screens' add buttons open the same choice; Cancel throws the walk away without asking, as the form does; Save on the last page saves at once.
