@@ -98,7 +98,11 @@ final class GuidedTaskUITests: SolitusUITestCase {
             expect(question)
         }
         XCTAssertEqual(app.textFields["Task name"].value as? String, "Snacks")
-        for _ in 0..<5 { next.tap() }
+        for question in ["Do or avoid?", "How often?", "How many are allowed a day?", "Anything else?"] {
+            next.tap()
+            expect(question)
+        }
+        next.tap()
         XCTAssertTrue(next.waitForNonExistence(timeout: 5), "the answers were not kept")
         openTab("Track")
         XCTAssertTrue(card("Snacks").waitForExistence(timeout: 5))

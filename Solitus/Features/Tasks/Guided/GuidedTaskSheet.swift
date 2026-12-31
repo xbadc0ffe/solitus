@@ -50,7 +50,7 @@ struct GuidedTaskSheet: View {
     /// Next is not taken again this soon after a page turns: it is in the
     /// same place on every page, and Save on the last, so a double tap
     /// would skip a page or save before the last one is seen.
-    private static let turnPause = Duration.milliseconds(500)
+    private static let turnPause = Duration.milliseconds(350)
 
     @AccessibilityFocusState private var isHeadingFocused: Bool
 
