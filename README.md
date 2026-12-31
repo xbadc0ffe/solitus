@@ -4,7 +4,7 @@ A personal task and habit tracker for iPhone and iPad. Hold a card to mark a tas
 
 Solitus is free, open source and local only. There is no account, no server, no analytics and no network access.
 
-**Status: in TestFlight testing.** Track, Task details, Add/Edit, the Tasks list, Trends and Settings are built in the flat style. The 3D glass style, widgets and the later feature areas are not.
+**Status: in TestFlight testing.** Track, Task details, Add/Edit with a guided way to add a task, the Tasks list, history import, Trends and Settings are built in the flat style. The 3D glass style, widgets and the later feature areas are not.
 
 ## Requirements
 
@@ -42,6 +42,8 @@ To launch with sample tasks in a debug build, pass the launch argument `-seedSam
 | `Solitus/DesignSystem` | Theme, surfaces, fill effects, motion, shared components (prefix `SL`) |
 | `Solitus/Features/Tasks` | Models, services and screens of the Tasks area |
 | `SolitusTests` | Unit tests for every calculation rule |
+| `SolitusUITests` | UI tests for gestures, flows and accessibility |
+| `scripts` | `smoke`, the check to run before a push, and the git hook that runs it |
 | `docs` | [DESIGN.md](docs/DESIGN.md) is the specification. [BUILD_NOTES.md](docs/BUILD_NOTES.md) records the verified build state and the commands that work. |
 | `design/mockups` | Reference mockups (not runnable) |
 
