@@ -140,10 +140,11 @@ struct TaskCard: View {
                 .lineLimit(1)
             Spacer(minLength: 8)
             // A caption with a shorter form uses it where the whole one
-            // does not fit (a 375-point phone). A done card's check mark
-            // stays; its caption goes if there is no room for both. At
-            // accessibility text sizes the caption goes under the status
-            // instead, and the card grows taller.
+            // does not fit (a 375-point phone, or beside a done card's check
+            // mark); the last form shrinks. It is never left out: a number
+            // without its unit says nothing. At accessibility text sizes the
+            // caption goes under the status instead, and the card grows
+            // taller.
             ViewThatFits(in: .horizontal) {
                 statusLine(caption: status.caption)
                 if let short = status.shortCaption {
@@ -151,8 +152,6 @@ struct TaskCard: View {
                 }
                 if theme.dynamicTypeSize.isAccessibilitySize {
                     stackedStatus
-                } else if emphasis.showsCheckMark {
-                    statusLine(caption: nil)
                 }
             }
         }
@@ -304,16 +303,18 @@ struct TaskCard: View {
 
     /// The status, large, with its caption beside it; a done card's check
     /// mark before it.
-    private func statusLine(caption: String?) -> some View {
+    private func statusLine(caption: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if emphasis.showsCheckMark {
                 doneMark
             }
-            Text(status.value)
-                .font(theme.font(.status))
-                .foregroundStyle(theme.palette.textPrimary)
-                .contentTransition(.numericText())
-            if let caption, !caption.isEmpty {
+            if !status.value.isEmpty {
+                Text(status.value)
+                    .font(theme.font(.status))
+                    .foregroundStyle(theme.palette.textPrimary)
+                    .contentTransition(.numericText())
+            }
+            if !caption.isEmpty {
                 Text(caption)
                     .font(theme.font(.secondary))
                     .foregroundStyle(theme.palette.cardTextSecondary)
@@ -322,6 +323,7 @@ struct TaskCard: View {
                     .accessibilityIdentifier(SLTypography.givesWayIdentifier)
             }
         }
+        .modifier(StatusBaseline())
     }
 
     /// The status with its whole caption beneath it, wrapping: the last
@@ -332,14 +334,23 @@ struct TaskCard: View {
                 if emphasis.showsCheckMark {
                     doneMark
                 }
-                Text(status.value)
-                    .font(theme.font(.status))
-                    .foregroundStyle(theme.palette.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(SLTypography.minimumTextScale)
-                    .contentTransition(.numericText())
+                if status.value.isEmpty {
+                    Text(status.caption)
+                        .font(theme.font(.secondary))
+                        .foregroundStyle(theme.palette.cardTextSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(SLTypography.minimumTextScale)
+                        .accessibilityIdentifier(SLTypography.givesWayIdentifier)
+                } else {
+                    Text(status.value)
+                        .font(theme.font(.status))
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(SLTypography.minimumTextScale)
+                        .contentTransition(.numericText())
+                }
             }
-            if !status.caption.isEmpty {
+            if !status.value.isEmpty, !status.caption.isEmpty {
                 Text(status.caption)
                     .font(theme.font(.secondary))
                     .foregroundStyle(theme.palette.cardTextSecondary)
@@ -708,5 +719,21 @@ struct TrackSettings: Equatable {
         weekStart = settings.weekStart
         streakEmphasis = settings.streakEmphasis
         effectsEnabled = settings.effectsEnabled
+    }
+}
+
+/// Holds a status line as tall as a number, whether it has one or not, so
+/// the words sit on the same line on every card (DESIGN.md 7.2).
+struct StatusBaseline: ViewModifier {
+    @Environment(\.slTheme) private var theme
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .leadingFirstTextBaseline) {
+            Text(verbatim: "0")
+                .font(theme.font(.status))
+                .hidden()
+                .accessibilityHidden(true)
+            content
+        }
     }
 }

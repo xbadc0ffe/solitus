@@ -1,14 +1,17 @@
 import Foundation
 
-/// The status line of a task card: a large value and a small caption beside
-/// it (DESIGN.md 7.2).
+/// The status line of a task card: a large number and a small caption beside
+/// it, or a word alone (DESIGN.md 7.2). Words are always the caption, so a
+/// word is the same size on every card.
 nonisolated struct CardStatus: Hashable, Sendable {
+    /// The number: "2", "3/8", "184.6". Empty when a word says it all
+    /// ("Incomplete", "None").
     var value: String
-    /// Empty when the value says it all ("None", "Logged").
     var caption: String
     /// A shorter caption for a card too narrow for `caption` (a 375-point
-    /// phone): "30 days, down 12" for "last 30 days, down 12". Nil when the
-    /// caption always fits.
+    /// phone, or a done card's check mark beside it): "30 days, down 12" for
+    /// "last 30 days, down 12", "lb" for "lb yesterday". Nil when the caption
+    /// always fits.
     var shortCaption: String?
     /// What VoiceOver reads for it: words rather than a slash, and the
     /// period, which the card leaves to the line under its name: "2 left
@@ -19,7 +22,7 @@ nonisolated struct CardStatus: Hashable, Sendable {
         self.value = value
         self.caption = caption
         self.shortCaption = shortCaption
-        self.spoken = spoken ?? "\(value) \(caption)"
+        self.spoken = spoken ?? (value.isEmpty ? caption : "\(value) \(caption)")
     }
 }
 
@@ -214,14 +217,15 @@ nonisolated enum CardStatusFormatter {
             if rules.period == .daily && snapshot.latestValueAge == 0 {
                 // The line under the name says "Daily" already.
                 status.caption = valueFormat.unit ?? ""
+                status.shortCaption = nil
             }
             return status
         case .progress:
             return progress(rules: rules, snapshot: snapshot)
         case .avg30:
-            return CardStatus(value: percent(snapshot.average30), caption: "30-day average")
+            return CardStatus(value: percent(snapshot.average30), caption: "30-day average", shortCaption: "30 days")
         case .avg90:
-            return CardStatus(value: percent(snapshot.average90), caption: "90-day average")
+            return CardStatus(value: percent(snapshot.average90), caption: "90-day average", shortCaption: "90 days")
         case .streak:
             let current = snapshot.streak.current
             return CardStatus(value: String(current), caption: periodUnit(rules.period, count: current) + " streak")
@@ -264,10 +268,11 @@ nonisolated enum CardStatusFormatter {
 
     /// A value task's latest value: "184.6" beside "lb today", "lb
     /// yesterday" or "lb, 6 days ago"; before the first, a dash beside "lb,
-    /// no value yet".
+    /// no value yet". Where that does not fit the unit stays and the rest
+    /// goes: a number never stands without its unit.
     static func latestValue(snapshot: TaskSnapshot, format: ValueFormat, locale: Locale = .autoupdatingCurrent) -> CardStatus {
         guard let value = snapshot.latestValue, let age = snapshot.latestValueAge else {
-            return CardStatus(value: dash, caption: format.unit.map { "\($0), no value yet" } ?? "no value yet")
+            return CardStatus(value: dash, caption: format.unit.map { "\($0), no value yet" } ?? "no value yet", shortCaption: format.unit)
         }
         let when = ValueFormat.ago(days: age)
         let caption: String
@@ -276,7 +281,7 @@ nonisolated enum CardStatusFormatter {
         } else {
             caption = when
         }
-        return CardStatus(value: format.number(value, locale: locale), caption: caption)
+        return CardStatus(value: format.number(value, locale: locale), caption: caption, shortCaption: format.unit)
     }
 
     /// What an Avoid card with nothing logged this period says: "None"
@@ -292,20 +297,25 @@ nonisolated enum CardStatusFormatter {
     static let logged = "Logged"
 
     /// What VoiceOver and the undo banner say of a Do task with a target
-    /// and nothing logged this period. The card shows "0/2" "Incomplete".
+    /// and nothing logged this period. The card shows "Incomplete".
     static let toDo = "To do"
 
-    /// The small word beside a Do card's count (DESIGN.md 7.2).
+    /// The word on a Do card (DESIGN.md 7.2).
     static let incomplete = "Incomplete"
     static let partial = "Partial"
     static let complete = "Complete"
 
-    /// The progress line from the table in DESIGN.md 6.2 and 7.2: the count
-    /// over the target, large, with a small word beside it. The period is
-    /// not repeated here: the line under the card's name says it.
+    /// The most sections a card is divided into (`SweepFill.seamSections`).
+    /// Up to this target the sections show the count; above it the fill is
+    /// smooth, so the card says the count too.
+    static let mostSections = 4
+
+    /// The progress line from the table in DESIGN.md 6.2 and 7.2. The period
+    /// is not repeated here: the line under the card's name says it.
     ///
-    /// - Do with a target: "0/2" "Incomplete", "1/2" "Partial", "2/2"
-    ///   "Complete"; past an "at least" target the count goes on ("9/8").
+    /// - Do with a target: "Incomplete", "Partial" or "Complete". Above
+    ///   `mostSections` the count over the target is before it ("3/8"
+    ///   "Partial"), and goes on past an "at least" target ("9/8").
     /// - Avoid: "None" while nothing is logged. With none allowed, the task
     ///   is yes or no, and once logged the card says "Logged". With an
     ///   allowance, the count over it and where it stands: "1/2" "1 more
@@ -318,7 +328,7 @@ nonisolated enum CardStatusFormatter {
     static func progress(rules: TaskRules, snapshot: TaskSnapshot) -> CardStatus {
         let count = snapshot.periodCount
         let when = periodCaption(rules.period)
-        let none = CardStatus(value: noneLogged, caption: "", spoken: "\(noneLogged) \(when)")
+        let none = CardStatus(value: "", caption: noneLogged, spoken: "\(noneLogged) \(when)")
         guard rules.isScored else {
             if rules.kind == .avoid && count == 0 { return none }
             return CardStatus(value: String(count), caption: logged.lowercased(), spoken: "\(count) \(when)")
@@ -326,7 +336,7 @@ nonisolated enum CardStatusFormatter {
         switch rules.kind {
         case .do:
             let target = rules.doTarget
-            let value = "\(count)/\(target)"
+            let value = target > mostSections ? "\(count)/\(target)" : ""
             if snapshot.isMet {
                 // "At least" keeps counting past the target.
                 let past = rules.goalMode == .atLeast && count > target
@@ -346,7 +356,7 @@ nonisolated enum CardStatusFormatter {
                 // Yes or no. A count above 1, stored before the task was
                 // yes or no, is heard but not shown.
                 let times = count > 1 ? ", \(count) times" : ""
-                return CardStatus(value: logged, caption: "", spoken: "\(logged) \(when)\(times)")
+                return CardStatus(value: "", caption: logged, spoken: "\(logged) \(when)\(times)")
             }
             let standing: String
             if count < limit {

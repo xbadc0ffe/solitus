@@ -18,5 +18,6 @@ The one list of pending work. An item is added as soon as it is agreed or report
 
 ## Later
 
+- **An overhaul of the look and flow** of the whole app: screens, buttons, text and spacing. The owner: the app "is messy and lacks flow and refinement", fine for now while the work is on function. It takes in the guided new task (DESIGN.md 7.14), which works but needs its screens reworked to flow and look clean.
 - The graphics version, a new major version: 3D glass and device motion, the light theme, more surface styles, fill effects and card shapes, warm and cold effects for streaks and neglect.
 - A day view with Calendar events and Reminders, iPad extras, a finances area, and a tip jar after release (DESIGN.md section 13).

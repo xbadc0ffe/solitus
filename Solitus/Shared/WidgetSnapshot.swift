@@ -84,10 +84,10 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
         /// The target of a Do task, the allowance of an Avoid task; nil
         /// with no limit.
         var target: Int?
-        /// The large text: "1/3", "None", "Logged", "4".
+        /// The large number: "3/8", "4"; empty when a word says it all.
         var value: String
-        /// The small word beside it: "Partial", "1 more allowed",
-        /// "logged"; empty when the value says it all.
+        /// The small word beside it or alone: "Partial", "None", "1 more
+        /// allowed", "logged".
         var caption: String
         /// What VoiceOver hears, with the period: "2 left today, 1 of 3
         /// done".

@@ -111,7 +111,7 @@ struct WidgetSnapshotTests {
         // A priority Do task done three times a day, partly done: first.
         let medication = try card("Medication")
         #expect(snapshot.cards.first?.name == "Medication")
-        #expect(medication.status.value == "1/3")
+        #expect(medication.status.value == "")
         #expect(medication.status.caption == "Partial")
         #expect(medication.status.count == 1)
         #expect(medication.status.target == 3)
@@ -137,8 +137,8 @@ struct WidgetSnapshotTests {
         #expect(!drinks.status.isOverLimit)
         // Avoid, none allowed (yes or no), clear today.
         let tobacco = try card("Tobacco")
-        #expect(tobacco.status.value == "None")
-        #expect(tobacco.status.caption.isEmpty)
+        #expect(tobacco.status.value.isEmpty)
+        #expect(tobacco.status.caption == "None")
         #expect(tobacco.status.target == 0)
         #expect(tobacco.status.state == nil)
         // Do with no limit, logged: complete as the filter counts it, but
@@ -193,14 +193,14 @@ struct WidgetSnapshotTests {
 
         let before = build(context, clock: friday)
         #expect(before.cards.map(\.name) == ["Walk"])
-        #expect(before.cards.first?.status.value == "0/1")
+        #expect(before.cards.first?.status.value == "")
         #expect(before.cards.first?.status.caption == "Incomplete")
         #expect(before.dayEndsAt == friday.appDay.start(of: nov(21)))
 
         _ = try EntryStore(context: context, clock: friday).logOne(for: walk)
         let logged = build(context, clock: friday)
         #expect(!logged.hasSameContent(as: before))
-        #expect(logged.cards.first?.status.value == "1/1")
+        #expect(logged.cards.first?.status.value == "")
         #expect(logged.cards.first?.status.caption == "Complete")
         #expect(logged.cards.first?.status.isDone == true)
         #expect(logged.summary.done == 1)
@@ -217,7 +217,7 @@ struct WidgetSnapshotTests {
         let next = build(context, clock: saturday)
         #expect(next.day == "2026-11-21")
         #expect(!next.hasSameContent(as: logged))
-        #expect(next.cards.first?.status.value == "0/1")
+        #expect(next.cards.first?.status.value == "")
         #expect(next.cards.first?.status.caption == "Incomplete")
         #expect(next.dayEndsAt == saturday.appDay.start(of: nov(22)))
         // The heat moved on a day: Friday's step is now second to last.
@@ -319,7 +319,7 @@ struct WidgetSnapshotTests {
         refresher.refresh(context: context, clock: aMinuteLater, settings: nil)
         await refresher.refresh(context: context, clock: aMinuteLater, settings: nil)?.value
         let after = try #require(file.read())
-        #expect(after.cards.first?.status.value == "1/1")
+        #expect(after.cards.first?.status.count == 1)
         #expect(after.madeAt == aMinuteLater.now)
 
         #expect(WidgetRefresher(file: nil).refresh(context: context, clock: clock, settings: nil) == nil)

@@ -327,17 +327,17 @@ struct TasksMigrationTests {
 
         do {
             let context = ModelContext(try openCurrent(at: copy.url))
-            #expect(try card("Medication", in: context).value == "1/3")
+            #expect(try card("Medication", in: context).spoken == "2 left today, 1 of 3 done")
             #expect(try card("Medication", in: context).caption == "Partial")
-            #expect(try card("Gym", in: context).value == "1/4")
+            #expect(try card("Gym", in: context).spoken == "3 left this week, 1 of 4 done")
             let medication = try #require(try context.fetch(FetchDescriptor<TaskItem>()).first { $0.name == "Medication" })
             try EntryStore(context: context, clock: clock).logOne(for: medication)
-            #expect(try card("Medication", in: context).value == "2/3")
+            #expect(try card("Medication", in: context).spoken == "1 left today, 2 of 3 done")
         }
 
         let reopened = ModelContext(try openCurrent(at: copy.url))
-        #expect(try card("Medication", in: reopened).value == "2/3")
-        #expect(try card("Gym", in: reopened).value == "1/4")
+        #expect(try card("Medication", in: reopened).spoken == "1 left today, 2 of 3 done")
+        #expect(try card("Gym", in: reopened).spoken == "3 left this week, 1 of 4 done")
     }
 
     @Test func notesAndReminderTextAreKeptAcrossReopening() throws {

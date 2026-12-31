@@ -130,11 +130,11 @@ struct CardValueTests {
         // The saved choice is kept: shown as progress until the log.
         let shown = CardStatusFormatter.shownStat(.value, rules: rules(), snapshot: due, streakEmphasis: true)
         #expect(shown == .progress)
-        #expect(CardStatusFormatter.status(rules: rules(), snapshot: due, stat: shown, valueFormat: lb, locale: us) == CardStatus(value: "0/1", caption: "Incomplete", spoken: "To do this week"))
+        #expect(CardStatusFormatter.status(rules: rules(), snapshot: due, stat: shown, valueFormat: lb, locale: us) == CardStatus(value: "", caption: "Incomplete", spoken: "To do this week"))
         // Once met, the same saved choice shows the value again.
         let met = snapshot(count: 1, value: 184.6, age: 0)
         #expect(CardStatusFormatter.shownStat(.value, rules: rules(), snapshot: met, streakEmphasis: true) == .value)
-        #expect(CardStatusFormatter.status(rules: rules(), snapshot: met, stat: .value, valueFormat: lb, locale: us) == CardStatus(value: "184.6", caption: "lb today"))
+        #expect(CardStatusFormatter.status(rules: rules(), snapshot: met, stat: .value, valueFormat: lb, locale: us) == CardStatus(value: "184.6", caption: "lb today", shortCaption: "lb"))
     }
 
     /// A daily task's value of today has the unit alone beside it: the line
@@ -145,11 +145,11 @@ struct CardValueTests {
         snapshot.latestValue = 184.6
         snapshot.latestValueAge = 0
         let status = CardStatusFormatter.status(rules: daily, snapshot: snapshot, stat: .value, valueFormat: ValueFormat(places: 1, unit: "lb"), locale: Locale(identifier: "en_US"))
-        #expect(status.value == "184.6" && status.caption == "lb")
+        #expect(status.value == "184.6" && status.caption == "lb" && status.shortCaption == nil)
         #expect(status.spoken == "184.6 lb today")
     }
 
-    /// Partly done: "1/2" "Partial", with no reading in sight.
+    /// Partly done: "Partial", with no reading in sight.
     @Test func aPartlyDonePeriodSaysWhatIsLeft() {
         let twice = TaskRules(kind: .do, period: .weekly, goalMode: .exactly, target: 2, createdDay: nov(1), tracksValue: true)
         var partly = snapshot(count: 1, value: 184.6, age: 0)
@@ -157,7 +157,7 @@ struct CardValueTests {
         #expect(!CardStatusFormatter.showsValue(rules: twice, snapshot: partly))
         let shown = CardStatusFormatter.shownStat(.value, rules: twice, snapshot: partly, streakEmphasis: true)
         #expect(CardStatusFormatter.status(rules: twice, snapshot: partly, stat: shown, valueFormat: lb, locale: us)
-            == CardStatus(value: "1/2", caption: "Partial", spoken: "1 left this week, 1 of 2 done"))
+            == CardStatus(value: "", caption: "Partial", spoken: "1 left this week, 1 of 2 done"))
     }
 
     /// Tapping all the way round while the value waits comes back to the
@@ -200,10 +200,10 @@ struct CardValueTests {
         let status = { (value: Double?, age: Int?) in
             CardStatusFormatter.status(rules: rules(), snapshot: snapshot(value: value, age: age), stat: .value, valueFormat: lb, locale: us)
         }
-        #expect(status(184.6, 0) == CardStatus(value: "184.6", caption: "lb today"))
-        #expect(status(184.6, 1) == CardStatus(value: "184.6", caption: "lb yesterday"))
-        #expect(status(184.6, 6) == CardStatus(value: "184.6", caption: "lb, 6 days ago"))
-        #expect(status(nil, nil) == CardStatus(value: "–", caption: "lb, no value yet"))
+        #expect(status(184.6, 0) == CardStatus(value: "184.6", caption: "lb today", shortCaption: "lb"))
+        #expect(status(184.6, 1) == CardStatus(value: "184.6", caption: "lb yesterday", shortCaption: "lb"))
+        #expect(status(184.6, 6) == CardStatus(value: "184.6", caption: "lb, 6 days ago", shortCaption: "lb"))
+        #expect(status(nil, nil) == CardStatus(value: "–", caption: "lb, no value yet", shortCaption: "lb"))
         let bare = CardStatusFormatter.status(rules: rules(), snapshot: snapshot(value: 7, age: 2), stat: .value, valueFormat: ValueFormat(places: 0, unit: nil), locale: us)
         #expect(bare == CardStatus(value: "7", caption: "2 days ago"))
     }

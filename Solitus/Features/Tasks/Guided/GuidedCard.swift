@@ -73,13 +73,18 @@ struct GuidedCard: View {
                 .slHighlight(walk.page == .frequency || (walk.page == .name && category != nil), rise: 2)
             Spacer(minLength: 10)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                part(walk.goal == nil ? "Goal" : status.value, isSet: walk.goal != nil, font: .status)
-                if walk.goal != nil, !status.caption.isEmpty {
+                if walk.goal == nil {
+                    part("Goal", isSet: false, font: .secondary)
+                } else {
+                    if !status.value.isEmpty {
+                        part(status.value, isSet: true, font: .status)
+                    }
                     Text(status.caption)
                         .font(theme.font(.secondary))
                         .foregroundStyle(palette.cardTextSecondary)
                 }
             }
+            .modifier(StatusBaseline())
             .slHighlight(walk.page == .goal)
         }
         .padding(theme.metrics.innerPadding)
@@ -87,6 +92,12 @@ struct GuidedCard: View {
         .background {
             ZStack(alignment: .bottomTrailing) {
                 SLSurface(role: .card, border: walk.hasType ? CardStatusFormatter.border(rules: rules, snapshot: snapshot) : .standard)
+                if walk.goal != nil {
+                    // Empty, for its sections: they show the number chosen.
+                    ForEach(CardStatusFormatter.fillLayers(rules: rules, count: 0), id: \.self) { layer in
+                        SLFill(fraction: 0, sections: layer.sections, phase: 0, tone: layer.tone)
+                    }
+                }
                 SLIconView(stored: draft.symbol, size: 52, tone: .ghost)
                     .slHighlight(walk.page == .name, cornerRadius: 12, outset: 4)
                     .padding(.trailing, 10)
