@@ -7,9 +7,12 @@ struct SLChoiceButton: View {
     let title: String
     /// A line above the title: whose data this is.
     var caption: String?
+    /// A line under the title: what choosing it means.
+    var detail: String?
     var tone: SLTone = .neutral
     /// The answer given before, marked with a check.
     var isSelected = false
+    var minHeight: CGFloat = 50
     let action: () -> Void
 
     @Environment(\.slTheme) private var theme
@@ -23,6 +26,9 @@ struct SLChoiceButton: View {
                         Text(caption).font(theme.font(.secondary).weight(.semibold))
                     }
                     Text(title).font(theme.font(.body).weight(.semibold))
+                    if let detail {
+                        Text(detail).font(theme.font(.secondary).weight(.medium))
+                    }
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -34,12 +40,12 @@ struct SLChoiceButton: View {
             .foregroundStyle(Color(tone.text))
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
         }
         .buttonStyle(SLChoiceButtonStyle(tone: tone))
         .opacity(isEnabled ? 1 : 0.45)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(caption.map { "\($0): \(title)" } ?? title)
+        .accessibilityLabel((caption.map { "\($0): \(title)" } ?? title) + (detail.map { ". \($0)" } ?? ""))
         .accessibilityAddTraits(.isButton)
         .slSelected(isSelected)
     }

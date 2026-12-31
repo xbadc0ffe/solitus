@@ -439,6 +439,7 @@ final class SolitusUITests: SolitusUITestCase {
 
         openTab("Tasks")
         app.buttons["Add a task"].tap()
+        chooseManual()
         XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
         shakeAndUndo("Read")
         XCTAssertTrue(waitForLabel(undoBanner, containing: "Undid Read"), "no undo with the form open: " + undoBanner.label)
@@ -489,6 +490,7 @@ final class SolitusUITests: SolitusUITestCase {
     func testAddingATaskShowsItOnTasksAndTrack() {
         openTab("Tasks")
         app.buttons["Add a task"].tap()
+        chooseManual()
         XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
 
         let name = app.textFields["Task name"]
@@ -518,6 +520,7 @@ final class SolitusUITests: SolitusUITestCase {
             XCTAssertTrue(add.isHittable, "Add is out of reach before adding \(name)")
             XCTAssertEqual(add.frame, pinned, "Add moved with the list")
             add.tap()
+            chooseManual()
             XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
             let field = app.textFields["Task name"]
             field.tap()
@@ -533,12 +536,14 @@ final class SolitusUITests: SolitusUITestCase {
         XCTAssertFalse(app.staticTexts["Drinks"].isHittable, "the list did not scroll")
         XCTAssertEqual(add.frame, pinned)
         add.tap()
+        chooseManual()
         XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
     }
 
     func testSaveIsDisabledWithoutAName() {
         openTab("Tasks")
         app.buttons["Add a task"].tap()
+        chooseManual()
         XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Save"].isEnabled)
     }
@@ -546,6 +551,7 @@ final class SolitusUITests: SolitusUITestCase {
     func testSwitchingTypeToAvoidChangesTheGoal() {
         openTab("Tasks")
         app.buttons["Add a task"].tap()
+        chooseManual()
         XCTAssertTrue(app.buttons["Exactly"].waitForExistence(timeout: 5))
         app.buttons["Avoid"].tap()
         XCTAssertTrue(app.buttons["At most"].waitForExistence(timeout: 5))
@@ -631,6 +637,7 @@ final class SolitusUITests: SolitusUITestCase {
     func testSettingThreePreferredTimesNeverChangesASetTime() {
         openTab("Tasks")
         app.buttons["Add a task"].tap()
+        chooseManual()
         XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
         let name = app.textFields["Task name"]
         name.tap()

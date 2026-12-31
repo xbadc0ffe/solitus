@@ -58,6 +58,16 @@ final class AccessibilityUITests: SolitusUITestCase {
         contrastByCalculation: "the tiles' names (FillCardContrastTests), the rest as on Task details"
     )
     static let newTask = Screen(name: "Form, new", arguments: sample + ["-openSheet", "add"], anchor: identified("sheet-leading"), page: sample)
+    static let guidedName = guided("name")
+    static let guidedGoal = guided("goal")
+    private static func guided(_ page: String) -> Screen {
+        Screen(name: "Guided, " + page, arguments: sample + ["-openSheet", "guided", "-guidedPage", page], anchor: identified("guided-next"), page: sample)
+    }
+    static let guidedScreens = [
+        Screen(name: "Guided or Manual", arguments: sample + ["-openSheet", "choose"], anchor: identified("add-manual"), page: sample),
+        guidedName, guided("type"), guided("frequency"), guided("value"), guidedGoal, guided("time"), guided("rest"),
+        Screen(name: "Guided, missing", arguments: sample + ["-openSheet", "guided", "-guidedPage", "goal", "-guidedNext"], anchor: identified("required-note"), page: sample),
+    ]
     static let settings = Screen(name: "Settings", arguments: sample + ["-startTab", "settings"], anchor: text("Settings"))
     static let filterPage = Screen(name: "Filter page", arguments: sample + ["-openSheet", "filter"], anchor: identified("sheet-leading"), page: sample)
 
@@ -126,7 +136,7 @@ final class AccessibilityUITests: SolitusUITestCase {
     ]
 
     /// The main screens, audited again at the largest text size.
-    static let mainScreens = [track, details, weekDetails, monthDetails, valueDetails, newTask, settings, filterPage]
+    static let mainScreens = [track, details, weekDetails, monthDetails, valueDetails, newTask, guidedName, guidedGoal, settings, filterPage]
 
     private var environment: [String: String] { ProcessInfo.processInfo.environment }
 
@@ -378,6 +388,7 @@ final class AccessibilityUITests: SolitusUITestCase {
     func testAuditTrack() { executionTimeAllowance = 300; audit(Self.trackScreens) }
     func testAuditTaskDetails() { executionTimeAllowance = 300; audit(Self.detailScreens) }
     func testAuditForm() { executionTimeAllowance = 300; audit(Self.formScreens) }
+    func testAuditGuided() { executionTimeAllowance = 300; audit(Self.guidedScreens) }
     func testAuditPages() { executionTimeAllowance = 300; audit(Self.pageScreens) }
     func testAuditSheets() { executionTimeAllowance = 300; audit(Self.sheetScreens) }
 

@@ -68,19 +68,12 @@ struct TaskEditSheet: View {
                     if draft.allowedSlotCount > 0 {
                         PreferredSlotsGroup(draft: $draft, editingSlot: $editingSlot, proxy: proxy)
                     }
-                    // Where the card sits on Track (DESIGN.md 6.9).
-                    SLGroup("On Track") {
-                        SLToggle(label: "Priority", note: draft.priorityNote, isOn: $draft.isPriority)
-                            .accessibilityIdentifier("priority-switch")
-                        if draft.showsPinWhenLogged {
-                            SLToggle(label: "Move to the top once logged", isOn: $draft.pinWhenLogged)
-                        }
-                    }
-                    .id(TaskEditSheet.onTrackID)
+                    OnTrackGroup(draft: $draft)
+                        .id(TaskEditSheet.onTrackID)
                     CategoryColourGroup(draft: $draft)
                         .id(CategoryColourGroup.scrollID)
-                    scoringGroup
-                    detailsGroup
+                    ScoringGroup(draft: $draft)
+                    DetailSectionsGroup(draft: $draft)
                         .id(TaskEditSheet.detailsID)
                     if task != nil {
                         manageGroup
@@ -131,27 +124,13 @@ struct TaskEditSheet: View {
     // MARK: Groups
 
     private var nameGroup: some View {
-        let icon = SLIcon(stored: draft.symbol)
-        return SLGroup("Name") {
+        SLGroup("Name") {
             HStack(spacing: 10) {
-                Button {
-                    showIcons(true)
-                } label: {
-                    SLIconView(icon, size: icon.isEmoji ? 22 : 19)
-                        .frame(width: theme.metrics.minTapTarget, height: theme.metrics.minTapTarget)
-                        .background(SLSurface(role: .well, cornerRadius: theme.metrics.wellRadius))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Icon")
-                .accessibilityValue(icon.spokenName)
-                .accessibilityHint("Opens the icons to choose from")
-                .accessibilityIdentifier("icon-button")
+                TaskIconButton(symbol: draft.symbol) { showIcons(true) }
                 SLTextField(placeholder: "Task name", text: $draft.name)
             }
-            // The task's notes, under its name (DESIGN.md 7.4): Return
-            // starts a new line, and the field grows with the text.
-            SLTextField(placeholder: TaskNotes.placeholder, text: $draft.notes, lines: TaskNotes.formLines, label: "Notes")
-                .accessibilityIdentifier("task-notes")
+            // The task's notes, under its name (DESIGN.md 7.4).
+            TaskNotesField(draft: $draft)
         }
     }
 
@@ -205,79 +184,8 @@ struct TaskEditSheet: View {
             )
             .accessibilityIdentifier("value-switch")
             if draft.tracksValue {
-                // At accessibility text sizes the name goes above the field.
-                let unitRow = theme.dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                    : AnyLayout(HStackLayout(spacing: 12))
-                unitRow {
-                    Text("Unit")
-                        .font(theme.font(.body))
-                        .foregroundStyle(theme.palette.textPrimary)
-                    SLTextField(placeholder: "lb, kg, hours", text: $draft.unit, label: "Unit")
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("value-unit")
-                }
-                SLStepper(
-                    label: "Decimal places",
-                    value: $draft.valueDecimals,
-                    range: TaskDraft.valueDecimalsRange,
-                    format: { TaskDraft.decimalsExample($0) }
-                )
-                .accessibilityIdentifier("value-decimals")
-                SLNote("Past readings can be imported from a file on the task's details page.")
+                ValueSettings(draft: $draft)
             }
-        }
-    }
-
-    private var scoringGroup: some View {
-        SLGroup("Scoring") {
-            SLStepper(
-                label: "Streak allows a gap of",
-                value: $draft.streakGap,
-                range: TaskDraft.streakGapRange,
-                format: { TaskDraft.gapLabel($0, period: draft.period) }
-            )
-            if draft.goalMode != .noLimit {
-                SLStepper(
-                    label: "Average is full at",
-                    value: $draft.fullAtPercent,
-                    range: TaskDraft.fullAtRange,
-                    step: TaskDraft.fullAtStep,
-                    format: { "\($0)%" }
-                )
-            }
-        }
-    }
-
-    /// Which sections Task details shows: one chip each, in the order they
-    /// stand on the page.
-    private var detailsGroup: some View {
-        SLGroup("On Task details") {
-            // Side by side while the names fit at 80% or more, otherwise one
-            // above another (the largest text sizes).
-            ViewThatFits(in: .horizontal) {
-                SLEqualRow(minimumScale: SLTypography.minimumTextScale) {
-                    sectionChips
-                }
-                VStack(spacing: 4) {
-                    sectionChips
-                }
-            }
-            .padding(.horizontal, -4)
-            SLNote(draft.sections.note)
-        }
-    }
-
-    private var sectionChips: some View {
-        ForEach(DetailSections.Section.allCases, id: \.self) { section in
-            let shown = draft.sections.shows(section)
-            SLChip(title: section.title, isSelected: shown, gap: 8) {
-                draft.sections.toggle(section)
-            }
-            .accessibilityValue(shown ? "Shown" : "Hidden")
-            .accessibilityHint(shown ? "Hides it on Task details" : "Shows it on Task details")
-            .accessibilityIdentifier("detail-switch-" + section.rawValue)
         }
     }
 

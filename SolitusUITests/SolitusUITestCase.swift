@@ -49,6 +49,13 @@ class SolitusUITestCase: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "banner-message").firstMatch
     }
 
+    /// Chooses Manual where Guided or Manual is asked (DESIGN.md 7.14).
+    func chooseManual(file: StaticString = #filePath, line: UInt = #line) {
+        let manual = app.buttons["add-manual"]
+        XCTAssertTrue(manual.waitForExistence(timeout: 5), "Guided or Manual was not asked", file: file, line: line)
+        manual.tap()
+    }
+
     func openTab(_ name: String) {
         app.buttons[name].firstMatch.tap()
     }

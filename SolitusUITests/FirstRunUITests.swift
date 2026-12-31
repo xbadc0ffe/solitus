@@ -21,8 +21,9 @@ final class FirstRunUITests: SolitusUITestCase {
         app.buttons["Hide these tips"]
     }
 
-    /// Adds a daily task through the open add form.
+    /// Adds a daily task with the form, from the choice of Guided or Manual.
     private func addTask(_ name: String) {
+        chooseManual()
         XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5), "the form did not open")
         let field = app.textFields["Task name"]
         field.tap()

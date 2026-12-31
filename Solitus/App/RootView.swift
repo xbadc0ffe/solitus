@@ -81,6 +81,10 @@ struct RootView: View {
         .slSheet(item: $router.sheet, isCompact: \.isCompact) { route in
             switch route {
             case .addTask:
+                AddTaskSheet()
+            case .guidedTask:
+                GuidedTaskSheet()
+            case .manualTask:
                 TaskEditSheet(task: nil, appDay: clock.appDay)
             case .editTask(let task):
                 TaskEditSheet(task: task, appDay: clock.appDay)
@@ -175,7 +179,9 @@ struct RootView: View {
             refreshNow()
             rebuildRemindersAndWidgets()
             switch DebugLaunch.openSheet {
-            case "add": router.sheet = .addTask
+            case "add": router.sheet = .manualTask
+            case "choose": router.sheet = .addTask
+            case "guided": router.sheet = .guidedTask
             case "edit":
                 let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
                 let named = DebugLaunch.editTask.flatMap { name in tasks.first { $0.name == name } }

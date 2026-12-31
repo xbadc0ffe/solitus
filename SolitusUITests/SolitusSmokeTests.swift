@@ -42,6 +42,7 @@ final class SolitusSmokeTests: SolitusUITestCase {
     func testAddingATaskShowsItOnTrack() {
         openTab("Tasks")
         app.buttons["Add a task"].tap()
+        chooseManual()
         XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5), "the form did not open")
 
         let name = app.textFields["Task name"]

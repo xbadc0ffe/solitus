@@ -3,7 +3,11 @@ import Observation
 
 /// A page that pops up over the current screen (DESIGN.md 7.6).
 enum SheetRoute: Identifiable {
+    /// The way to add a task: Guided or Manual (DESIGN.md 7.14).
     case addTask
+    case guidedTask
+    /// The form (DESIGN.md 7.4), empty.
+    case manualTask
     case editTask(TaskItem)
     /// The day editor (DESIGN.md 7.3): one day of one task.
     case editDay(TaskItem, DayKey)
@@ -28,6 +32,8 @@ enum SheetRoute: Identifiable {
     var id: String {
         switch self {
         case .addTask: return "add"
+        case .guidedTask: return "guided"
+        case .manualTask: return "manual"
         case .editTask(let task): return "edit-" + task.id.uuidString
         case .editDay(let task, let day): return "day-" + task.id.uuidString + "-" + day.string
         case .trendGraph: return "trend"
@@ -44,10 +50,10 @@ enum SheetRoute: Identifiable {
 
     /// Whether the route's sheet is compact: as tall as its content, at the
     /// bottom, above the keyboard. The value sheet, the clear
-    /// sheet and the notes sheet.
+    /// sheet, the notes sheet and the choice of Guided or Manual.
     var isCompact: Bool {
         switch self {
-        case .enterValue, .clearTask, .editNotes: return true
+        case .addTask, .enterValue, .clearTask, .editNotes: return true
         default: return false
         }
     }

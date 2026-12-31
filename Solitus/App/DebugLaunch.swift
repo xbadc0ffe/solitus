@@ -23,6 +23,11 @@ import SwiftData
 ///                               value: the value sheet for `-editTask`, else the first value task;
 ///                               import: the import sheet for the same; clear: the clear sheet,
 ///                               or notes: the notes sheet, for `-editTask`, else the first task)
+///                               `add` is the form; `choose` is Guided or Manual, and `guided`
+///                               the guided new task
+///     -guidedPage goal          `-openSheet guided` starts at this page (name, type, frequency,
+///                               value, goal, time, rest), an example answered before it
+///     -guidedNext               presses Next there with nothing answered, which shows it red
 ///     -importText "a,b\n…"     rows the import sheet opens with, already read; "\n" is a
 ///                               line break
 ///     -historyText "a,b\n…"    the history file `-openSheet history` opens with, already read
@@ -138,6 +143,8 @@ enum DebugLaunch {
     static let editSlot: Int? = value(after: "-editSlot").flatMap { Int($0) }
     static let slotRule: String? = value(after: "-slotRule")
     static let editPicker: String? = value(after: "-editPicker")
+    static let guidedPage: String? = value(after: "-guidedPage")
+    static let guidedNext = arguments.contains("-guidedNext")
     static let iconSearch: String? = value(after: "-iconSearch")
     static let reminderMinutes: Int? = value(after: "-reminderMinutes").flatMap { Int($0) }
     static let setIcon: String? = value(after: "-setIcon")
@@ -194,6 +201,8 @@ enum DebugLaunch {
     static let editSlot: Int? = nil
     static let slotRule: String? = nil
     static let editPicker: String? = nil
+    static let guidedPage: String? = nil
+    static let guidedNext = false
     static let iconSearch: String? = nil
     static let reminderMinutes: Int? = nil
     static let setIcon: String? = nil

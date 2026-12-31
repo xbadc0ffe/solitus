@@ -141,7 +141,9 @@ struct PreferredSlotsGroup: View {
         return SlotWording.summary(slot, period: draft.period) ?? TaskDraft.emptySlotTitle(period: draft.period)
     }
 
-    private func timeText(_ minutes: Int) -> String {
+    private func timeText(_ minutes: Int) -> String { Self.timeText(minutes, clock: clock) }
+
+    static func timeText(_ minutes: Int, clock: any AppClock) -> String {
         guard let date = clock.today.date(in: clock.calendar, hour: minutes / 60, minute: minutes % 60) else {
             return String(format: "%d:%02d", minutes / 60, minutes % 60)
         }

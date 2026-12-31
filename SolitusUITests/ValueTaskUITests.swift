@@ -138,6 +138,7 @@ final class ValueTaskUITests: SolitusUITestCase {
         app.launch()
         openTab("Tasks")
         app.buttons["Add a task"].tap()
+        chooseManual()
         XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
         let name = app.textFields["Task name"]
         name.tap()
