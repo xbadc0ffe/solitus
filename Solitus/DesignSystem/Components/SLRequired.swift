@@ -56,6 +56,7 @@ private struct SLRequired: ViewModifier {
                     .padding(.horizontal, 4)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(note)
+                    .accessibilityAddTraits(.isStaticText)
                     .accessibilityIdentifier("required-note")
             }
         }

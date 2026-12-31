@@ -112,7 +112,7 @@ Solitus/
                       SLStatCard (and SLStatGrid: as many to a row as fit, SLFillCard, SLButton,
                       SLSwatch), SLChoiceRow (a row that opens its picker beneath it, and its label,
                       SLChoiceRowLabel), SLOptionRow (one choice in such a list),
-                      SLChoiceButton (a solid coloured answer to a question that fills the page, 7.13),
+                      SLChoiceButton (a solid coloured answer to a question that fills the page, 7.13 and 7.14), SLRequired (a required answer left out, 7.14),
                       SLTintPicker (and SLColorDot), SLIcon (a stored icon: symbol or emoji),
                       SLIconView (draws either, including the faint icon on cards), SLEmojiField,
                       SLBanner (a brief message at the top, over everything, with an optional action),
@@ -150,15 +150,16 @@ Solitus/
                       EmojiCatalog (emoji by Unicode name), IconSearch (how both are searched),
                       PreferredSlotsGroup (the form's preferred times or days and Remind me),
                       SlotWording ("The 28th", "Last Thursday"),
-                      CategoryColourGroup (the form's category and colour choices)
+                      CategoryColourGroup (the form's category and colour choices),
+                      TaskFormGroups (the groups the form and the guided new task share)
       History/        Importing another app's whole history (7.13): HistoryFile (the file's tasks and
                       days, name matching, a new task's rules), HistoryPlan (conflicts and what
                       Import writes), HistorySession (the answers kept between launches, their words), HistoryWalk (which question is next),
                       EntryStore+History (writing and undo), HistoryImportSheet, HistoryReviewPage (the questions), HistoryEndPage,
                       HistoryConflictCalendar
-      Guided/         The guided new-task mode's engine (13), used by no screen yet: GuidedStep (a
-                      question as data: its kind of answer, when it is asked, what it writes into the
-                      draft), GuidedFlow (the walk: answers, back, skip, progress, the TaskDraft it builds)
+      Guided/         The guided new task (7.14): GuidedWalk (its pages, answers and words, a plain value),
+                      GuidedTaskSheet (the pages, and AddTaskSheet, the choice of Guided or Manual),
+                      GuidedCard (the example card)
       Trends/         TrendsView, TrendGraph, TrendSheet, TrendData (the graph's lines)
       Empty/          EmptyStates (which empty state a page shows and its words, 7.11; FirstRun,
                       GestureHint), EmptyStateViews (them as SLEmptyState, and FirstRunWatcher)
@@ -683,7 +684,7 @@ Until 26.0.6 there was no line graph on this screen.
 
 ### 7.4 Add / Edit task
 
-One form for both. Presented as a sheet (the mockup draws it as a full screen; build it as a sheet). Cancel on the left, Save on the right. Editing an existing task adds Archive and Delete at the bottom. Delete asks first, in the form rather than in a system dialog, and says what will be lost (`TaskDeletion`, tested): "Delete Walk?", then "Its 87 logged days since Jul 2, 2026 go with it. This cannot be undone; Archive keeps the history and takes the task off Track.", naming a value task's readings too ("…, and the 467 readings on them") and saying "Nothing has been logged for it yet." when nothing has, with Cancel and Delete side by side in place of the Delete button.
+One form for both. For a new task it is the **Manual** way (7.14). Presented as a sheet (the mockup draws it as a full screen; build it as a sheet). Cancel on the left, Save on the right. Editing an existing task adds Archive and Delete at the bottom. Delete asks first, in the form rather than in a system dialog, and says what will be lost (`TaskDeletion`, tested): "Delete Walk?", then "Its 87 logged days since Jul 2, 2026 go with it. This cannot be undone; Archive keeps the history and takes the task off Track.", naming a value task's readings too ("…, and the 467 readings on them") and saying "Nothing has been logged for it yet." when nothing has, with Cancel and Delete side by side in place of the Delete button.
 
 | Group | Controls |
 |---|---|
@@ -693,7 +694,7 @@ One form for both. Presented as a sheet (the mockup draws it as a full screen; b
 | **Goal** | Segmented. For Do: **Exactly**, **At least**, **No limit**. For Avoid: **At most**, **No limit**. Below it, a stepper labelled "Times per day" (or week, month; "Allowed per day" for Avoid). The stepper is hidden for No limit. |
 | **Preferred times / days** | One row per repetition, up to 4, named in order ("First time", "Second time"). For a weekly or monthly task with Remind me on, a **Remind at** row under the switch opens a time wheel: the time the reminder comes on each preferred day (10). Daily tasks pick a time, weekly a weekday, monthly a day of the month or a weekday's place in the month. Tapping a row opens the matching picker directly beneath it (not mocked). A monthly picker has a segmented choice, **Day of the month** or **Day of the week**. Day of the month: the days in a seven-column grid, 1 to 28 in four rows and then 29, 30 and **Last day**, with a field to type a day into instead. Day of the week: **First**, **Second**, **Third**, **Fourth** or **Last**, then the seven weekday chips. The row reads "The 28th", "Last day of the month", "First Friday" or "Last Thursday". A note says these are suggestions. A **Remind me** switch; while it is on, a **Message** field under it (and under Remind at), since 26.0.13: the reminders' own text (`reminderText`, 10), with the default as its placeholder, what the first reminder would say ("8:00 AM reminder!"), and the line "Shown under the task's name. Left empty, each reminder gives its own time." ("the reminder gives its time" when there is one). Trimmed and kept to 120 characters when saved (`TaskDraft.maxReminderTextLength`); turning Remind me off hides the field and keeps the text. Hidden for Avoid tasks, for No limit, and for targets above 4. |
 | **On Track** | A **Priority** switch, with a line saying what it does for this kind of task ("Comes first on Track until it is done today.", or for Avoid "Comes first among Avoid tasks in the same state on Track."). For Avoid tasks that keep counting (an allowance or no limit), a second switch: **Move to the top once logged**. A yes/no Avoid task goes down with the done tasks once logged (6.9), so the switch is hidden for it; what it holds is kept. |
-| **Category and colour** | Two rows like the preferred-time rows, each closed by default and opening its choices beneath it; opening one closes the other. **Category** ("None", or the name with a dot of its colour) opens a list: None, each category in order with its colour, and **New category**, which turns into a name field and an Add button. A typed name that matches a category chooses it; otherwise the new category is created, with the next unused colour, when the task is saved, so Cancel leaves nothing behind. A note points to the Categories page for renaming and the rest. **Colour** ("None", "Blue") opens the swatches: None, then the eight presets of 9.1. A note says what the card uses with None: the chosen category's colour, or the glass tint. |
+| **Category and colour** | Two rows like the preferred-time rows, each closed by default and opening its choices beneath it; opening one closes the other. **Category** ("None", or the name with a dot of its colour) opens a list: None, each category in order with its colour, and **New category**, which turns into a name field and an Add button. A typed name that matches a category chooses it; otherwise the new category is created, with the next unused colour, when the task is saved, so Cancel leaves nothing behind. A name typed but not added is taken all the same when the row closes or the task is saved. A note points to the Categories page for renaming and the rest. **Colour** ("None", "Blue") opens the swatches: None, then the eight presets of 9.1. A note says what the card uses with None: the chosen category's colour, or the glass tint. |
 | **Scoring** | Stepper: **Streak allows a gap of** (None, 1 day, 2 days and so on, in the task's period unit). Stepper: **Average is full at** (50% to 100% in steps of 5, default 85%). |
 | **Value** | Do tasks only, under Goal. A **Records a value** switch, with a line saying what it does for the goal as it stands. When on, **Unit** (a text field: "lb", "kg", "hours"; at most 12 characters) and a **Decimal places** stepper from 0 to 3, which reads as an example ("185", "185.4", "185.40"). See 7.10. |
 | **On Task details** (26.0.6) | Three chips in a row, in the order the sections stand on the page: **Calendar**, **Graph**, **Log**. A lit chip is shown; tapping one hides or shows that section of Task details (7.3) for this task. Chips rather than three switches, as the weekday chips are, because they are three of one kind; VoiceOver reads each as "Calendar, Shown". A note says where they appear and that past days are corrected from the calendar or the log; with both of those hidden it says that past days cannot then be corrected from Task details. The choice is `DetailSections` in `TaskDraft`, saved with the task. |
@@ -744,7 +745,7 @@ The management list.
 - Every unarchived task as a row (icon, name, a one-line summary such as "Daily, 3 times", "Weekly, at least 2 times" or "Daily, none allowed"; a task with no limit has the period alone, "Daily", since 26.0.13, as "No limit" is said only in the form), in `sortOrder`. A row takes the task's colour as its card does (7.2). A task with a category has it at the end of the summary: "Daily, 3 times · ● Health", the dot in the category's colour. A priority task has the same flag after its name as on its card.
 - The category is a label on the row, not a group heading. Rows stay in one list in `sortOrder`, which also breaks ties on Track (6.9), so dragging means one thing; under groups, a drag across a heading would either be refused or quietly change the task's category, and tasks without a category would need a group of their own.
 - Drag to reorder.
-- Two small buttons beside the title, symbols without words: a tag opens the Categories page (7.9) and a + opens the Add sheet. VoiceOver reads them as "Categories" and "Add a task". The title and the buttons stay at the top while the rows scroll beneath them. Tapping a row opens the Edit sheet.
+- Two small buttons beside the title, symbols without words: a tag opens the Categories page (7.9) and a + asks for Guided or Manual (7.14). VoiceOver reads them as "Categories" and "Add a task". The title and the buttons stay at the top while the rows scroll beneath them. Tapping a row opens the Edit sheet.
 - An Archived section at the bottom, collapsed by default. Archived tasks keep their history and can be restored.
 
 ### 7.8 Settings **(not mocked)**
@@ -857,7 +858,7 @@ A filter left on while there are no tasks does not matter: the screen is about h
 
 **First run.** The welcome shows until a task first exists, and never again: once there has been a task, an empty Track is "Nothing to track yet". Then, above the first cards, a small note headed "How the cards work" repeats the three gestures, with × ("Hide these tips") to close it, until the first log is made. Both are remembered in `UserDefaults` through `AppPreferences` (`hasHadTasks`, `gestureTipsDone`), never in the store, so no schema change. `FirstRunWatcher`, in the root view, sets them whichever page a task is added or logged on, by reading one task and one entry; an install updated from an earlier version, which has tasks and entries, sees neither. The note (`SLTipNote`) is decided when Track appears, when its first task comes or its last goes, and on coming back from Task details, not on a log: the first log leaves it in place, so nothing above the cards moves under the finger, and it is gone the next time Track is shown. Closing it is for good.
 
-**Tasks** (`EmptyStates.taskList`): with no task, "No tasks yet", "Add something you want to do, or something you want to avoid."; with only archived ones, "No active tasks", "Your 3 archived tasks are under Archived below. Restore one to put it back on Track." Its button is the header's +, right above it, so the panel has none.
+**Tasks** (`EmptyStates.taskList`): with no task, "No tasks yet", "Add something you want to do, or something you want to avoid."; with only archived ones, "No active tasks", "Your 3 archived tasks are under Archived below. Restore one to put it back on Track." Its button is the header's +, right above it, so the panel has none. Every button that adds a task asks for Guided or Manual (7.14).
 
 **Trends** (`EmptyStates.trends`):
 
@@ -931,6 +932,28 @@ Back goes to the question before; Close leaves the walk, which goes on at the sa
 **The end** (`HistoryEndPage`) lists what was imported, each with **Undo** (which removes a task the import made, unless it has been logged on since), and what was skipped or undone, each with **Bring back**, which asks about it again from the first question. A button above the lists does so for all of them. **Done** only closes the page.
 
 The file and the answers are kept in files of the app's own (`HistorySessionStore`, in Application Support), not in the store, so the walk and every undo survive closing the app. They last until another file is read in their place (**Import a different file**, which says first that the undo ends). Erasing data (7.8) drops the undo and keeps the answers.
+
+### 7.14 The guided new task
+
+Every button that adds a task (the + on Tasks, the empty screens') opens a compact sheet, "Add a task", with **Guided**, large and green ("A few questions, one at a time"), and **Manual**, smaller, which is the form (7.4). Guided is for new tasks only; editing always uses the form. (Since 26.0.33; designed page by page with the owner, 2026-12-30.)
+
+One question to a page, in the owner's order:
+
+| Page | Question | Answers | Asked |
+|---|---|---|---|
+| Name | What is the task? | the name; icon (optional); category (optional): None, each category, New category | always |
+| Type | Do or avoid? | Do, Avoid | always |
+| Frequency | How often? | Daily, Weekly, Monthly | always |
+| Value | Do you want to record a number? | Yes, with unit and decimal places (optional); No | Do |
+| Goal | How many times a day? / How many are allowed a day? | Do: Exactly, At least, No limit. Avoid: None, Up to a number, No limit. With the number where there is one | always |
+| Time | When do you usually do it? / Which day do you usually do it? | the form's preferred times or days and Remind me | optional; where the form offers them (Do, 1 to 4 times) |
+| The rest | Anything else? | Priority, Move to the top once logged, colour, scoring, On Task details, notes: the form's own groups | optional |
+
+- The bar says "Step 2 of 7", counting only the pages asked for the answers so far, with Back and Cancel. **Next**, or **Save** on the last page, stays at the foot of the sheet. It is not taken again for half a second after a page turns, so a double tap cannot skip a page or save early.
+- **Nothing required is chosen beforehand**, and there is no Skip; what may be left out is marked optional. (The owner: "these are all required, items the can be skipped should be marked as optional, if they hit next without finishing something that is required, highlight it in red and shake subtly".) Next with an answer missing stays on the page, outlines the question's answers in red, says what is missing ("Pick one to go on.") and shakes them by 5 points; with Reduce Motion nothing shakes. VoiceOver hears the words. The red goes once it is answered (`slRequired`).
+- **The example card** heads every page: the task's card as it will stand on Track, filled in as the questions are answered, with faint words for what is still open. The part the page is about is lit in blue (`slHighlight`): the name, icon and category; the whole card for Do or avoid and for the last page; the period; the goal. What a card does not show, the number it asks for and the usual times, is on a line under it.
+- Back keeps every answer. Changing between Do and Avoid asks the value and the goal again, since they mean something else. Cancel leaves nothing behind, as in the form.
+- The walk (`GuidedWalk`, a plain value) fills in a `TaskDraft` through its own setters and saves it as the form does, so both make the same task (`GuidedWalkTests`). A chosen answer is blue; grey is not chosen.
 
 ## 8. Interaction
 
@@ -1039,7 +1062,7 @@ The design language: dark, neutral, quiet. Colour appears only where it carries 
 | A waiting task card (to do or partly done, 7.2) | surface tint at 15% to 5%, fill tint at 20% to 6%, border white at 22% (45% with Increase Contrast) |
 | A done task card | the neutral grey `#80858C` in place of its colour, at the usual levels, the whole background at 35% and the text at 75%; a slip (a logged yes/no Avoid task) the same grey under its red, at 55%, text at 85% |
 | Raised control (selected segment, stepper button, chip) | vertical gradient, tint at 30% to tint at 14% |
-| Choice button (`SLChoiceButton`, 7.13 only for now) | solid (`SLTone`): green `rgb(98, 196, 122)`, yellow `rgb(238, 204, 84)`, orange `rgb(243, 156, 72)`, red `rgb(238, 98, 88)`, blue `rgb(110, 176, 248)`, grey `rgb(70, 76, 88)`; 14% lighter at the top, 10% darker at the bottom, on a 3-point darker edge it goes down onto when pressed; corners 5 points, nearly square, to suit the glass theme to come (the owner's choice). Dark text, white on the grey |
+| Choice button (`SLChoiceButton`, 7.13 and 7.14) | solid (`SLTone`): green `rgb(98, 196, 122)`, yellow `rgb(238, 204, 84)`, orange `rgb(243, 156, 72)`, red `rgb(238, 98, 88)`, blue `rgb(110, 176, 248)`, grey `rgb(70, 76, 88)`; 14% lighter at the top, 10% darker at the bottom, on a 3-point darker edge it goes down onto when pressed; corners 5 points, nearly square, to suit the glass theme to come (the owner's choice). Dark text, white on the grey |
 | Recessed well (segmented track, text field, switch track, year tile) | black at 30% with an inner shadow |
 | Avoid outline (an Avoid card with nothing logged) | tint at 55%, 1.5 points; 85% with Increase Contrast. Until 26.0.4 a clear Avoid card had a faint full fill, tint at 10% to 4% |
 | Faint icon behind a card's text | tint at 8% (white at 9% until 26.0.4). An emoji: its grey, multiplied by the tint, at 8% |
@@ -1223,19 +1246,6 @@ Design notes for ideas not built. Which of them are pending work is in `TODO.md`
 - A customisable Track screen with saved filters and sorts.
 - A day view with Calendar events and Reminders (the Schedule area).
 - Widgets: a today list, a single-task card, a heat map, a trend. The data they need is written already (section 10, Widgets).
-- A guided new-task mode. Creating a task first asks "Guided or manual". Manual is the current form. Guided is a question-and-answer walk-through that builds the task for you, explaining what each option means as it goes and letting you pick the styles. (Requested 2026-12-08.) **The engine exists; the walk is not designed.** `GuidedStep` and `GuidedFlow` (`Features/Tasks/Guided/`) are plain values. A question set is one static list of steps, each with its kind of answer (one of several options, several of them, yes or no, a whole number in a range, text, a time of day, weekdays), when it is asked (a rule that sees only the steps before it), its words (fixed, or made from the answers so far), a default for Skip if it has one, and what its answer writes into a `TaskDraft`, through the draft's own setters. The flow walks the list: answer and go on, go back with every answer kept, skip to the default, step n of the m now asked. An answer that hides a later step drops that step's answer, and an answer that does not fit its step is refused with the reason. The result is the draft the form would hold for the same choices, so it is saved by the form's Save (`GuidedFlowTests` show this with a question set invented for the tests). No screen uses the engine and the app holds no question set: the questions, their words and order, the screens and the way in (the "Guided or manual" choice) are still to be designed with the owner. **The owner's direction (2026-12-30):** the + on Tasks opens a choice with a larger option for Guided and a smaller one for Manual. A first idea of the order, not final: name and category, Do or Avoid, frequency, value, goal, time, then priority, scoring and details. Each page has a succinct description and maybe a visual example. The words should sound like the owner's own writing, with the errors corrected. Still to settle:
-  - **Icon.** The engine has no kind of answer for the icon picker with its search and emoji: hand over to `IconPickerPage`, or offer a short list.
-  - **Category.** Its choices come from the store, plus a new one with a typed name, while a step's options are fixed: feed them in through the context, or leave the category to the form.
-  - **Limits that depend on earlier answers.** A step's range and options are fixed, so a Do target (1 to 99) and an Avoid allowance (0 to 99) need a step each, and the number of weekdays is not tied to the target.
-  - **Several times of day.** A daily task done two to four times has a time for each: up to four conditional steps, or a new kind of answer.
-  - **A monthly task's preferred day.** A day of the month, or a weekday's place ("Last Thursday"): a chain of steps, or a kind of its own.
-  - **Weekday order.** The slots follow the weekday numbers, Sunday first, not the week start setting.
-  - **Average is full at.** 50 to 100 in steps of 5, and the number kind has no step size: pick one of a list, or do not ask about scoring.
-  - **What Skip means.** It records the step's default; the other reading is "leave the draft as it is".
-  - **How the walk ends.** Save at once, a review page, or the manual form filled in with the draft.
-  - **Words.** Whether the explanations reuse the form's own lines.
-  - **"Pick the styles".** The task's colour and icon, or surface styles, which wait for the graphics version (section 2).
-  - **Scope.** New tasks only or editing too, what Cancel does halfway; and whether the other ways to add a task (the empty screens' buttons, 7.11) open the same choice.
 - iPad extras: pointer hover on cards and buttons, keyboard shortcuts (log, undo, new task, switch tabs), and more than one window. Not built; the iPad has the phone's touch interface (7.12).
 - Tip jar, added after release as in Pull State.
 - Finances area.

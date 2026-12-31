@@ -44,6 +44,14 @@ struct GuidedTaskSheet: View {
     @State private var showsColours = false
     @State private var editingSlot: Int?
     @State private var failure: String?
+    @State private var turned = ContinuousClock.now
+    @Query(sort: \TaskCategory.sortOrder) private var categories: [TaskCategory]
+
+    /// Next is not taken again this soon after a page turns: it is in the
+    /// same place on every page, and Save on the last, so a double tap
+    /// would skip a page or save before the last one is seen.
+    private static let turnPause = Duration.milliseconds(500)
+
     @AccessibilityFocusState private var isHeadingFocused: Bool
 
     var body: some View {
@@ -60,6 +68,11 @@ struct GuidedTaskSheet: View {
                     onTrailing: close
                 )
                 page
+                if let failure {
+                    SLNote(failure)
+                        .padding(.horizontal, theme.metrics.screenMargin)
+                        .padding(.top, 8)
+                }
                 SLChoiceButton(title: walk.isLast ? "Save" : "Next", tone: .green, action: next)
                     .accessibilityIdentifier("guided-next")
                     .padding(.horizontal, theme.metrics.screenMargin)
@@ -68,7 +81,11 @@ struct GuidedTaskSheet: View {
         }
         // The button just pressed belongs to the next page now: VoiceOver
         // starts at its question.
-        .onChange(of: walk.page) { isHeadingFocused = true }
+        .onChange(of: walk.page) {
+            isHeadingFocused = true
+            failure = nil
+            turned = .now
+        }
     }
 
     private var page: some View {
@@ -78,9 +95,6 @@ struct GuidedTaskSheet: View {
                     GuidedCard(walk: walk, clock: clock)
                         .padding(.horizontal, -5)
                     heading
-                    if let failure {
-                        SLNote(failure).padding(.horizontal, 4)
-                    }
                     question(proxy)
                 }
                 .padding(.horizontal, theme.metrics.screenMargin)
@@ -178,8 +192,8 @@ struct GuidedTaskSheet: View {
 
     @ViewBuilder private var value: some View {
         required {
-            choice("Yes", nil, id: "value-yes", isSelected: walk.hasValue && walk.draft.tracksValue) { walk.chooseValue(true) }
-            choice("No", nil, id: "value-no", isSelected: walk.hasValue && !walk.draft.tracksValue) { walk.chooseValue(false) }
+            choice("Yes", "It asks for the number each time.", id: "value-yes", isSelected: walk.hasValue && walk.draft.tracksValue) { walk.chooseValue(true) }
+            choice("No", "Just mark it done.", id: "value-no", isSelected: walk.hasValue && !walk.draft.tracksValue) { walk.chooseValue(false) }
         }
         if walk.hasValue && walk.draft.tracksValue {
             SLGroup("The number (optional)") {
@@ -237,8 +251,10 @@ struct GuidedTaskSheet: View {
     // MARK: Moving
 
     private func next() {
+        guard turned.duration(to: .now) >= Self.turnPause else { return }
         guard walk.isLast else {
             editingSlot = nil
+            walk.draft.takeTypedCategory(among: categories.map(\.option))
             walk.next()
             return
         }
@@ -260,7 +276,9 @@ struct GuidedTaskSheet: View {
             try context.save()
         } catch {
             context.rollback()
-            failure = "This could not be saved. Try again."
+            let words = "This could not be saved. Try again."
+            failure = words
+            AccessibilityNotification.Announcement(words).post()
             return
         }
         router.dataChanged()

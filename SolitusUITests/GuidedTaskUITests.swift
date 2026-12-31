@@ -105,6 +105,33 @@ final class GuidedTaskUITests: SolitusUITestCase {
         XCTAssertTrue(card("Snacks").label.contains("Avoid"), card("Snacks").label)
     }
 
+    /// A double tap on Next turns one page, never two and never saves; and
+    /// a category typed but not added is taken by Next.
+    func testADoubleTapOnNextTurnsOnePage() {
+        start()
+        type("Snacks")
+        scrollIntoView(app.buttons["category-new"])
+        app.buttons["category-new"].tap()
+        let category = app.textFields["new-category-name"]
+        XCTAssertTrue(category.waitForExistence(timeout: 5))
+        category.typeText("Food")
+        next.tap()
+        expect("Do or avoid?")
+        XCTAssertTrue((example.value as? String ?? "").contains("Food"), "the typed category was lost")
+        pick("avoid")
+        next.tap()
+        expect("How often?")
+        pick("daily")
+        next.tap()
+        expect("How many are allowed a day?")
+        pick("goal-none")
+        next.doubleTap()
+        expect("Anything else?")
+        XCTAssertFalse(next.waitForNonExistence(timeout: 2), "a double tap saved the task")
+        app.buttons["Back"].tap()
+        expect("How many are allowed a day?")
+    }
+
     /// Cancel halfway leaves nothing, and Guided starts afresh.
     func testCancelHalfwayLeavesNothing() {
         start()

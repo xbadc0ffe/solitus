@@ -153,8 +153,6 @@ struct CategoryChoices: View {
 
     @Query(sort: \TaskCategory.sortOrder) private var categories: [TaskCategory]
 
-    @State private var addsCategory = false
-    @State private var newName = ""
     @FocusState private var nameFocused: Bool
 
     var body: some View {
@@ -171,18 +169,18 @@ struct CategoryChoices: View {
                 }
                 .accessibilityIdentifier("category-" + option.name)
             }
-            if addsCategory {
+            if draft.typedCategory != nil {
                 HStack(spacing: 8) {
-                    SLTextField(placeholder: "Category name", text: $newName, focus: $nameFocused)
+                    SLTextField(placeholder: "Category name", text: Binding(get: { draft.typedCategory ?? "" }, set: { draft.typedCategory = $0 }), focus: $nameFocused)
                         .onSubmit { add(options) }
                         .accessibilityIdentifier("new-category-name")
                     SLButton(title: "Add") { add(options) }
-                        .disabled(CategoryRules.cleanName(newName).isEmpty)
+                        .disabled(CategoryRules.cleanName(draft.typedCategory ?? "").isEmpty)
                         .accessibilityIdentifier("new-category-add")
                 }
             } else {
                 SLOptionRow(title: "New category", symbol: "plus") {
-                    withAnimation(.snappy(duration: 0.2)) { addsCategory = true }
+                    withAnimation(.snappy(duration: 0.2)) { draft.typedCategory = "" }
                     nameFocused = true
                 }
                 .accessibilityIdentifier("category-new")
@@ -192,6 +190,7 @@ struct CategoryChoices: View {
     }
 
     private func choose(_ id: UUID?) {
+        draft.typedCategory = nil
         // The new category waiting for Save is already the choice.
         if id != TaskDraft.newCategoryID {
             draft.chooseCategory(id)
@@ -202,17 +201,14 @@ struct CategoryChoices: View {
     /// Chooses the typed category: an existing one with the name, or a new
     /// one made on Save.
     private func add(_ options: [CategoryOption]) {
-        guard draft.addCategory(named: newName, among: options) else { return }
-        newName = ""
+        guard !CategoryRules.cleanName(draft.typedCategory ?? "").isEmpty else { return }
         nameFocused = false
+        draft.takeTypedCategory(among: options)
         close()
     }
 
     private func close() {
-        withAnimation(.snappy(duration: 0.2)) {
-            addsCategory = false
-            onChoose()
-        }
+        withAnimation(.snappy(duration: 0.2)) { onChoose() }
     }
 }
 

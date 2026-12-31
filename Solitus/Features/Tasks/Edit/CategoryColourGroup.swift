@@ -29,7 +29,7 @@ struct CategoryColourGroup: View {
             ) {
                 withAnimation(.snappy(duration: 0.2)) {
                     showsCategories.toggle()
-                    if showsCategories { showsColors = false }
+                    if showsCategories { showsColors = false } else { draft.takeTypedCategory(among: options) }
                 }
             }
             .accessibilityIdentifier("category-row")
@@ -40,7 +40,10 @@ struct CategoryColourGroup: View {
                 get: { showsColors },
                 set: { shows in
                     showsColors = shows
-                    if shows { showsCategories = false }
+                    if shows {
+                        showsCategories = false
+                        draft.takeTypedCategory(among: options)
+                    }
                 }
             ))
         }

@@ -121,6 +121,21 @@ import Testing
         #expect(walk.draft == form)
     }
 
+    /// Next, or the form's Save, with a category's name still in its field.
+    @Test @MainActor func aTypedCategoryIsNotLost() throws {
+        let store = try StoreFixture()
+        var draft = TaskDraft()
+        draft.name = "Floss"
+        draft.typedCategory = "Teeth"
+        #expect(draft.insert(into: store.context, now: Date(timeIntervalSince1970: 0)).category?.name == "Teeth")
+        draft.takeTypedCategory(among: [])
+        #expect(draft.categoryName(among: []) == "Teeth")
+        #expect(draft.typedCategory == nil)
+        draft.typedCategory = "  "
+        draft.takeTypedCategory(among: [])
+        #expect(draft.categoryName(among: []) == "Teeth", "an empty field changes nothing")
+    }
+
     @Test @MainActor func aNewCategoryIsMadeOnlyWhenTheTaskIsSaved() throws {
         let store = try StoreFixture()
         var walk = walk(to: .rest)

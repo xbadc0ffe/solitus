@@ -88,7 +88,10 @@ extension TaskDraft {
     /// takes that one rather than making a second.
     private func resolveCategory(in context: ModelContext, now: Date) -> TaskCategory? {
         let all = (try? context.fetch(FetchDescriptor<TaskCategory>())) ?? []
-        switch category {
+        // Save with a name still in the field: it was meant.
+        var draft = self
+        draft.takeTypedCategory(among: all.map(\.option))
+        switch draft.category {
         case .none:
             return nil
         case .existing(let id):

@@ -42,6 +42,10 @@ nonisolated struct TaskDraft: Hashable, Sendable {
     var colorHex: String?
     /// The task's category, which may be one to create on Save.
     var category: CategoryChoice = .none
+    /// A new category's name while it is being typed; nil when its field is
+    /// closed. Leaving the field without Add still counts as adding it
+    /// (`takeTypedCategory`), so it is never lost without a word.
+    var typedCategory: String?
     /// Which sections Task details shows under the averages and streaks
     /// (DESIGN.md 7.3 and 7.4).
     var sections = DetailSections()
@@ -363,6 +367,12 @@ nonisolated struct TaskDraft: Hashable, Sendable {
             category = .new(name: clean, colorHex: CategoryRules.nextColor(used: options.map(\.colorHex)))
         }
         return true
+    }
+
+    /// Adds the category still in its field, if any, and closes the field.
+    mutating func takeTypedCategory(among options: [CategoryOption]) {
+        if let typedCategory { addCategory(named: typedCategory, among: options) }
+        typedCategory = nil
     }
 
     /// The category to show while choosing: those that exist, in order,

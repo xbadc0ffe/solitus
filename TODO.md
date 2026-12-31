@@ -8,7 +8,6 @@ The one list of pending work. An item is added as soon as it is agreed or report
 
 ## Functional work
 
-- **Guided new-task walk.** Next up. The + opens a choice: a larger Guided option and a smaller Manual one. The engine exists; the owner has given a first page order, and the pages and words are designed with the owner before they are built (DESIGN.md section 13).
 - **Saved filters and custom sorts on Track.** How they fit the filter button's gestures is the owner's call.
 - **Widgets.** A today list, a single task, a heat map, a trend. The snapshot they read is written (DESIGN.md section 10). Still needed: an extension target with its own bundle ID and the App Group entitlement (made by hand in the developer portal, BUILD_NOTES.md section 3), the three files in `Solitus/Shared` added to it, and the widgets with their timelines.
 
